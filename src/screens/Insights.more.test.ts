@@ -229,10 +229,10 @@ describe('HeroUI on this page', () => {
     expect(html).toMatch(/class="button button--sm button--secondary[^"]*"[^>]*>Set exchange rates<\/button>/)
   })
 
-  it('chooses how to show the categories with a HeroUI toggle group, one of three, the first chosen', () => {
+  it('chooses how to show the categories with a HeroUI toggle group, one of four, the first chosen', () => {
     const page = render(rows, '2026-10')
     expect(page).toMatch(/class="toggle-button-group[^"]*"[^>]*aria-label="How to show the categories"[^>]*role="radiogroup"/)
-    expect((page.match(/class="toggle-button /g) ?? []).length).toBe(3)
+    expect((page.match(/class="toggle-button /g) ?? []).length).toBe(4)
     expect(page).toMatch(/aria-checked="true"[^>]*data-selected="true"[^>]*>Bubbles/)
   })
 
@@ -247,6 +247,6 @@ describe('HeroUI on this page', () => {
     const t = text(render(rows, '2026-10', { missingRates: ['USD'] }))
     expect(t).toContain('Some USD amounts are counted at face value, so the totals here are off.')
     expect(t).toContain('Set exchange rates')
-    expect(t).toContain('BubblesDonutList')
+    expect(t).toContain('BubblesDonutHeatmapList')
   })
 })

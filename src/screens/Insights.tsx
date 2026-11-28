@@ -11,6 +11,7 @@ import { CategoryBars } from '../charts/CategoryBars'
 import { CategoryBubbles } from '../charts/CategoryBubbles'
 import { CategoryDonut } from '../charts/CategoryDonut'
 import { CategoryFlow } from '../charts/CategoryFlow'
+import { CategoryHeatmap } from '../charts/CategoryHeatmap'
 import { KeptBar } from '../charts/KeptBar'
 import { SpentFrom } from '../charts/SpentFrom'
 import { Meter } from '../charts/Meter'
@@ -125,7 +126,7 @@ function Section({ id, title, intro, className = 'mt-10', children }: { id: stri
 /** What the logged expenses say, computed on the device. Each block answers one question. */
 export const Insights = memo(function Insights({ ledger, month, onMonth, today, onOpenSettings, onOpenAppSettings, onOpenReels, onPickCategory, onOpenUpcoming, onOpenAi }: Props) {
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
-  const [categoryView, setCategoryView] = useState<'bubbles' | 'donut' | 'list'>('bubbles')
+  const [categoryView, setCategoryView] = useState<'bubbles' | 'donut' | 'heatmap' | 'list'>('bubbles')
   // Insights describe spending, so they use money sent only; received money feeds the balance.
   const { expenses: txs, income, categoryById, currency, budgetMinor, categoryBudgets, recurring, rates, balanceSet, estimatedBalanceMinor } = ledger
   const currentMonth = localDateString(today).slice(0, 7)
@@ -141,7 +142,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
   // Everything below is worked out from the data and the month, so it is done once per change to either, and
   // not again when only something like Hide amounts redraws the screen.
   const {
-    monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, biggest,
+    monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, allChanges, biggest,
     savings, salaryMinor, carriedMinor, breakdown, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
     regular, looksRegular, balanceCheck, billSplit, catParts,
   } = useMemo(() => {
@@ -158,7 +159,9 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
     const merchants = topMerchants(monthTxs, 5)
     const weekdays = byWeekday(monthTxs)
     const peakDay = weekdays.indexOf(Math.max(...weekdays))
-    const changes = hasPrevious ? categoryChanges(txs, month, today).slice(0, 4) : []
+    // Every category's move against last month (the heatmap colours by it); the biggest few are told in words.
+    const allChanges = hasPrevious ? categoryChanges(txs, month, today) : []
+    const changes = allChanges.slice(0, 4)
     const biggest = total > 0 ? monthTxs.reduce((a, b) => (b.amountMinor > a.amountMinor ? b : a)) : null
 
     // Money in against money out, what each category's limit has left, the odd big purchase, and the longer view.
@@ -204,7 +207,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
     const catParts = splitCategoryTotals(monthTxs, categoryById, recurring)
 
     return {
-      monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, biggest,
+      monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, allChanges, biggest,
       savings, salaryMinor, carriedMinor, breakdown, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
       regular, looksRegular, balanceCheck, billSplit, catParts,
     }
@@ -578,7 +581,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
               selectedKeys={new Set([categoryView])}
               onSelectionChange={(keys) => {
                 const next = [...keys][0]
-                if (next === 'bubbles' || next === 'donut' || next === 'list') setCategoryView(next)
+                if (next === 'bubbles' || next === 'donut' || next === 'heatmap' || next === 'list') setCategoryView(next)
               }}
               className="mt-3 w-full"
             >
@@ -586,6 +589,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
                 [
                   ['bubbles', 'Bubbles'],
                   ['donut', 'Donut'],
+                  ['heatmap', 'Heatmap'],
                   ['list', 'List'],
                 ] as const
               ).map(([id, label], i) => (
@@ -600,6 +604,17 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
                 <CategoryBubbles totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
               ) : categoryView === 'donut' ? (
                 <CategoryDonut totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
+              ) : categoryView === 'heatmap' ? (
+                <CategoryHeatmap
+                  totals={catParts}
+                  categoryById={categoryById}
+                  currency={currency}
+                  changes={allChanges}
+                  hasPrevious={hasPrevious}
+                  previousLabel={prevName}
+                  partial={cmp.partial}
+                  onPick={onPickCategory}
+                />
               ) : (
                 <CategoryBars totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
               )}
