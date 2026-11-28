@@ -25,7 +25,7 @@ const onboard = () =>
     { key: 'lastSeenVersion', value: APP_VERSION },
   ])
 
-/** Someone who has been through the cards at the start, and comes to the welcome questions. */
+/** Someone who has been through the intro and comes to the welcome questions. */
 const seeIntro = () => db.settings.put({ key: 'introSeen', value: true })
 
 const tx = (over: Record<string, unknown> = {}) =>
@@ -43,10 +43,12 @@ const open = async () => {
 const nav = (name: string) => screen.getByRole('navigation', { name: 'Main' }).querySelector<HTMLButtonElement>(`button:has(span.short\\:sr-only)`)!.parentElement && within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name })
 
 describe('First launch', () => {
-  it('shows a new person the cards first, and the welcome questions after them', async () => {
+  it('shows a new person the branded intro first, and the welcome questions after it', async () => {
     const user = userEvent.setup()
-    render(<App />)
+    const onReady = vi.fn(() => expect(screen.getByRole('dialog', { name: /Know where your money goes/ })).toBeInTheDocument())
+    render(<App onReady={onReady} />)
     expect(await screen.findByRole('dialog', { name: /Know where your money goes/ })).toBeInTheDocument()
+    await waitFor(() => expect(onReady).toHaveBeenCalled())
     expect(screen.queryByRole('dialog', { name: /Welcome/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     // A browser with no notifications has nothing to ask for, so it goes straight on to the questions.
@@ -323,8 +325,10 @@ describe('App lock', () => {
     await enableLock('1234', 60)
     lockNow()
     const user = userEvent.setup()
-    render(<App />)
+    const onReady = vi.fn()
+    render(<App onReady={onReady} />)
     expect(await screen.findByRole('heading', { name: 'Enter your PIN' })).toBeInTheDocument()
+    expect(onReady).toHaveBeenCalled()
     expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
     expect(screen.queryByText('Recent transactions')).toBeNull()
     await user.type(screen.getByLabelText('PIN'), '1234')
@@ -615,14 +619,14 @@ describe('The redesigned Home', () => {
     expect(goals).toHaveTextContent('₹20,000 to go')
   })
 
-  it('has buttons to Recent transactions and to where the money flows, not copies of them, before where it went', async () => {
+  it('has buttons to Recent transactions and to where the money flows, not copies of them, as the last section, after where it went', async () => {
     await tx({ merchant: 'Cafe' })
     await open()
     const recent = await screen.findByRole('button', { name: 'Recent transactions' })
     const flows = screen.getByRole('button', { name: 'Where the money flows' })
     const where = screen.getByRole('heading', { name: 'Where it went' })
     expect(recent.compareDocumentPosition(flows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(flows.compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(where.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // The list and the ribbon are not drawn on Home any more.
     expect(screen.queryByRole('heading', { name: 'Recent transactions' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Where the money flows' })).toBeNull()

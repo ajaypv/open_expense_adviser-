@@ -11,6 +11,9 @@ import { CategoryBars } from '../charts/CategoryBars'
 import { CategoryBubbles } from '../charts/CategoryBubbles'
 import { CategoryDonut } from '../charts/CategoryDonut'
 import { CategoryFlow } from '../charts/CategoryFlow'
+import { CategoryHeatmap } from '../charts/CategoryHeatmap'
+import { KeptBar } from '../charts/KeptBar'
+import { SpentFrom } from '../charts/SpentFrom'
 import { Meter } from '../charts/Meter'
 import { MonthColumns } from '../charts/MonthColumns'
 import { Movers } from '../charts/Movers'
@@ -19,6 +22,7 @@ import { TrendBars } from '../charts/TrendBars'
 import { WeekdayBars } from '../charts/WeekdayBars'
 import { useDisplay } from '../data/display'
 import type { useLedger } from '../data/useLedger'
+import { SALARY_CATEGORY } from '../db/defaultCategories'
 import { formatMoney, formatMoneyCompact, localDateString } from '../db/money'
 import {
   byCategory,
@@ -41,7 +45,7 @@ import { regularPayments } from '../insights/regular'
 import { detectRecurring } from '../insights/recurring'
 import { describeWhen, forecast, TAG_LABELS, tagOf, upcomingPayments, type UpcomingPayment } from '../insights/upcoming'
 import { repeatingSpend, type RepeatingSpend } from '../insights/repeats'
-import { categoryBudgetStatus, categoryTrends, monthlyTotals, savingsFor, unusualExpenses } from '../insights/trends'
+import { carriedIntoMonth, categoryBudgetStatus, categoryTrends, monthBreakdown, monthlyTotals, savingsFor, unusualExpenses } from '../insights/trends'
 import { AiEntry } from '../ui/AiEntry'
 import { categoryIcon, spendIcon } from '../ui/categoryIcon'
 import { Figures } from '../ui/Figures'
@@ -122,7 +126,7 @@ function Section({ id, title, intro, className = 'mt-10', children }: { id: stri
 /** What the logged expenses say, computed on the device. Each block answers one question. */
 export const Insights = memo(function Insights({ ledger, month, onMonth, today, onOpenSettings, onOpenAppSettings, onOpenReels, onPickCategory, onOpenUpcoming, onOpenAi }: Props) {
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
-  const [categoryView, setCategoryView] = useState<'bubbles' | 'donut' | 'list'>('bubbles')
+  const [categoryView, setCategoryView] = useState<'bubbles' | 'donut' | 'heatmap' | 'list'>('bubbles')
   // Insights describe spending, so they use money sent only; received money feeds the balance.
   const { expenses: txs, income, categoryById, currency, budgetMinor, categoryBudgets, recurring, rates, balanceSet, estimatedBalanceMinor } = ledger
   const currentMonth = localDateString(today).slice(0, 7)
@@ -138,8 +142,8 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
   // Everything below is worked out from the data and the month, so it is done once per change to either, and
   // not again when only something like Hide amounts redraws the screen.
   const {
-    monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, biggest,
-    savings, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
+    monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, allChanges, biggest,
+    savings, salaryMinor, carriedMinor, breakdown, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
     regular, looksRegular, balanceCheck, billSplit, catParts,
   } = useMemo(() => {
     const prevKey = shiftMonth(month, -1)
@@ -155,11 +159,17 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
     const merchants = topMerchants(monthTxs, 5)
     const weekdays = byWeekday(monthTxs)
     const peakDay = weekdays.indexOf(Math.max(...weekdays))
-    const changes = hasPrevious ? categoryChanges(txs, month, today).slice(0, 4) : []
+    // Every category's move against last month (the heatmap colours by it); the biggest few are told in words.
+    const allChanges = hasPrevious ? categoryChanges(txs, month, today) : []
+    const changes = allChanges.slice(0, 4)
     const biggest = total > 0 ? monthTxs.reduce((a, b) => (b.amountMinor > a.amountMinor ? b : a)) : null
 
     // Money in against money out, what each category's limit has left, the odd big purchase, and the longer view.
     const savings = savingsFor(txs, income, month)
+    // How much of what came in was a salary, and what was left over from earlier months to spend now.
+    const salaryMinor = sum(inMonth(income, month).filter((t) => categoryById.get(t.categoryId)?.name === SALARY_CATEGORY))
+    const carriedMinor = carriedIntoMonth(txs, income, month)
+    const breakdown = monthBreakdown(txs, income, month)
     const budgetRows = categoryBudgetStatus(monthTxs, categoryBudgets)
     const unusual = unusualExpenses(txs, month)
     const trends = categoryTrends(txs, month, 6, 4, isCurrent).filter((t) => t.months.some((m) => m > 0))
@@ -197,8 +207,8 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
     const catParts = splitCategoryTotals(monthTxs, categoryById, recurring)
 
     return {
-      monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, biggest,
-      savings, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
+      monthTxs, total, prevTxs, hasPrevious, cats, elapsed, cmp, projected, merchants, weekdays, peakDay, changes, allChanges, biggest,
+      savings, salaryMinor, carriedMinor, breakdown, budgetRows, unusual, trends, yearTotals, monthsWithData, olderMonths, repeats, spots, hasAnyPlace,
       regular, looksRegular, balanceCheck, billSplit, catParts,
     }
   }, [txs, income, month, today, isCurrent, categoryBudgets, categoryById, recurring, rates, currency, balanceSet, estimatedBalanceMinor])
@@ -251,50 +261,55 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
   const latestMonth = [...activeMonths].sort().at(-1)
   const repeatTotal = repeats.reduce((acc, r) => acc + r.totalMinor, 0)
 
+  // What you had to spend: the month's salary and other money in, and what was left from earlier months. With none of that logged
+  // yet, the card says how to add a salary rather than leaving the place empty.
+  const hadMinor = savings.receivedMinor + carriedMinor
+  const keptBar = (
+    <KeptBar
+      salaryMinor={salaryMinor}
+      otherMinor={savings.receivedMinor - salaryMinor}
+      carriedMinor={carriedMinor}
+      carriedFrom={prevName}
+      sentMinor={savings.sentMinor}
+      currency={currency}
+      monthName={name}
+      inProgress={isCurrent}
+    />
+  )
   const moneyInOut =
-    savings.receivedMinor > 0 ? (
-      <Section id="savings-h" title="Money in and out">
-        <Card className="mt-3 gap-0 p-3">
-          <dl className="grid grid-cols-2 gap-2">
-            <div className="min-w-0 rounded-2xl bg-surface-2 p-3">
-              <dt className="flex items-center gap-2 text-sm font-medium text-ink-2">
-                <span aria-hidden="true" data-icon="arrowDown" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface text-good">
-                  <Icon name="arrowDown" size={15} weight={2.25} />
-                </span>
-                Received
-              </dt>
-              <dd className="num mt-2 truncate text-xl text-good">{money(savings.receivedMinor)}</dd>
-            </div>
-            <div className="min-w-0 rounded-2xl bg-surface-2 p-3">
-              <dt className="flex items-center gap-2 text-sm font-medium text-ink-2">
-                <span aria-hidden="true" data-icon="arrowUp" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface text-ink">
-                  <Icon name="arrowUp" size={15} weight={2.25} />
-                </span>
-                Spent
-              </dt>
-              <dd className="num mt-2 truncate text-xl">{money(savings.sentMinor)}</dd>
-            </div>
-          </dl>
-        </Card>
-        <p className="mt-2 text-lg">
-          {savings.savedMinor >= 0 ? (
-            isCurrent ? (
-              <>
-                So far this month you kept <b className="num">{money(savings.savedMinor)}</b>.
-              </>
-            ) : (
-              <>
-                You kept <b className="num">{money(savings.savedMinor)}</b>
-                {savings.ratePct !== null && `, ${savings.ratePct}% of what came in`}.
-              </>
-            )
+    hadMinor > 0 ? (
+      <Section
+        id="savings-h"
+        title="Money in and out"
+        intro={carriedMinor > 0 ? `What was left from ${prevName}, and how ${name} has used it.` : `What you had, what you spent and what you kept in ${name}.`}
+      >
+        <Card className="mt-3">
+          {/* With money left from last month, the card opens on that alone; the whole month is in its full view. */}
+          {carriedMinor > 0 ? (
+            <SpentFrom
+              breakdown={breakdown}
+              categoryById={categoryById}
+              currency={currency}
+              monthName={name}
+              prevName={prevName}
+              prevMonth={prevKey}
+              labelOf={firstWord}
+              inProgress={isCurrent}
+              more={keptBar}
+            />
           ) : (
-            <>
-              You spent <b className="num text-critical">{money(-savings.savedMinor)} more</b> than came in
-              {isCurrent ? ' so far' : ''}.
-            </>
+            keptBar
           )}
-        </p>
+        </Card>
+      </Section>
+    ) : total > 0 ? (
+      <Section id="savings-h" title="Money in and out" intro={`What you had, what you spent and what you kept in ${name}.`}>
+        <Card className="mt-3">
+          <p data-empty-salary className="text-lg font-semibold leading-snug">{`No salary logged for ${name} yet.`}</p>
+          <p className="mt-1 text-ink-2">
+            Type <b className="font-semibold text-ink">salary 80000</b> in the box below, and this shows how much you saved.
+          </p>
+        </Card>
       </Section>
     ) : null
 
@@ -494,12 +509,14 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
             id="flow-h"
             className="mt-5"
             title="Money flow"
-            intro={`Your ${name} spending, from the chest to each category. Tap the chest to open it.${onPickCategory ? ' Tap one to see those expenses.' : ''}`}
+            intro={`Your ${name} spending, from the chest to each category.${onPickCategory ? ' Tap one to see those expenses.' : ''}`}
           >
             <div className="mt-4">
               <CategoryFlow totals={catParts} categoryById={categoryById} currency={currency} sourceLabel={`Spent in ${name}`} onPick={onPickCategory} />
             </div>
           </Section>
+
+          {moneyInOut}
 
           {onOpenAi && <AiEntry onOpen={onOpenAi} />}
 
@@ -564,7 +581,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
               selectedKeys={new Set([categoryView])}
               onSelectionChange={(keys) => {
                 const next = [...keys][0]
-                if (next === 'bubbles' || next === 'donut' || next === 'list') setCategoryView(next)
+                if (next === 'bubbles' || next === 'donut' || next === 'heatmap' || next === 'list') setCategoryView(next)
               }}
               className="mt-3 w-full"
             >
@@ -572,6 +589,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
                 [
                   ['bubbles', 'Bubbles'],
                   ['donut', 'Donut'],
+                  ['heatmap', 'Heatmap'],
                   ['list', 'List'],
                 ] as const
               ).map(([id, label], i) => (
@@ -586,6 +604,17 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
                 <CategoryBubbles totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
               ) : categoryView === 'donut' ? (
                 <CategoryDonut totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
+              ) : categoryView === 'heatmap' ? (
+                <CategoryHeatmap
+                  totals={catParts}
+                  categoryById={categoryById}
+                  currency={currency}
+                  changes={allChanges}
+                  hasPrevious={hasPrevious}
+                  previousLabel={prevName}
+                  partial={cmp.partial}
+                  onPick={onPickCategory}
+                />
               ) : (
                 <CategoryBars totals={catParts} categoryById={categoryById} currency={currency} onPick={onPickCategory} />
               )}
@@ -637,8 +666,6 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
           )}
 
           {regularSection}
-
-          {moneyInOut}
 
           {merchants.length >= 2 && (
             <Section id="places-h" title="Places you spend most" intro="The shops, apps and people you paid most often.">
