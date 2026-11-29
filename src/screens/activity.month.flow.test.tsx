@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { useLedger } from '../data/useLedger'
 import { localDateString } from '../db/money'
+import { categoryIdByName } from '../db/repo'
 import { db } from '../db/schema'
 import { monthLabel, shiftMonth } from '../insights/aggregates'
 import { ToastProvider } from '../ui/toast'
@@ -26,21 +27,22 @@ const mount = () =>
 const thisMonth = localDateString(new Date()).slice(0, 7)
 const lastMonth = shiftMonth(thisMonth, -1)
 let seq = 0
-const tx = (kind: 'expense' | 'income', amount: number, date: string, merchant = kind === 'income' ? 'Employer' : 'Shop') =>
+const tx = (kind: 'expense' | 'income', amount: number, date: string, merchant = kind === 'income' ? 'Employer' : 'Shop', categoryId = 1) =>
   db.transactions.add({
-    kind, amountMinor: amount * 100, currency: 'INR', categoryId: 1, merchant, note: '', date,
+    kind, amountMinor: amount * 100, currency: 'INR', categoryId, merchant, note: '', date,
     paymentMethod: '', source: 'manual', createdAt: Date.now() + ++seq,
   } as never)
 
+// Last month: a ₹10,000 salary and ₹4,000 spent, so ₹6,000 is left. This month: ₹2,000 of other money in (not a salary) and ₹1,500 spent.
 async function seed() {
-  await tx('income', 10_000, `${lastMonth}-01`)
+  await tx('income', 10_000, `${lastMonth}-01`, 'Employer', await categoryIdByName('Salary'))
   await tx('expense', 4_000, `${lastMonth}-05`, 'Old shop')
-  await tx('income', 2_000, localDateString(new Date()))
+  await tx('income', 2_000, localDateString(new Date()), 'Refund', await categoryIdByName('Income'))
   await tx('expense', 1_500, localDateString(new Date()), 'New shop')
 }
 const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-month-row]'))
 const row = (month: string) => document.querySelector(`[data-month-row="${month}"]`) as HTMLElement
-const stat = (month: string, key: string) => row(month).querySelector(`[data-stat="${key}"]`)!.textContent!
+const line = (month: string, key: string) => row(month).querySelector(`[data-line="${key}"]`)?.textContent ?? null
 const month = () => screen.findByRole('radio', { name: 'Month' })
 
 describe('Activity: month view', () => {
@@ -71,22 +73,49 @@ describe('Activity: month view', () => {
     expect(screen.queryByText('Old shop')).toBeNull()
   })
 
-  it('says for each month what was spent, what it started with, what came in and what is left', async () => {
+  it('tells each month as a sum: carried in, salary and other money in, what there was to spend, what was spent, and what carries on', async () => {
     await seed()
     const user = userEvent.setup()
     mount()
     await user.click(await month())
+    // This month: ₹6,000 from last month and ₹2,000 of other money in (no salary yet) is ₹8,000 to spend; ₹1,500 spent leaves ₹6,500.
     expect(row(thisMonth).textContent).toContain('₹1,500')
-    expect(stat(thisMonth, 'carried')).toContain('₹6,000')
-    expect(stat(thisMonth, 'received')).toContain('₹2,000')
-    expect(stat(thisMonth, 'left')).toContain('₹6,500')
-    expect(stat(thisMonth, 'left')).toContain('Left so far')
+    expect(line(thisMonth, 'carried')).toMatch(/Carried in from .*₹6,000/)
+    expect(line(thisMonth, 'salary')).toBeNull()
+    expect(line(thisMonth, 'other')).toContain('+₹2,000')
+    expect(line(thisMonth, 'had')).toContain('₹8,000')
+    expect(line(thisMonth, 'spent')).toContain('₹1,500')
+    expect(line(thisMonth, 'left')).toMatch(/Left so far, carries on to .*₹6,500/)
 
+    // Last month: nothing carried in, a ₹10,000 salary, ₹4,000 spent, ₹6,000 carries on.
     expect(row(lastMonth).textContent).toContain('₹4,000')
-    expect(stat(lastMonth, 'carried')).toContain('₹0')
-    expect(stat(lastMonth, 'received')).toContain('₹10,000')
-    expect(stat(lastMonth, 'left')).toContain('₹6,000')
-    expect(stat(lastMonth, 'left')).not.toContain('so far')
+    expect(line(lastMonth, 'carried')).toBeNull()
+    expect(line(lastMonth, 'salary')).toContain('+₹10,000')
+    expect(line(lastMonth, 'other')).toBeNull()
+    expect(line(lastMonth, 'had')).toContain('₹10,000')
+    expect(line(lastMonth, 'left')).toMatch(/^Carries on to .*₹6,000$/)
+  })
+
+  it('keeps a salary apart from other money in, and counts both toward what there was to spend', async () => {
+    await tx('income', 50_000, `${lastMonth}-01`, 'Employer', await categoryIdByName('Salary'))
+    await tx('income', 5_000, `${lastMonth}-10`, 'Gift', await categoryIdByName('Income'))
+    await tx('expense', 20_000, `${lastMonth}-12`, 'Rent')
+    const user = userEvent.setup()
+    mount()
+    await user.click(await month())
+    expect(line(lastMonth, 'salary')).toContain('+₹50,000')
+    expect(line(lastMonth, 'other')).toContain('+₹5,000')
+    expect(line(lastMonth, 'had')).toContain('₹55,000')
+    expect(line(lastMonth, 'left')).toContain('₹35,000')
+  })
+
+  it('says so when nothing is left to carry on', async () => {
+    await tx('income', 1_000, `${lastMonth}-01`, 'Employer', await categoryIdByName('Salary'))
+    await tx('expense', 1_000, `${lastMonth}-05`, 'All of it')
+    const user = userEvent.setup()
+    mount()
+    await user.click(await month())
+    expect(line(lastMonth, 'left')).toContain('Nothing left to carry on')
   })
 
   it('says how far over a month went, in red, when it spent more than it had', async () => {
@@ -95,8 +124,8 @@ describe('Activity: month view', () => {
     const user = userEvent.setup()
     mount()
     await user.click(await month())
-    expect(stat(lastMonth, 'over')).toContain('₹800')
-    expect(row(lastMonth).querySelector('[data-stat="left"]')).toBeNull()
+    expect(line(lastMonth, 'over')).toContain('₹800')
+    expect(line(lastMonth, 'left')).toBeNull()
     expect((row(lastMonth).querySelector('[data-bar]') as HTMLElement).style.background).toContain('--critical')
   })
 
@@ -140,10 +169,11 @@ describe('Activity: month view', () => {
     await user.click(await month())
     await user.type(screen.getByRole('searchbox', { name: /search/i }), 'Old shop')
     await vi.waitFor(() => expect(rows().map((r) => r.getAttribute('data-month-row'))).toEqual([lastMonth]))
-    expect(stat(lastMonth, 'count')).toContain('1')
+    expect(line(lastMonth, 'count')).toContain('1')
     expect(row(lastMonth).textContent).toContain('₹4,000')
-    expect(row(lastMonth).querySelector('[data-stat="carried"]')).toBeNull()
-    expect(row(lastMonth).querySelector('[data-stat="left"]')).toBeNull()
+    expect(line(lastMonth, 'carried')).toBeNull()
+    expect(line(lastMonth, 'had')).toBeNull()
+    expect(line(lastMonth, 'left')).toBeNull()
   })
 
   it('is not offered when there is nothing logged', async () => {

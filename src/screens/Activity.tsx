@@ -191,8 +191,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
   // With a search, a category or a type or amount chosen, a month is only what matched, so it no longer says what it carried in or left.
   const narrowed = searching || categoryFilter !== null || filters.kind !== 'all' || filters.minMinor !== null || filters.maxMinor !== null
   const monthRows = useMemo(
-    () => (view === 'month' ? buildMonthRows(filtered, { expenses: ledger.expenses, income: ledger.income }, narrowed) : []),
-    [view, filtered, ledger.expenses, ledger.income, narrowed],
+    () => (view === 'month' ? buildMonthRows(filtered, { expenses: ledger.expenses, income: ledger.income }, categoryById, narrowed) : []),
+    [view, filtered, ledger.expenses, ledger.income, categoryById, narrowed],
   )
 
   // A selection only means what can be seen: rows a filter or a search has hidden drop out of it.
