@@ -1,5 +1,4 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { MonthMoney } from '../charts/MonthMoney'
 import type { LedgerTx } from '../data/buildLedger'
 import { useDisplay } from '../data/display'
 import type { useLedger } from '../data/useLedger'
@@ -27,9 +26,7 @@ import {
   type DatePreset,
   type KindFilter,
 } from '../insights/filters'
-import { monthLabel, shiftMonth } from '../insights/aggregates'
 import { newestFirst } from '../insights/order'
-import { monthBreakdown } from '../insights/trends'
 import { useBackClose } from '../ui/backStack'
 import { categoryIcon } from '../ui/categoryIcon'
 import { Icon } from '../ui/Icon'
@@ -37,6 +34,7 @@ import { PickerField } from '../ui/PickerField'
 import { ScreenBar } from '../ui/ScreenBar'
 import { ScreenSkeleton } from '../ui/ScreenSkeleton'
 import { TxList } from '../ui/TxList'
+import { buildMonthRows, MonthList } from './MonthList'
 import { useToast } from '../ui/toast'
 
 type Ledger = ReturnType<typeof useLedger>
@@ -120,11 +118,10 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
   const [minText, setMinText] = useState('')
   const [maxText, setMaxText] = useState('')
   const [selecting, setSelecting] = useState(false)
-  // Two ways to look: the list of transactions as it always was, or one month at a time with its money in, money out and what was
-  // carried forward above the same list, narrowed to that month.
+  // Two ways to look: the list of transactions as it always was, or one row for each month, with what was spent in it, what it
+  // started with, what came in and what is left. A month's row opens that month's transactions.
   const [view, setView] = useState<'list' | 'month'>('list')
   const currentMonth = localDateString(today).slice(0, 7)
-  const [viewMonth, setViewMonth] = useState(currentMonth)
   // Back closes the filters, and then leaves select mode, before it leaves the screen.
   useBackClose(filtersOpen, () => setFiltersOpen(false))
   useBackClose(selecting, endSelecting)
@@ -179,8 +176,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
         : null,
     [searching, txs, categoryById, accountById],
   )
-  // In the month view the month's dates stand in for any dates chosen, which come back when the list view does.
-  const inForce = useMemo(() => (view === 'month' ? { ...filters, ...monthRange(viewMonth) } : filters), [filters, view, viewMonth])
+  // The months run through all time, so any dates chosen are put aside while they show, and come back with the list.
+  const inForce = useMemo(() => (view === 'month' ? { ...filters, from: '', to: '' } : filters), [filters, view])
   const filtered = useMemo(
     () =>
       applyFilters(sorted, inForce).filter(
@@ -191,10 +188,11 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
 
   // A day's total counts the whole day, not just the rows on screen so far.
   const totals = useMemo(() => dayTotals(filtered), [filtered])
-  const firstMonth = useMemo(() => txs.reduce((a, t) => (t.date < a ? t.date : a), `${currentMonth}-01`).slice(0, 7), [txs, currentMonth])
-  const monthView = useMemo(
-    () => (view === 'month' ? monthBreakdown(ledger.expenses, ledger.income, viewMonth) : null),
-    [view, ledger.expenses, ledger.income, viewMonth],
+  // With a search, a category or a type or amount chosen, a month is only what matched, so it no longer says what it carried in or left.
+  const narrowed = searching || categoryFilter !== null || filters.kind !== 'all' || filters.minMinor !== null || filters.maxMinor !== null
+  const monthRows = useMemo(
+    () => (view === 'month' ? buildMonthRows(filtered, { expenses: ledger.expenses, income: ledger.income }, narrowed) : []),
+    [view, filtered, ledger.expenses, ledger.income, narrowed],
   )
 
   // A selection only means what can be seen: rows a filter or a search has hidden drop out of it.
@@ -374,6 +372,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
                 onChange={() => {
                   setView(v.id)
                   setLimit(PAGE)
+                  endSelecting()
                 }}
               />
               {v.label}
@@ -404,7 +403,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
           type="button"
           aria-pressed={selecting}
           onClick={() => (selecting ? endSelecting() : setSelecting(true))}
-          disabled={txs.length === 0}
+          disabled={txs.length === 0 || view === 'month'}
           className="min-h-11 shrink-0 snap-start whitespace-nowrap rounded-full bg-surface px-4 font-medium shadow-[0_0_0_1px_var(--ring)] aria-pressed:bg-btn aria-pressed:text-btn-ink aria-pressed:shadow-none disabled:opacity-40"
         >
           {selecting ? 'Cancel' : 'Select'}
@@ -562,25 +561,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
         </ul>
       )}
 
-      {view === 'month' && monthView && txs.length > 0 && (
-        <div className="mt-4 rounded-3xl bg-surface p-5 shadow-[0_0_0_1px_var(--ring)]">
-          <MonthMoney
-            breakdown={monthView}
-            month={viewMonth}
-            prevName={monthLabel(shiftMonth(viewMonth, -1)).split(' ')[0]}
-            currency={currency}
-            inProgress={viewMonth === currentMonth}
-            onShift={(d) => {
-              setViewMonth((m) => shiftMonth(m, d))
-              setLimit(PAGE)
-            }}
-            canPrev={viewMonth > firstMonth}
-            canNext={viewMonth < currentMonth}
-          />
-        </div>
-      )}
-
-      {filtered.length > 0 && (
+      {view === 'list' && filtered.length > 0 && (
         <p className="mt-4 px-1 text-[1.0625rem] leading-[1.6] text-ink-2" aria-live="polite">
           {filtered.every((t) => t.kind === 'transfer') ? (
             <>
@@ -609,6 +590,18 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
             Clear search and filters
           </button>
         </p>
+      ) : view === 'month' ? (
+        <MonthList
+          rows={monthRows}
+          currency={currency}
+          currentMonth={currentMonth}
+          onOpen={(month) => {
+            // A month's row opens that month's transactions, with its dates as the dates chosen.
+            patch(monthRange(month))
+            setView('list')
+            window.scrollTo({ top: 0 })
+          }}
+        />
       ) : (
         <div>
           {groups.map(([date, rows]) => {
