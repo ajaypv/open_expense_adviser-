@@ -227,7 +227,11 @@ describe('Credit cards: more than one', () => {
 })
 
 describe('Credit cards: paying the bill', () => {
-  const open = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByText('Pay the bill'))
+  // The form is open to begin with while something is owed, and closed when nothing is.
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    const summary = await screen.findByText(/^Pay the bill/)
+    if (!summary.closest('details')!.open) await user.click(summary)
+  }
   const transfers = async () => (await db.transactions.toArray()).filter((t) => t.kind === 'transfer')
 
   it('pays everything owed when the amount is left empty, from the account chosen, as a move of money and not spending', async () => {
@@ -274,6 +278,23 @@ describe('Credit cards: paying the bill', () => {
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter the amount you paid')
     expect(await transfers()).toHaveLength(0)
+  })
+
+  it('is open to begin with, with the amount owed, while something is owed, and closed when nothing is', async () => {
+    await seedCard()
+    const first = mount()
+    const summary = await screen.findByText('Pay the bill, ₹2,500')
+    expect(summary.closest('details')).toHaveProperty('open', true)
+    expect(first.user).toBeDefined()
+  })
+
+  it('pays from the account the last payment came from', async () => {
+    await seedCard()
+    const savings = (await db.accounts.add({ name: 'Savings', openingMinor: null } as never)) as number
+    await add({ kind: 'transfer', amountMinor: 50_000, accountId: savings, toAccountId: (await db.accounts.toArray()).find((a) => a.type === 'credit')!.id, date: '2026-11-04', merchant: '' })
+    const { user } = mount()
+    await open(user)
+    expect((screen.getByLabelText('Paid from') as HTMLSelectElement).value).toBe(String(savings))
   })
 
   it('offers the bank and cash accounts to pay from, and not the card', async () => {

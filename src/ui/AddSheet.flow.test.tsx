@@ -231,6 +231,43 @@ describe('Add form: transfer', () => {
   })
 })
 
+describe('Add form: a card bill', () => {
+  const withCard: Account[] = [...oneAccount, { id: 2, name: 'HDFC Rupay', openingMinor: -100_000, type: 'credit' }]
+  const billCategories: Category[] = [...categories, { id: 6, name: 'Credit Card', color: 'var(--s11)' }]
+  const offer = () => screen.queryByRole('button', { name: 'Make it a bill payment' })
+
+  it('offers to make it a payment of the card when the name says it is a card bill, and saves it as a transfer to the card', async () => {
+    const { user } = setup({ accounts: withCard, categories: billCategories })
+    expect(offer()).toBeNull()
+    await user.type(screen.getByLabelText('Amount'), '15000')
+    await user.type(screen.getByLabelText('Merchant'), 'CRED card bill')
+    await user.click(await screen.findByRole('button', { name: 'Make it a bill payment' }))
+    expect(screen.getByLabelText('Transfer')).toBeChecked()
+    expect(offer()).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(async () => expect(await saved()).toHaveLength(1))
+    expect((await saved())[0]).toMatchObject({ kind: 'transfer', amountMinor: 1_500_000, accountId: 1, toAccountId: 2, merchant: '' })
+  })
+
+  it('offers it for the Credit Card category too', async () => {
+    const { user } = setup({ accounts: withCard, categories: billCategories })
+    await user.click(screen.getByLabelText('Credit Card'))
+    expect(await screen.findByRole('button', { name: 'Make it a bill payment' })).toBeInTheDocument()
+  })
+
+  it('does not offer it without a credit card', async () => {
+    const { user } = setup({ accounts: twoAccounts, categories: billCategories })
+    await user.type(screen.getByLabelText('Merchant'), 'CRED card bill')
+    expect(offer()).toBeNull()
+  })
+
+  it('does not offer it for an ordinary expense when there is a card', async () => {
+    const { user } = setup({ accounts: withCard, categories: billCategories })
+    await user.type(screen.getByLabelText('Merchant'), 'Lunch')
+    expect(offer()).toBeNull()
+  })
+})
+
 describe('Add form: suggestions', () => {
   const swiggy: Suggestion = {
     key: 'expense:swiggy', kind: 'expense', merchant: 'Swiggy', amountMinor: 45_000, categoryId: 1,

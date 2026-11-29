@@ -18,6 +18,7 @@ import {
 import { db, type Account, type Category, type Person, type Place, type Transaction } from '../db/schema'
 import { earlierEntriesToMove } from '../ingest/recategorize'
 import { defaultAccountId } from '../insights/accounts'
+import { isCard } from '../insights/cards'
 import { personNamed } from '../insights/people'
 import { nextDueAfter } from '../insights/recurring'
 import type { Suggestion } from '../insights/suggestions'
@@ -251,6 +252,17 @@ export const AddSheet = memo(function AddSheet({
   const canTransfer = activeAccounts.length >= 2 || editing?.kind === 'transfer'
   const showAccounts = activeAccounts.length > 1 || (editing !== null && accounts.length > 1)
   const pickable = (selected: number | null) => accounts.filter((a) => !a.archived || a.id === selected)
+  // A card bill logged as spending is counted a second time when the card's own purchases are logged too. Offer to make it a payment of
+  // the card instead, which moves money and is not spending.
+  const cards = activeAccounts.filter(isCard)
+  const billCategory = categories.find((c) => c.id === selectedCategory)?.name === 'Credit Card'
+  const looksLikeBill = kind === 'expense' && !person && cards.length > 0 && !cards.some((c) => c.id === fromId) && (billCategory || /\b(card (bill|repayment|payment)|credit card)\b/i.test(merchant))
+  function makeBillPayment() {
+    const named = cards.find((c) => `${merchant} ${note}`.toLowerCase().includes(c.name.toLowerCase()))
+    setKind('transfer')
+    setToAccountId((named ?? cards[0]).id)
+    setError(null)
+  }
 
   const kinds: { id: Kind; label: string }[] = [
     { id: 'expense', label: 'Spent' },
@@ -458,6 +470,17 @@ export const AddSheet = memo(function AddSheet({
             </label>
           ))}
         </div>
+
+        {looksLikeBill && (
+          <div role="note" className="rounded-2xl bg-surface-2 p-3.5">
+            <p className="text-[0.9375rem] leading-snug">
+              Paying a card bill? If you log what you buy on the card, record the bill as a payment of the card. It moves money and is not spending a second time.
+            </p>
+            <button type="button" onClick={makeBillPayment} className="mt-2 min-h-11 rounded-full bg-btn px-4 font-semibold text-btn-ink">
+              Make it a bill payment
+            </button>
+          </div>
+        )}
 
         {kind === 'expense' && (
           <label className={`${chip} self-start`}>

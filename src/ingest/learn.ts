@@ -127,3 +127,20 @@ export function learnedPaymentMethod(
   })
   return found ?? ''
 }
+
+/**
+ * The account you usually pay this name from, in the same way: newest and most used first. Only an entry that names an account
+ * teaches it, and only an account that is still in use is offered. Null when there is nothing to go on.
+ */
+export function learnedAccountId(
+  merchant: string,
+  kind: Transaction['kind'],
+  txs: Transaction[],
+  inUse: Set<number>,
+  today = new Date(),
+): number | null {
+  return learn<number>(merchant, txs, today, (t) => {
+    if (t.kind !== kind || t.deletedAt !== undefined || t.accountId === undefined || !inUse.has(t.accountId)) return undefined
+    return t.accountId
+  })
+}

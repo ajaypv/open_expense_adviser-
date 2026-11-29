@@ -1,7 +1,9 @@
 import { memo, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import type { Person } from '../db/schema'
+import type { Account, Person } from '../db/schema'
 import { mentionAt } from '../ingest/mention'
 import { matchPeople, personNamed } from '../insights/people'
+import { isCard } from '../insights/cards'
+import { AccountSheet } from './AccountSheet'
 import { Icon } from './Icon'
 
 interface Props {
@@ -12,9 +14,15 @@ interface Props {
   onOpenForm: () => void
   /** The people money has been sent to, the most recent first: offered when a name is started with @. */
   people?: Person[]
+  /** The accounts that are in use. With two or more, a chip above the bar says which one an entry goes on, and lets it be changed. */
+  accounts?: Account[]
+  /** The account chosen for what is typed next; null leaves it to the name (the one usually used for it) or the first account. */
+  payWith?: number | null
+  onPayWith?: (id: number | null) => void
 }
 
 const NO_PEOPLE: Person[] = []
+const NO_ACCOUNTS: Account[] = []
 
 /**
  * Owns the text being typed. Keeping it here, rather than in App, means a keystroke re-renders
@@ -23,7 +31,7 @@ const NO_PEOPLE: Person[] = []
  * Typing @ and the first letters of a name lists the people who fit above the bar ("@shw" finds Shweta Rao); a tap fills the whole
  * name in, and the line can then go on with the amount: "@Shweta Rao 500".
  */
-export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpenForm, people = NO_PEOPLE }: Props) {
+export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpenForm, people = NO_PEOPLE, accounts = NO_ACCOUNTS, payWith = null, onPayWith }: Props) {
   const form = useRef<HTMLFormElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const [value, setValue] = useState(initialText)
@@ -31,6 +39,7 @@ export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpe
   const [focused, setFocused] = useState(false)
   const [active, setActive] = useState(-1)
   const [busy, setBusy] = useState(false)
+  const [pickingAccount, setPickingAccount] = useState(false)
   const canSend = value.trim().length > 0 && !busy
   // Where the caret goes once a chosen name is in the box. Set as soon as the text is changed, and used as it is drawn, so it does not wait for a later frame.
   const pendingCaret = useRef<number | null>(null)
@@ -45,6 +54,11 @@ export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpe
   const mention = focused ? mentionAt(value, caret) : null
   const matches = mention ? matchPeople(people, mention.query).filter((p) => p !== personNamed(people, mention.query)) : []
   const open = matches.length > 0
+
+  // Which account an entry goes on can be chosen once there is more than one. The chip shows while typing, and stays when one is chosen.
+  const choosable = accounts.length > 1 && onPayWith !== undefined
+  const chosen = accounts.find((a) => a.id === payWith) ?? null
+  const showChip = choosable && (focused || chosen !== null || pickingAccount)
 
   async function submit(e?: FormEvent) {
     e?.preventDefault()
@@ -96,6 +110,35 @@ export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpe
 
   return (
     <div className="relative">
+      {showChip && (
+        // Held back from the text box's blur, so a tap lands before the chip goes.
+        <div onPointerDown={(e) => e.preventDefault()} className="mb-2 flex">
+          <button
+            type="button"
+            onClick={() => setPickingAccount(true)}
+            aria-haspopup="dialog"
+            aria-label={chosen ? `Paid with ${chosen.name}. Change` : 'Paid with: chosen for you. Change'}
+            className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium shadow-[0_0_0_1px_var(--ring)] ${chosen ? 'bg-btn text-btn-ink shadow-none' : 'bg-surface text-ink-2'}`}
+          >
+            <Icon name={chosen && isCard(chosen) ? 'card' : 'bank'} size={16} />
+            <span className="truncate">{chosen ? chosen.name : 'Paid with: automatic'}</span>
+            <Icon name="chevDown" size={14} />
+          </button>
+        </div>
+      )}
+      {choosable && (
+        <AccountSheet
+          open={pickingAccount}
+          onClose={() => setPickingAccount(false)}
+          title="Paid with"
+          value={chosen ? chosen.id : null}
+          onPick={(id) => onPayWith?.(id)}
+          options={[
+            { value: null, label: 'Automatic', detail: 'The account you usually use for the name, or the first one' },
+            ...accounts.map((a) => ({ value: a.id as number | null, label: a.name, detail: isCard(a) ? 'Credit card' : undefined })),
+          ]}
+        />
+      )}
       {open && (
         // Above the bar, since the keyboard is below it. Held back from the text box's blur, so a tap on a name lands first.
         <ul

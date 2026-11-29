@@ -17,11 +17,14 @@ import {
   purgeTransactions,
   purgeExpiredTrash,
   requestPersistentStorage,
+  updateTransaction,
 } from './db/repo'
 import type { Goal, Recurring, Transaction } from './db/schema'
 import { monthOf, type MonthKey } from './insights/aggregates'
 import { monthRange } from './insights/filters'
-import { learnedCategoryId, learnedPaymentMethod } from './ingest/learn'
+import { accountOrDefault, pullAccount } from './ingest/accountWords'
+import { learnedAccountId, learnedCategoryId, learnedPaymentMethod } from './ingest/learn'
+import { isCard } from './insights/cards'
 import { describeDay, parseMany } from './ingest/localParser'
 import { suggest, type Suggestion } from './insights/suggestions'
 import type { SettingsPage } from './screens/Settings'
@@ -34,6 +37,7 @@ import { Home } from './screens/Home'
 import { LockScreen } from './security/LockScreen'
 import { useLockState, watchVisibility } from './security/lock'
 import { useTheme } from './theme/useTheme'
+import { AccountSheet } from './ui/AccountSheet'
 import { AddSheet } from './ui/AddSheet'
 import { QuickAdd, type QuickEntry } from './ui/QuickAdd'
 import { useBackClose } from './ui/backStack'
@@ -280,19 +284,65 @@ function Shell({ onReady }: StartupProps) {
 
   // The input bar reads the latest data through refs, so its handler keeps the same identity and the
   // bar doesn't re-render every time a transaction is added.
-  const dataRef = useRef({ txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people })
-  dataRef.current = { txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people }
+  const dataRef = useRef({ txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people, accounts: ledger.accounts })
+  dataRef.current = { txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people, accounts: ledger.accounts }
   const currency = ledger.currency
+
+  // Which account the next entries from the bar go on. Null leaves it to the name (the account usually used for it) or the first account.
+  // It is for this visit only, so a card chosen once is not still chosen tomorrow.
+  const [payWith, setPayWith] = useState<number | null>(null)
+  const payWithRef = useRef<number | null>(null)
+  payWithRef.current = payWith
+  const activeAccounts = useMemo(() => ledger.accounts.filter((a) => !a.archived), [ledger.accounts])
+  // An account to change or choose for an entry that was just added: where it was paid from, or which card a bill payment is for.
+  const [accountPick, setAccountPick] = useState<{ txId: number; mode: 'account' | 'bill' } | null>(null)
+
+  /** The account for an entry from the bar or the quick sheet: the one typed or chosen, else the one usually used for the name. */
+  const accountFor = useCallback((merchant: string, kind: Transaction['kind'], typed: number | null): number | null => {
+    const { txs, accounts } = dataRef.current
+    const inUse = new Set(accounts.filter((a) => !a.archived).map((a) => a.id))
+    if (inUse.size < 2) return null
+    const chosen = typed ?? (payWithRef.current !== null && inUse.has(payWithRef.current) ? payWithRef.current : null)
+    return chosen ?? learnedAccountId(merchant, kind, txs, inUse)
+  }, [])
+
+  /** Turns a card bill that was logged as spending into a payment of the card: money moved to it, not spent a second time. */
+  const makeBillPayment = useCallback(
+    async (txId: number, cardId: number) => {
+      const { txs, accounts } = dataRef.current
+      const before = txs.find((t) => t.id === txId)
+      const card = accounts.find((a) => a.id === cardId)
+      if (!before || !card) return
+      const from = before.accountId ?? accountOrDefault(null, accounts.filter((a) => !isCard(a)))?.id
+      await updateTransaction(txId, {
+        kind: 'transfer', toAccountId: cardId, ...(from !== undefined ? { accountId: from } : {}), merchant: '', note: before.note || 'Card bill', paymentMethod: '',
+        categoryId: await categoryIdByName('Other'),
+      })
+      toast({
+        message: `Recorded as a payment of ${card.name}. It is not counted as spending.`,
+        actionLabel: 'Undo',
+        icon: 'card',
+        onAction: () =>
+          void updateTransaction(txId, {
+            kind: before.kind, toAccountId: undefined, accountId: before.accountId, merchant: before.merchant, note: before.note, paymentMethod: before.paymentMethod, categoryId: before.categoryId,
+          }),
+      })
+    },
+    [toast],
+  )
 
   const logFromChat = useCallback(
     async (text: string): Promise<boolean> => {
-      const entries = parseMany(text, new Date(), dataRef.current.people)
+      // "on rupay" or "by card" says which account it was paid from; those words are not part of the name.
+      const typed = pullAccount(text, dataRef.current.accounts)
+      const entries = parseMany(typed.text, new Date(), dataRef.current.people)
       if (entries.length === 0) {
         toast({ message: 'I couldn’t find an amount. Try “450 lunch at Cafe”.' })
         return false
       }
-      const { txs, categoryById } = dataRef.current
+      const { txs, categoryById, accounts } = dataRef.current
       const ids: number[] = []
+      const paidFrom: (number | null)[] = []
       let sent = 0
       let lastName = ''
       let lastCategoryId = 0
@@ -304,6 +354,8 @@ function Shell({ onReady }: StartupProps) {
         lastCategoryId = categoryId
         // Money sent to someone ("@Shweta 500"): they are remembered, and the payment is marked not received yet.
         const sentTo = parsed.person ? await addPerson(parsed.person.name) : undefined
+        const accountId = accountFor(sentTo ? sentTo.name : parsed.merchant, parsed.kind, typed.accountId)
+        paidFrom.push(accountId)
         const id = await addTransaction({
           kind: parsed.kind,
           amountMinor: parsed.amountMinor,
@@ -315,6 +367,7 @@ function Shell({ onReady }: StartupProps) {
           date: parsed.date,
           // What was typed ("by upi") wins; otherwise how you usually pay for this name.
           paymentMethod: parsed.paymentMethod || learnedPaymentMethod(parsed.merchant, parsed.kind, txs),
+          ...(accountId !== null ? { accountId } : {}),
           source: 'chat',
         })
         void attachLocation(id) // no-op unless the user turned location recording on
@@ -331,8 +384,17 @@ function Shell({ onReady }: StartupProps) {
         const only = entries[0]
         const money = formatMoney(only.amountMinor, only.currency ?? currency)
         const when = describeDay(only.date)
+        // With more than one account, say which one it went on, and offer to change it.
+        const active = accounts.filter((a) => !a.archived)
+        const account = active.length > 1 ? accountOrDefault(paidFrom[0], active) : undefined
+        // A card bill typed as spending is the one thing that would be counted twice; offer to make it a payment of the card.
+        const cards = active.filter(isCard)
+        const cardBill = only.kind === 'expense' && !only.person && lastName === 'Credit Card' && cards.length > 0 && account !== undefined && !isCard(account)
         toast({
-          message: (only.kind === 'income' ? `Received ${money}` : only.person ? `Sent ${money} to ${only.person.name}` : `Added ${money} to ${lastName}`) + (when ? `, ${when}` : ''),
+          message:
+            (only.kind === 'income' ? `Received ${money}` : only.person ? `Sent ${money} to ${only.person.name}` : `Added ${money} to ${lastName}`) +
+            (when ? `, ${when}` : '') +
+            (account ? `, on ${account.name}` : ''),
           actionLabel: 'Undo',
           onAction: undo,
           // A guess that fell through to Other is the one most worth correcting, and the correction is what gets learned.
@@ -344,7 +406,15 @@ function Shell({ onReady }: StartupProps) {
                   if (added) setSheet({ open: true, editing: added, prefill: null, startKind: 'expense' })
                 },
               }
-            : {}),
+            : cardBill
+              ? {
+                  secondaryLabel: 'Bill payment',
+                  onSecondary: () => (cards.length === 1 ? void makeBillPayment(ids[0], cards[0].id) : setAccountPick({ txId: ids[0], mode: 'bill' })),
+                  holdMs: 8000,
+                }
+              : account
+                ? { secondaryLabel: 'Account', onSecondary: () => setAccountPick({ txId: ids[0], mode: 'account' }) }
+                : {}),
           // Where the money went: the category's own icon and colour, or an arrow in for money received.
           icon: only.kind === 'income' ? 'arrowDown' : only.person ? 'person' : spendIcon(only.merchant, lastName),
           color: only.kind === 'income' ? 'var(--good-text)' : categoryById.get(lastCategoryId)?.color,
@@ -352,7 +422,7 @@ function Shell({ onReady }: StartupProps) {
       }
       return true
     },
-    [currency, toast],
+    [currency, toast, accountFor, makeBillPayment],
   )
 
   // Stable handlers: the screens and the chat bar are memoized and skip renders they don't need.
@@ -388,6 +458,7 @@ function Shell({ onReady }: StartupProps) {
           date: e.date,
           // How you usually pay for this name, as when it is typed in the bar.
           paymentMethod: e.merchant ? learnedPaymentMethod(e.merchant, 'expense', txs) : '',
+          ...(accountFor(e.merchant, 'expense', null) !== null ? { accountId: accountFor(e.merchant, 'expense', null)! } : {}),
           source: 'manual',
         })
         void attachLocation(id) // no-op unless the user turned location recording on
@@ -597,7 +668,7 @@ function Shell({ onReady }: StartupProps) {
               />
             </section>
           )}
-          <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} />
+          <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} accounts={activeAccounts} payWith={payWith} onPayWith={setPayWith} />
         </div>
         <BottomNav current={tab} onSelect={go} goals={ledger.goals} onOpenGoals={openGoals} onSwipe={swipeBar} />
       </div>
@@ -614,6 +685,23 @@ function Shell({ onReady }: StartupProps) {
         prefill={sheet.prefill}
         startKind={sheet.startKind}
         onClose={closeSheet}
+      />
+
+      <AccountSheet
+        open={accountPick !== null}
+        onClose={() => setAccountPick(null)}
+        title={accountPick?.mode === 'bill' ? 'Which card is it for?' : 'Paid from'}
+        value={accountPick?.mode === 'account' ? (ledger.txs.find((t) => t.id === accountPick.txId)?.accountId ?? activeAccounts[0]?.id ?? null) : null}
+        options={(accountPick?.mode === 'bill' ? activeAccounts.filter(isCard) : activeAccounts).map((a) => ({ value: a.id as number | null, label: a.name, detail: isCard(a) ? 'Credit card' : undefined }))}
+        onPick={(id) => {
+          const pick = accountPick
+          if (!pick || id === null) return
+          if (pick.mode === 'bill') void makeBillPayment(pick.txId, id)
+          else {
+            const name = ledger.accounts.find((a) => a.id === id)?.name ?? ''
+            void updateTransaction(pick.txId, { accountId: id }).then(() => toast({ message: `Moved to ${name}`, icon: 'card' }))
+          }
+        }}
       />
 
       <QuickAdd key={`quick-${quick.n}`} open={quick.open} onClose={closeQuick} categories={quickCategories} currency={ledger.currency} today={today} onSave={saveQuick} learned={learnedFor} onMore={moreOptions} />
