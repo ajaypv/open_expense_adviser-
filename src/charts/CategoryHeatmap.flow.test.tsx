@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Category } from '../db/schema'
 import type { CategoryChange, CategoryTotal } from '../insights/aggregates'
-import { bandOf, CategoryHeatmap } from './CategoryHeatmap'
+import { bandOf, CategoryHeatmap, mapAspect, tileAreas } from './CategoryHeatmap'
 
 const category = (id: number, name: string): Category => ({ id, name, color: `var(--s${id})` })
 const categoryById = new Map<number, Category>([
@@ -40,6 +40,33 @@ describe('bandOf', () => {
   })
 })
 
+describe('tileAreas and mapAspect', () => {
+  it('shares the whole map out, the biggest spend getting the most, in order', () => {
+    const areas = tileAreas([40_000, 30_000, 15_000, 10_000, 5_000])
+    expect(areas.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9)
+    for (let i = 1; i < areas.length; i++) expect(areas[i - 1]).toBeGreaterThan(areas[i])
+  })
+
+  it('does not let one big category take the map: it is far less than its share of the spending', () => {
+    const [big] = tileAreas([90_000, 5_000, 3_000, 2_000])
+    expect(big).toBeLessThan(0.9)
+    expect(big).toBeGreaterThan(0.4)
+  })
+
+  it('leaves the smallest tile a fair share of the map, so its name can be read', () => {
+    const minors = [50_000, 30_000, 20_000, 10_000, 5_000, 3_000, 2_000, 1_000, 500, 300, 200, 100]
+    const areas = tileAreas(minors)
+    expect(Math.min(...areas)).toBeGreaterThan(0.45 / minors.length)
+    // The biggest is still no more than about five times the smallest.
+    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(6)
+  })
+
+  it('gives nothing to a category with nothing spent, and makes the map taller as tiles are added', () => {
+    expect(tileAreas([0, 0])).toEqual([0, 0])
+    expect([3, 6, 10, 15].map(mapAspect)).toEqual([0.95, 0.8, 0.68, 0.6])
+  })
+})
+
 describe('CategoryHeatmap: a tile for each category', () => {
   it('has a tile for every category, the biggest spend first', () => {
     mount()
@@ -47,14 +74,22 @@ describe('CategoryHeatmap: a tile for each category', () => {
     expect(keys).toEqual(['1', '2', '3', '4', '5'])
   })
 
-  it('sizes each tile by what was spent: the area follows the share', () => {
+  it('makes the tile of the biggest spend the biggest, and the rest follow in order of what was spent', () => {
     mount()
     const area = (key: string) => {
       const s = tile(key).style
       return (parseFloat(s.width) / 100) * (parseFloat(s.height) / 100)
     }
-    expect(area('1') / area('2')).toBeCloseTo(40 / 30, 3)
-    expect(area('2') / area('4')).toBeCloseTo(3, 3)
+    const areas = ['1', '2', '3', '4', '5'].map(area)
+    for (let i = 1; i < areas.length; i++) expect(areas[i - 1]).toBeGreaterThan(areas[i])
+  })
+
+  it('names every category on its tile, however small, and never folds one away', () => {
+    const many = Array.from({ length: 15 }, (_, i) => ({ categoryId: 100 + i, totalMinor: Math.max(100, 50_000 - i * 3_800) }))
+    const byId = new Map(many.map((t, i) => [t.categoryId, category(t.categoryId, `Category ${i + 1}`)]))
+    mount({ totals: many, categoryById: byId, changes: [] })
+    expect(document.querySelectorAll('[data-tile]')).toHaveLength(15)
+    for (let i = 1; i <= 15; i++) expect(tile(String(99 + i)).textContent).toContain(`Category ${i}`)
   })
 
   it('colours a tile by how it moved against the month before: red for up, green for down, plain for about the same', () => {
@@ -84,7 +119,7 @@ describe('CategoryHeatmap: a tile for each category', () => {
     mount()
     expect(screen.getByText('Food & Dining is up 100% on October, the biggest rise.')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'What the colours mean' }).textContent).toContain('Up 25% or more')
-    expect(screen.getByText('Bigger tile, more spent. Colour is the change against October.')).toBeInTheDocument()
+    expect(screen.getByText('Biggest spend first, top left. Sizes are eased so every name can be read. Colour is the change against October.')).toBeInTheDocument()
   })
 
   it('names the biggest fall when nothing went up, and says so when nothing moved', () => {

@@ -47,8 +47,23 @@ const BANDS: Band[] = ['down2', 'down1', 'same', 'up1', 'up2']
 /** A tile with nothing to compare against is plain. */
 const PLAIN = { bg: 'var(--surface-2)', fg: 'var(--ink)' }
 
-/** The area the tiles fill, as width over height: a little taller than wide, which suits a phone. */
-const ASPECT = 0.86
+/**
+ * How much of the map each tile gets. The biggest spend is always the biggest tile, but sizes are eased so that a category with only
+ * a little spent still has room for its name: each tile's share is part its share of the spending, softened by a square root so one
+ * large category does not take the map, and part an equal share, so the smallest is never too small to read.
+ */
+export function tileAreas(minors: number[]): number[] {
+  const roots = minors.map((m) => Math.sqrt(Math.max(m, 0)))
+  const sum = roots.reduce((a, b) => a + b, 0)
+  if (sum <= 0) return minors.map(() => 0)
+  const EQUAL = 0.45
+  return roots.map((r) => (1 - EQUAL) * (r / sum) + EQUAL / minors.length)
+}
+
+/** The map's width over its height: a phone-shaped one with few tiles, taller as there are more, so every tile has room for a name. */
+export function mapAspect(count: number): number {
+  return count <= 4 ? 0.95 : count <= 8 ? 0.8 : count <= 12 ? 0.68 : 0.6
+}
 
 interface Tile {
   key: string
@@ -97,7 +112,8 @@ export function CategoryHeatmap({ totals, categoryById, currency, changes, hasPr
       }
     })
 
-  const rects = layoutTreemap(tiles.map((t) => t.minor), ASPECT)
+  const aspect = mapAspect(tiles.length)
+  const rects = layoutTreemap(tileAreas(tiles.map((t) => t.minor)), aspect)
 
   const moved = (t: Tile) => (t.pct === null ? null : t.pct === 0 ? 'no change' : `${t.pct > 0 ? 'up' : 'down'} ${Math.abs(t.pct)}%`)
   const label = (t: Tile) =>
@@ -117,19 +133,18 @@ export function CategoryHeatmap({ totals, categoryById, currency, changes, hasPr
 
   return (
     <div ref={watch} data-seen={seen} className="when-seen">
-      <div data-heatmap role="list" aria-label="Spending by category, sized by amount and coloured by change" className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: `${ASPECT}` }}>
+      <div data-heatmap role="list" aria-label="Spending by category, biggest first, coloured by change" className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: `${aspect}` }}>
         {tiles.map((t, i) => {
           const r = rects[i]
           const tone = t.band ? TONE[t.band] : PLAIN
-          // What fits in a tile is worked out from its share of the area: the name, the amount and how it moved where it is big,
-          // less as it gets smaller, and in the smallest only the colour (the full reading is still there for a screen reader).
-          const roomy = r.w > 0.3 && r.h > 0.17
+          // The name is always there. The amount and how it moved come where the tile has room for them, and the full reading is
+          // still there for a screen reader.
+          const roomy = r.w > 0.3 && r.h > 0.15
           const some = r.w > 0.2 && r.h > 0.1
-          const narrow = r.w > 0.15 && r.h > 0.085
           const change = t.isNew ? 'New' : t.pct === 0 ? 'Same' : t.pct === null ? null : `${Math.abs(t.pct)}%`
           const content = (
-            <span className={`flex size-full flex-col justify-between overflow-hidden text-left leading-tight ${some ? 'p-2' : 'p-1.5'}`}>
-              {narrow && <span className={`truncate font-semibold ${roomy ? 'text-[0.9375rem]' : 'text-sm'}`}>{t.name}</span>}
+            <span className={`flex size-full flex-col justify-between overflow-hidden text-left leading-tight ${r.w > 0.3 ? 'p-2' : 'p-1.5'}`}>
+              <span className={`line-clamp-2 break-words font-semibold ${roomy ? 'text-[0.9375rem]' : r.w > 0.34 ? 'text-sm' : r.w > 0.3 ? 'text-xs' : 'text-[0.6875rem]'}`}>{t.name}</span>
               {(roomy || some) && (
                 <span className="flex min-w-0 flex-col">
                   {roomy && <span className="num truncate text-sm opacity-90">{money(t.minor)}</span>}
@@ -169,7 +184,9 @@ export function CategoryHeatmap({ totals, categoryById, currency, changes, hasPr
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm text-ink-2">{hasPrevious ? `Bigger tile, more spent. Colour is the change against ${previousLabel}${over}.` : 'Bigger tile, more spent.'}</p>
+      <p className="mt-3 text-sm text-ink-2">
+        {`Biggest spend first, top left. Sizes are eased so every name can be read.${hasPrevious ? ` Colour is the change against ${previousLabel}${over}.` : ''}`}
+      </p>
 
       <p className="mt-3 rounded-2xl bg-surface-2 p-3.5 text-[0.9375rem] leading-snug text-ink-2">{insight}</p>
     </div>
