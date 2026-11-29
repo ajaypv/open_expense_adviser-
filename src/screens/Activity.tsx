@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { LedgerTx } from '../data/buildLedger'
 import { useDisplay } from '../data/display'
 import type { useLedger } from '../data/useLedger'
@@ -26,6 +26,7 @@ import {
   type DatePreset,
   type KindFilter,
 } from '../insights/filters'
+import { monthLabel } from '../insights/aggregates'
 import { newestFirst } from '../insights/order'
 import { useBackClose } from '../ui/backStack'
 import { categoryIcon } from '../ui/categoryIcon'
@@ -121,6 +122,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
   // Two ways to look: the list of transactions as it always was, or one row for each month, with what was spent in it, what it
   // started with, what came in and what is left. A month's row opens that month's transactions.
   const [view, setView] = useState<'list' | 'month'>('list')
+  // The timeline: each month's spending adding up as the list goes, with a total at the top of every month.
+  const [timeline, setTimeline] = useState(false)
   const currentMonth = localDateString(today).slice(0, 7)
   // Back closes the filters, and then leaves select mode, before it leaves the screen.
   useBackClose(filtersOpen, () => setFiltersOpen(false))
@@ -208,6 +211,42 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
     }
     return [...map]
   }, [filtered, limit])
+
+  // Days gathered into their months, for the timeline's month headings.
+  const blocks = useMemo(() => {
+    const out: [string, typeof groups][] = []
+    for (const g of groups) {
+      const month = g[0].slice(0, 7)
+      const last = out.at(-1)
+      if (last && last[0] === month) last[1].push(g)
+      else out.push([month, [g]])
+    }
+    return out
+  }, [groups])
+
+  // What the timeline shows, worked out on everything the filters let through (not only the rows on screen): each month's spending and
+  // money received, and for each purchase what the month had added up to by then (the list runs newest first, so oldest is counted first).
+  const timelineData = useMemo(() => {
+    if (!timeline || view !== 'list') return null
+    const spent = new Map<string, number>()
+    const received = new Map<string, number>()
+    for (const t of filtered) {
+      const m = t.date.slice(0, 7)
+      if (t.kind === 'expense') spent.set(m, (spent.get(m) ?? 0) + t.amountMinor)
+      else if (t.kind === 'income') received.set(m, (received.get(m) ?? 0) + t.amountMinor)
+    }
+    const so = new Map<string, number>()
+    const running = new Map<number, { totalMinor: number; share: number }>()
+    for (let i = filtered.length - 1; i >= 0; i--) {
+      const t = filtered[i]
+      if (t.kind !== 'expense') continue
+      const m = t.date.slice(0, 7)
+      const total = (so.get(m) ?? 0) + t.amountMinor
+      so.set(m, total)
+      running.set(t.id, { totalMinor: total, share: total / (spent.get(m) || 1) })
+    }
+    return { spent, received, running }
+  }, [timeline, view, filtered])
 
   const activeFilters = countActive(view === 'month' ? { ...filters, from: '', to: '' } : filters)
   const amountConflict = filters.minMinor !== null && filters.maxMinor !== null && filters.minMinor > filters.maxMinor
@@ -408,6 +447,18 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
         >
           {selecting ? 'Cancel' : 'Select'}
         </button>
+        {view === 'list' && (
+          <button
+            type="button"
+            aria-pressed={timeline}
+            onClick={() => setTimeline((o) => !o)}
+            disabled={txs.length === 0}
+            className="flex min-h-11 shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-full bg-surface px-4 font-medium shadow-[0_0_0_1px_var(--ring)] aria-pressed:bg-btn aria-pressed:text-btn-ink aria-pressed:shadow-none disabled:opacity-40"
+          >
+            <Icon name="bars" size={18} />
+            Timeline
+          </button>
+        )}
 
         {/* The quick dates sit right beside them, set off by a thin line. */}
         {view === 'list' && (
@@ -604,7 +655,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
         />
       ) : (
         <div>
-          {groups.map(([date, rows]) => {
+          {blocks.map(([month, days]) => {
+            const body = days.map(([date, rows]) => {
             const heading = dayHeading(date, today)
             const { spentMinor: sent, receivedMinor: received } = totals.get(date) ?? { spentMinor: 0, receivedMinor: 0 }
             return (
@@ -641,8 +693,34 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
                   onEdit={onEdit}
                   selection={selection}
                   swipe={swipe}
+                  running={timelineData?.running}
                 />
               </section>
+            )
+            })
+            if (!timelineData) return <Fragment key={month}>{body}</Fragment>
+            const spent = timelineData.spent.get(month) ?? 0
+            const got = timelineData.received.get(month) ?? 0
+            return (
+              <div key={month}>
+                {/* Sticks to the top while that month's days scroll past, so the month's total is always in sight. */}
+                <div className="sticky top-0 z-10 -mx-5 mt-4 flex items-baseline justify-between gap-3 border-b border-line bg-[var(--bg)] px-5 py-2.5">
+                  <h2 className="min-w-0 font-semibold">{monthLabel(month)}</h2>
+                  <p className="shrink-0 text-right">
+                    <span className="num font-semibold">
+                      <span className="sr-only">Spent </span>
+                      {formatMoney(spent, currency)}
+                    </span>
+                    <span className="ml-1.5 text-sm text-ink-2">spent</span>
+                    {got > 0 && (
+                      <span className="num block text-sm text-good">
+                        <span className="sr-only">Received </span>+{formatMoney(got, currency)} received
+                      </span>
+                    )}
+                  </p>
+                </div>
+                {body}
+              </div>
             )
           })}
           {filtered.length > limit && (
