@@ -7,7 +7,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta';
  * Cheapest first, because the free tier has the most room on Flash-Lite and a benchmark found it nearly as accurate as Flash
  * for food photos. The first one the key can use is picked; "Model" in the food settings overrides it.
  */
-const PREFERRED = [
+export const GEMINI_MODELS = [
   'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite',
   'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash',
 ];
@@ -78,7 +78,7 @@ export class GeminiError extends Error {
   }
 }
 
-/** Pick a model this key can use: the newest from PREFERRED, else the newest plain "flash" model. */
+/** Pick a model this key can use: the newest from GEMINI_MODELS, else the newest plain "flash" model. */
 async function pickModel(key: string): Promise<string> {
   const chosen = modelOverride.get();
   if (chosen) return chosen;
@@ -86,7 +86,7 @@ async function pickModel(key: string): Promise<string> {
   const names: string[] = (json?.models ?? [])
     .filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
     .map((m: any) => String(m.name).replace(/^models\//, ''));
-  const hit = PREFERRED.find((p) => names.includes(p));
+  const hit = GEMINI_MODELS.find((p) => names.includes(p));
   if (hit) return hit;
   const flash = names
     .filter((n) => /^gemini-[\d.]+-flash(-lite)?$/.test(n))

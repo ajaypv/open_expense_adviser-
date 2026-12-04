@@ -4,8 +4,13 @@ import { haptics } from '../../core/haptics'
 import { r0 } from '../../core/util'
 import * as Food from '../../data/food'
 import type { FoodEstimate } from '../../data/gemini'
-import { HealthIcon } from '../../ui/HealthIcon'
-import { HButton } from '../ui'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { BTN, SOFT_CARD } from '@/lib/look'
+import { cn } from '@/lib/utils'
+import { CheckIcon } from 'lucide-react'
 
 const STEPS = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 const START = 4
@@ -27,7 +32,7 @@ const rowsOf = (est: FoodEstimate): Row[] =>
     name: i.name, portion: i.portion, kcal: i.calories, protein: i.protein, carbs: i.carbs, fat: i.fat, at: START,
   }))
 
-const stepButton = 'flex size-11 items-center justify-center rounded-full bg-surface text-lg font-semibold text-ink shadow-[0_0_0_1px_var(--ring)] disabled:opacity-40'
+const stepButton = 'size-11 rounded-full border-0 bg-surface! text-lg font-semibold text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 disabled:opacity-40'
 
 /**
  * The result of a meal photo (or search): one row per ingredient with an amount that can be changed. The totals follow as the amounts
@@ -70,19 +75,25 @@ export function MealEditor({ estimate, onSaved, onSkip }: { estimate: FoodEstima
 
   if (saved) {
     return (
-      <div className="flex items-center gap-2 rounded-2xl bg-surface-2 p-4 text-ink" role="status">
-        <HealthIcon name="check" size={20} />
-        <p>Saved.</p>
-      </div>
+      <Alert role="status" className={cn(SOFT_CARD, 'px-4')}>
+        <CheckIcon />
+        <AlertDescription className="text-base text-ink">Saved.</AlertDescription>
+      </Alert>
     )
   }
 
   return (
-    <div className="rounded-2xl bg-surface-2 p-4" role="group" aria-label={`Meal: ${estimate.name}`}>
+    <Card className={SOFT_CARD} role="group" aria-label={`Meal: ${estimate.name}`}>
+      <CardContent>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h5 className="text-sm font-semibold text-ink-2">Meal</h5>
           <h4 className="font-semibold text-ink">{estimate.name}</h4>
+          {estimate.confidence && (
+            <Badge variant="secondary" className="mt-1 rounded-full text-xs">
+              {`${estimate.confidence} confidence`}
+            </Badge>
+          )}
         </div>
         <p className="shrink-0 text-right" aria-label={`Total ${r0(total.kcal)} kilocalories`}>
           <b className="type-greeting tabular-nums">{r0(total.kcal)}</b> <span className="text-ink-2">kcal</span>
@@ -113,15 +124,15 @@ export function MealEditor({ estimate, onSaved, onSkip }: { estimate: FoodEstima
               </div>
               <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{`${r0(r.kcal * q)} kcal`}</span>
               <div className="flex shrink-0 items-center gap-1">
-                <button type="button" aria-label={`Less ${r.name}`} disabled={r.at === 0} onClick={() => move(i, -1)} className={stepButton}>
+                <Button type="button" variant="outline" aria-label={`Less ${r.name}`} disabled={r.at === 0} onClick={() => move(i, -1)} className={stepButton}>
                   −
-                </button>
+                </Button>
                 <span className="min-w-6 text-center tabular-nums text-ink" aria-hidden="true">
                   {fmtQty(q)}
                 </span>
-                <button type="button" aria-label={`More ${r.name}`} disabled={r.at === STEPS.length - 1} onClick={() => move(i, 1)} className={stepButton}>
+                <Button type="button" variant="outline" aria-label={`More ${r.name}`} disabled={r.at === STEPS.length - 1} onClick={() => move(i, 1)} className={stepButton}>
                   +
-                </button>
+                </Button>
               </div>
             </li>
           )
@@ -129,13 +140,14 @@ export function MealEditor({ estimate, onSaved, onSkip }: { estimate: FoodEstima
       </ul>
       {estimate.notes && <p className="mt-2 text-sm text-ink-2">{estimate.notes}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <HButton onClick={save} disabled={total.kcal <= 0}>
+        <Button className={BTN} onClick={save} disabled={total.kcal <= 0}>
           Save meal
-        </HButton>
-        <HButton tone="soft" onClick={() => onSkip?.()}>
+        </Button>
+        <Button variant="secondary" className={BTN} onClick={() => onSkip?.()}>
           Not this
-        </HButton>
+        </Button>
       </div>
-    </div>
+      </CardContent>
+    </Card>
   )
 }

@@ -3,6 +3,9 @@ import '../../../test/dom'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The chat sheet loads the shadcn parts the first time it opens, which is slow when the whole suite runs at once.
+vi.setConfig({ testTimeout: 40_000 })
 import { setNotifier } from '../../core/notify'
 import * as Food from '../../data/food'
 import * as R from '../../data/records'
@@ -34,7 +37,7 @@ const EGGS = { type: 'log_meal', name: 'Two eggs and toast', calories: 320, prot
 async function open(props: Record<string, unknown> = {}) {
   const user = userEvent.setup()
   render(<Shell open="chat" props={props} />)
-  await screen.findByRole('heading', { name: 'Ask or log' })
+  await screen.findByRole('heading', { name: 'Ask or log' }, { timeout: 20000 })
   return user
 }
 
@@ -99,7 +102,9 @@ describe('Ask or log', () => {
     const user = await open()
     await user.type(screen.getByLabelText('Message'), 'hello{Enter}')
     expect(await screen.findByText(/Free limit reached\. Wait a minute/)).toBeInTheDocument()
-    // and the person can ask again
+    // and the person can ask again: Send is off while the box is empty, and on once there is something to send
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await user.type(screen.getByLabelText('Message'), 'again')
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
 

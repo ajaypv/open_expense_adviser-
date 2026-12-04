@@ -1,14 +1,18 @@
 import { useState } from 'react'
-import { field as baseField } from '../../../../screens/settings/parts'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { BTN, FIELD, INPUT, SOFT_CARD } from '@/lib/look'
+import { cn } from '@/lib/utils'
+import { CheckIcon } from 'lucide-react'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { errText } from '../../../core/util'
 import type { Action } from '../../../data/assistant'
-import { HButton } from '../../ui'
 import { HEADING, fieldsFor, initialValues } from './chatActions'
-
-/** The boxes sit on a grey card, so they are the lighter surface. */
-const onTile = baseField.replace('bg-surface-2', 'bg-surface')
 
 /**
  * One thing the chat found, as boxes to change before saving: a meal, a medicine, a dose taken, or a health note. Save keeps it
@@ -22,10 +26,11 @@ export function ActionCard({ action, onSave, onDismiss }: { action: Action; onSa
 
   if (saved) {
     return (
-      <div role="status" className="rounded-2xl bg-surface-2 p-4 text-ink">
-        <p className="text-sm font-semibold text-ink-2">{heading}</p>
-        <p>Saved.</p>
-      </div>
+      <Alert role="status" className={cn(SOFT_CARD, 'px-4')}>
+        <CheckIcon />
+        <AlertTitle className="text-sm font-semibold text-ink-2">{heading}</AlertTitle>
+        <AlertDescription className="text-base text-ink">Saved.</AlertDescription>
+      </Alert>
     )
   }
 
@@ -33,7 +38,7 @@ export function ActionCard({ action, onSave, onDismiss }: { action: Action; onSa
     setBusy(true)
     try {
       await onSave(action.type, values)
-      haptics.tap()
+      haptics.success()
       setSaved(true)
     } catch (e) {
       setBusy(false)
@@ -42,48 +47,54 @@ export function ActionCard({ action, onSave, onDismiss }: { action: Action; onSa
   }
 
   return (
-    <form
-      aria-label={heading}
-      className="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void save()
-      }}
-    >
-      <h5 className="text-sm font-semibold text-ink-2">{heading}</h5>
-      {fieldsFor(action).map((f) => {
-        const set = (v: string) => setValues((cur) => ({ ...cur, [f.key]: v }))
-        return (
-          <label key={f.key} className="block text-sm font-medium text-ink-2">
-            {f.label}
-            {f.kind === 'select' ? (
-              <select value={values[f.key]} onChange={(e) => set(e.target.value)} className={`mt-1 ${onTile}`}>
-                {f.options!.map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'}
-                inputMode={f.kind === 'number' ? 'decimal' : undefined}
-                value={values[f.key]}
-                onChange={(e) => set(e.target.value)}
-                className={`mt-1 ${onTile}`}
-              />
-            )}
-          </label>
-        )
-      })}
-      <div className="mt-1 flex flex-wrap gap-2">
-        <HButton type="submit" disabled={busy}>
-          Save
-        </HButton>
-        <HButton tone="soft" onClick={onDismiss}>
-          Not this
-        </HButton>
-      </div>
-    </form>
+    <Card className={SOFT_CARD}>
+      <form
+        aria-label={heading}
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <CardHeader className="gap-0">
+          <CardTitle className="text-sm font-semibold text-ink-2">{heading}</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-2.5">
+          {fieldsFor(action).map((f) => {
+            const set = (v: string) => setValues((cur) => ({ ...cur, [f.key]: v }))
+            return (
+              <Label key={f.key} className={FIELD}>
+                {f.label}
+                {f.kind === 'select' ? (
+                  <NativeSelect value={values[f.key]} onChange={(e) => set(e.target.value)} className={cn(INPUT, 'pr-9')}>
+                    {f.options!.map(([v, l]) => (
+                      <NativeSelectOption key={v} value={v}>
+                        {l}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                ) : (
+                  <Input
+                    type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'}
+                    inputMode={f.kind === 'number' ? 'decimal' : undefined}
+                    value={values[f.key]}
+                    onChange={(e) => set(e.target.value)}
+                    className={INPUT}
+                  />
+                )}
+              </Label>
+            )
+          })}
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy} className={BTN} onClick={() => haptics.tap()}>
+              Save
+            </Button>
+            <Button type="button" variant="secondary" className={BTN} onClick={onDismiss}>
+              Not this
+            </Button>
+          </div>
+        </CardContent>
+      </form>
+    </Card>
   )
 }

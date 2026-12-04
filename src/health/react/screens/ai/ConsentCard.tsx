@@ -1,5 +1,10 @@
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { BTN, SOFT_CARD } from '@/lib/look'
+import { cn } from '@/lib/utils'
+import { haptics } from '../../../core/haptics'
 import type { Packed } from '../../../data/gemini'
-import { HButton } from '../../ui'
 import { FREE_TIER_NOTICE } from './chatActions'
 
 const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
@@ -25,32 +30,44 @@ export function ConsentCard({
 }) {
   if (preparing) {
     return (
-      <div role="status" className="rounded-2xl bg-surface-2 p-4 text-ink-2">
-        Making the photo smaller…
-      </div>
+      <Card role="status" className={cn(SOFT_CARD, 'flex-row items-center gap-3 px-4 text-ink-2')}>
+        <Skeleton className="size-12 shrink-0 rounded-xl" />
+        <span>Making the photo smaller…</span>
+      </Card>
     )
   }
   return (
-    <section aria-label="Send this to Google Gemini?" className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-4">
-      {small && (
-        <>
-          <img src={small.dataUrl} alt="The photo you chose" className="max-h-44 w-full rounded-xl object-cover" />
-          <p className="text-sm text-ink-2">{`Shrunk from ${kb(small.originalBytes)} to ${kb(small.bytes)} on your phone. About ${small.tokens} tokens to read.`}</p>
-        </>
-      )}
-      <h5 className="font-semibold text-ink">Send this to Google Gemini?</h5>
-      <p className="text-sm text-ink-2">{FREE_TIER_NOTICE}</p>
-      <p className="text-sm text-ink-2">You will see everything it finds and can edit it before anything is saved.</p>
-      <div className="mt-1 flex flex-wrap gap-2">
-        {kinds.map((k) => (
-          <HButton key={k} onClick={() => onChoose(k)}>
-            {k === 'meal' ? 'Read it as a meal' : isImage ? 'Read it as a document' : 'Send and read it'}
-          </HButton>
-        ))}
-        <HButton tone="soft" onClick={onCancel}>
-          Cancel
-        </HButton>
-      </div>
-    </section>
+    <Card role="region" aria-label="Send this to Google Gemini?" className={SOFT_CARD}>
+      <CardHeader className="gap-1">
+        <CardTitle className="text-base">Send this to Google Gemini?</CardTitle>
+        <CardDescription className="text-sm text-ink-2">{FREE_TIER_NOTICE}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        {small && (
+          <>
+            <img src={small.dataUrl} alt="The photo you chose" className="max-h-44 w-full rounded-xl object-cover" />
+            <p className="text-sm text-ink-2">{`Shrunk from ${kb(small.originalBytes)} to ${kb(small.bytes)} on your phone. About ${small.tokens} tokens to read.`}</p>
+          </>
+        )}
+        <p className="text-sm text-ink-2">You will see everything it finds and can edit it before anything is saved.</p>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {kinds.map((k) => (
+            <Button
+              key={k}
+              className={BTN}
+              onClick={() => {
+                haptics.tap()
+                onChoose(k)
+              }}
+            >
+              {k === 'meal' ? 'Read it as a meal' : isImage ? 'Read it as a document' : 'Send and read it'}
+            </Button>
+          ))}
+          <Button variant="secondary" className={BTN} onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

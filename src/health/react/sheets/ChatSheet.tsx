@@ -5,12 +5,22 @@
  * 'type' (the default), 'meal' (open the camera) or 'doc' (choose a photo or PDF), and `question` is sent straight away.
  */
 import { useEffect, useRef, useState } from 'react'
-import { field } from '../../../screens/settings/parts'
+import { Conversation, ConversationContent, ConversationScrollButton } from '@/components/ai-elements/conversation'
+import { Message, MessageContent, MessageResponse } from '@/components/ai-elements/message'
+import { Attachment, AttachmentPreview, AttachmentRemove, Attachments } from '@/components/ai-elements/attachments'
+import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorName, ModelSelectorTrigger } from '@/components/ai-elements/model-selector'
+import { PromptInput, PromptInputActionAddAttachments, PromptInputActionMenu, PromptInputActionMenuContent, PromptInputActionMenuTrigger, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools, usePromptInputAttachments } from '@/components/ai-elements/prompt-input'
+import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
+import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import { PortalRoot } from '@/lib/portal'
+import { cn } from '@/lib/utils'
+import { CheckIcon, SparklesIcon } from 'lucide-react'
+import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
 import { DEMO, errText } from '../../core/util'
 import { chat, readDocument } from '../../data/assistant'
 import type { Action, Turn } from '../../data/assistant'
-import { apiKey, demoEstimate, estimateFromPhoto, photoToJpeg } from '../../data/gemini'
+import { GEMINI_MODELS, apiKey, demoEstimate, estimateFromPhoto, modelOverride, photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate, Packed } from '../../data/gemini'
 import * as R from '../../data/records'
 import { HealthIcon } from '../../ui/HealthIcon'
@@ -21,7 +31,7 @@ import { ActionCard } from '../screens/ai/ActionCard'
 import { ConsentCard } from '../screens/ai/ConsentCard'
 import { Typing } from '../screens/ai/Typing'
 import { FREE_TIER_NOTICE, MAX_FILE, commitAction } from '../screens/ai/chatActions'
-import { HIconButton, HSheet } from '../ui'
+import { HSheet } from '../ui'
 import type { SheetViewProps } from './index'
 
 type Kind = 'meal' | 'doc'
@@ -40,7 +50,7 @@ interface DocState {
   saved?: Promise<string>
 }
 
-const INTRO = 'Tell me what you ate, a medicine you take, a dose you took or an injury. Tap the camera to photograph a meal, or the file button for a prescription or report.'
+const INTRO = 'Tell me what you ate, a medicine you take, a dose you took or an injury. Tap the camera to photograph a meal, or + for a prescription or report.'
 const MEAL_STEPS = ['Looking at the photo…', 'Separating ingredients…', 'Breaking down macros…', 'Adding it up…']
 const HINTS: [string, string][] = [
   ['Log a meal', 'I had '],
@@ -51,6 +61,66 @@ const HINTS: [string, string][] = [
 
 const attach =
   'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] active:opacity-70 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink'
+
+/** What was added with the + menu, shown above the box, each with a way to take it off again. */
+function AddedFiles() {
+  const added = usePromptInputAttachments()
+  if (!added.files.length) return null
+  return (
+    <PromptInputHeader>
+      <Attachments variant="inline">
+        {added.files.map((f) => (
+          <Attachment key={f.id} data={f} onRemove={() => added.remove(f.id)}>
+            <AttachmentPreview />
+            <AttachmentRemove />
+          </Attachment>
+        ))}
+      </Attachments>
+    </PromptInputHeader>
+  )
+}
+
+/** Send is on once there is a message or a file, and off while an answer is on its way. */
+function SendButton({ thinking, text }: { thinking: boolean; text: string }) {
+  const added = usePromptInputAttachments()
+  return <PromptInputSubmit aria-label="Send" size="icon-sm" className="size-11 rounded-full" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
+}
+
+/** Which Gemini model answers: the automatic pick (the newest this key can use), or one of the usual ones. */
+function ModelPick() {
+  const [open, setOpen] = useState(false)
+  const [model, setModel] = useState(() => modelOverride.get())
+  const choose = (id: string) => {
+    haptics.select()
+    modelOverride.set(id)
+    setModel(id)
+    setOpen(false)
+  }
+  return (
+    <ModelSelector open={open} onOpenChange={setOpen}>
+      <ModelSelectorTrigger asChild>
+        <PromptInputButton aria-label="Choose the Gemini model" className="min-h-11 rounded-full px-3">
+          <SparklesIcon size={16} />
+          <ModelSelectorName>{model || 'Automatic'}</ModelSelectorName>
+        </PromptInputButton>
+      </ModelSelectorTrigger>
+      <ModelSelectorContent title="Gemini model">
+        <ModelSelectorInput placeholder="Search models…" />
+        <ModelSelectorList>
+          <ModelSelectorEmpty>No models found.</ModelSelectorEmpty>
+          <ModelSelectorGroup heading="Gemini">
+            {['', ...GEMINI_MODELS].map((id) => (
+              <ModelSelectorItem key={id || 'auto'} value={id || 'automatic'} onSelect={() => choose(id)}>
+                <ModelSelectorName>{id || 'Automatic (newest this key can use)'}</ModelSelectorName>
+                {model === id ? <CheckIcon className="ml-auto size-4" /> : <span className="ml-auto size-4" />}
+              </ModelSelectorItem>
+            ))}
+          </ModelSelectorGroup>
+        </ModelSelectorList>
+      </ModelSelectorContent>
+    </ModelSelector>
+  )
+}
 
 export default function ChatSheet({ onClose, props }: SheetViewProps) {
   const start = props.start === 'meal' || props.start === 'doc' ? props.start : 'type'
@@ -64,8 +134,8 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   const history = useRef<Turn[]>([])
   const doc = useRef<DocState | null>(null)
   const busy = useRef(false)
-  const log = useRef<HTMLDivElement>(null)
-  const box = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const [root, setRoot] = useState<HTMLElement | null>(null)
   const cam = useRef<HTMLInputElement>(null)
   const gal = useRef<HTMLInputElement>(null)
 
@@ -77,12 +147,6 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   const drop = (id: number) => setItems((cur) => cur.filter((i) => i.id !== id))
   const swap = (id: number, item: NewItem) => setItems((cur) => cur.map((i) => (i.id === id ? ({ ...item, id } as Item) : i)))
   const change = (id: number, fn: (i: Item) => Item) => setItems((cur) => cur.map((i) => (i.id === id ? fn(i) : i)))
-
-  // Keep the newest message in view.
-  useEffect(() => {
-    const el = log.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [items])
 
   function show(reply: string, actions: Action[], fromDoc = false) {
     history.current.push({ who: 'assistant', text: reply })
@@ -198,6 +262,16 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
     return () => window.clearTimeout(t)
   }, []) // once, when the sheet opens
 
+  /** Message and files from the box: a file is offered (with the card that asks first), then the words are sent. */
+  const sent = async (m: PromptInputMessage) => {
+    for (const part of m.files.slice(0, 1)) {
+      const blob = await (await fetch(part.url)).blob()
+      const f = new File([blob], part.filename ?? 'file', { type: part.mediaType || blob.type })
+      await offer(f, f.type.startsWith('image/') ? ['meal', 'doc'] : ['doc'])
+    }
+    if (m.text.trim()) void ask(m.text)
+  }
+
   const picked = (input: HTMLInputElement, kinds: (f: File) => Kind[]) => {
     const f = input.files?.[0]
     input.value = ''
@@ -206,107 +280,132 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
 
   return (
     <HSheet open onClose={onClose} title="Ask or log" variant="page">
-      <div className="flex flex-col gap-3 pb-10">
+      {/* `ai-scope` gives the AI Elements parts the app's own colours (see index.css). */}
+      <PortalRoot.Provider value={root}>
+      <div ref={setRoot} className="ai-scope flex flex-col gap-3 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         {!DEMO && !hasKey && (
           <KeyBox lead="Add your Gemini key to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
         )}
 
-        <div ref={log} role="log" aria-live="polite" aria-label="Conversation" className="flex max-h-[54dvh] min-h-32 flex-col gap-2 overflow-y-auto py-1">
-          {items.map((it) => {
-            switch (it.kind) {
-              case 'bubble':
-                return (
-                  <div key={it.id} className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 ${it.who === 'you' ? 'self-end bg-btn text-btn-ink' : 'self-start bg-surface-2 text-ink'}`}>
-                    {it.img && <img src={it.img} alt="" className="mb-1.5 max-h-40 w-full max-w-56 rounded-lg object-cover" />}
-                    <p>{it.text}</p>
-                    {it.note && <p className="mt-1 text-sm text-ink-2">{it.note}</p>}
-                  </div>
-                )
-              case 'typing':
-                return <Typing key={it.id} label={it.label} steps={it.steps} />
-              case 'action':
-                return (
-                  <ActionCard
-                    key={it.id}
-                    action={it.action}
-                    onSave={async (type, values) => commitAction(type, values, { docId: await keepDoc(it.fromDoc) })}
-                    onDismiss={() => drop(it.id)}
-                  />
-                )
-              case 'meal':
-                return <MealEditor key={it.id} estimate={it.est} onSkip={() => drop(it.id)} />
-              case 'consent':
-                return (
-                  <ConsentCard
-                    key={it.id}
-                    isImage={it.file.type.startsWith('image/')}
-                    small={it.small}
-                    preparing={it.preparing}
-                    kinds={it.kinds}
-                    onCancel={() => drop(it.id)}
-                    onChoose={(kind) => {
-                      drop(it.id)
-                      void transmit(it.file, kind, it.small)
-                    }}
-                  />
-                )
-            }
-          })}
-        </div>
+        <Conversation aria-label="Conversation" className="h-[52dvh] min-h-64 rounded-3xl bg-surface-2/60">
+          <ConversationContent className="gap-4 p-3.5">
+            {items.map((it) => {
+              switch (it.kind) {
+                case 'bubble': {
+                  const mine = it.who === 'you'
+                  return (
+                    <Message key={it.id} from={mine ? 'user' : 'assistant'} className="max-w-[90%]">
+                      <MessageContent className={cn('text-base leading-snug text-ink', mine && 'rounded-2xl rounded-br-md px-4 py-2.5 group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground', !mine && 'rounded-2xl rounded-bl-md bg-surface px-4 py-2.5 shadow-[0_0_0_1px_var(--ring)]')}>
+                        {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-xl object-cover" />}
+                        {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
+                        {it.note && <p className="text-sm text-muted-foreground">{it.note}</p>}
+                      </MessageContent>
+                    </Message>
+                  )
+                }
+                case 'typing':
+                  return <Typing key={it.id} label={it.label} steps={it.steps} />
+                case 'action':
+                  return (
+                    <ActionCard
+                      key={it.id}
+                      action={it.action}
+                      onSave={async (type, values) => commitAction(type, values, { docId: await keepDoc(it.fromDoc) })}
+                      onDismiss={() => drop(it.id)}
+                    />
+                  )
+                case 'meal':
+                  return <MealEditor key={it.id} estimate={it.est} onSkip={() => drop(it.id)} />
+                case 'consent':
+                  return (
+                    <ConsentCard
+                      key={it.id}
+                      isImage={it.file.type.startsWith('image/')}
+                      small={it.small}
+                      preparing={it.preparing}
+                      kinds={it.kinds}
+                      onCancel={() => drop(it.id)}
+                      onChoose={(kind) => {
+                        drop(it.id)
+                        void transmit(it.file, kind, it.small)
+                      }}
+                    />
+                  )
+              }
+            })}
+          </ConversationContent>
+          <ConversationScrollButton aria-label="Jump to the latest message" className="size-11" />
+        </Conversation>
 
         {hints && (
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5" role="group" aria-label="Things to try">
+          <Suggestions role="group" aria-label="Things to try" className="-mx-1 px-1 py-1 [&_[data-slot=scroll-area-viewport]]:py-1">
             {HINTS.map(([label, fill]) => (
-              <button
+              <Suggestion
                 key={label}
-                type="button"
-                onClick={() => {
-                  setText(fill)
+                suggestion={fill}
+                size="default"
+                className="min-h-11 shrink-0 border-0 bg-surface px-4 text-sm font-medium text-ink shadow-[0_0_0_1px_var(--ring)]"
+                onClick={(s) => {
+                  haptics.select()
+                  setText(s)
                   box.current?.focus()
                   setHints(false)
                 }}
-                className="min-h-11 shrink-0 rounded-full bg-surface px-4 text-sm font-medium text-ink shadow-[0_0_0_1px_var(--ring)]"
               >
                 {label}
-              </button>
+              </Suggestion>
             ))}
-          </div>
+          </Suggestions>
         )}
 
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => e.preventDefault()}
+        <PromptInput
+          accept="image/*,application/pdf"
+          maxFiles={1}
+          maxFileSize={MAX_FILE}
+          onError={(e) => toast(e.code === 'max_file_size' ? 'That file is over 10 MB. Try a smaller one or a photo of the page.' : e.code === 'accept' ? 'Add a photo or a PDF.' : 'One file at a time.')}
+          onSubmit={sent}
+          className="rounded-3xl"
         >
-          <label className={attach}>
-            <span className="sr-only">Take a photo of a meal</span>
-            <HealthIcon name="camera" size={20} />
-            <input ref={cam} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => picked(e.currentTarget, () => ['meal'])} />
-          </label>
-          <label className={attach}>
-            <span className="sr-only">Choose a photo or PDF</span>
-            <HealthIcon name="file" size={20} />
-            <input ref={gal} type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => picked(e.currentTarget, (f) => (f.type.startsWith('image/') ? ['meal', 'doc'] : ['doc']))} />
-          </label>
-          <input
-            ref={box}
-            type="text"
-            maxLength={500}
-            autoComplete="off"
-            aria-label="Message"
-            placeholder="I had two eggs and toast…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              e.preventDefault()
-              void ask(text)
-            }}
-            className={`${field} min-w-0 flex-1 rounded-full`}
-          />
-          <HIconButton icon="send" label="Send" onClick={() => void ask(text)} disabled={thinking} />
-        </form>
+          <AddedFiles />
+          <PromptInputBody>
+            <PromptInputTextarea
+              ref={box}
+              maxLength={500}
+              autoComplete="off"
+              enterKeyHint="send"
+              aria-label="Message"
+              placeholder="I had two eggs and toast…"
+              value={text}
+              onChange={(e) => setText(e.currentTarget.value)}
+              className="min-h-14 text-base"
+            />
+          </PromptInputBody>
+          <PromptInputFooter>
+            <PromptInputTools>
+              <label className={attach}>
+                <span className="sr-only">Take a photo of a meal</span>
+                <HealthIcon name="camera" size={20} />
+                <input ref={cam} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => picked(e.currentTarget, () => ['meal'])} />
+              </label>
+              <PromptInputActionMenu>
+                <PromptInputActionMenuTrigger aria-label="Add a photo or file" className="size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]" />
+                <PromptInputActionMenuContent>
+                  <PromptInputActionAddAttachments label="Add a photo or PDF" />
+                </PromptInputActionMenuContent>
+              </PromptInputActionMenu>
+              <ModelPick />
+              {/* The file chooser the sheet opens when it is asked to start with a document. */}
+              <label className="sr-only">
+                <span>Choose a photo or PDF</span>
+                <input ref={gal} type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => picked(e.currentTarget, (f) => (f.type.startsWith('image/') ? ['meal', 'doc'] : ['doc']))} />
+              </label>
+            </PromptInputTools>
+            <SendButton thinking={thinking} text={text} />
+          </PromptInputFooter>
+        </PromptInput>
         <p className="text-xs text-ink-2">{FREE_TIER_NOTICE}</p>
       </div>
+      </PortalRoot.Provider>
     </HSheet>
   )
 }
