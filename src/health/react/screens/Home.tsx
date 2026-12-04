@@ -1,7 +1,7 @@
 /**
  * Home: the 3D body preview at the very top (open with the app, then minimised beside Refresh), the week strip, then (in the order the
- * person chose) the three rings, the day's three pages, the AI read of the day, the daily check-in, the meals logged and a folded
- * "More details". A switch at the top turns it into the Timeline: the last 30
+ * person chose) the three rings, food and water, the AI read of the day and the meals logged. Each thing is here once: the daily check-in is
+ * on the Next page, and the detail of heart, sleep and activity is in their own tabs. A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -15,15 +15,14 @@ import { BodyMini } from '../body/BodyMini'
 import { useBodyDock } from '../body/bodyDock'
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
-import { CheckinCard, Note } from '../kit'
+import { Note } from '../kit'
 import { DayBrief } from './home/DayBrief'
-import { DayPager } from './home/DayPager'
+import { FoodAndWater } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
 import { HomeHero } from './home/HomeHero'
 import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { MealList } from './home/MealList'
-import { MoreDetails } from './home/MoreDetails'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
 import { homeUi, savedHomeView, saveHomeView, showBodyPart, streak, useHomeUi } from './home/homeData'
@@ -96,17 +95,11 @@ export default function HomeScreen() {
 
   const shown: Record<HomeKey, ReactNode> = {
     rings: isToday ? <OverviewRings data={data} onOpen={setDeep} /> : null,
-    pager: <DayPager data={data} />,
+    pager: <FoodAndWater />,
     brief: <DayBrief data={data} onArea={showBodyPart} />,
-    checkin: isToday ? (
-      <div className="mt-4">
-        <CheckinCard day={day} />
-      </div>
-    ) : null,
     meals: <MealList />,
-    // The body is not in the list: it is at the very top, above the day strip, when it has not been hidden.
+    // The body is not in the list: it is at the very top, above the tabs, when it has not been hidden.
     body: null,
-    more: <MoreDetails data={data} />,
   }
   const order = homeOrder(layout)
   const parts = order.filter((k) => shown[k] !== null)

@@ -1,23 +1,28 @@
 /**
- * Local reminders (nothing leaves the phone): medicine doses with Taken / Snooze / Skip buttons, and gentle nudges to log meals.
+ * Local reminders (nothing leaves the phone): medicine doses with Taken / Snooze / Skip buttons, and gentle nudges at the person's usual
+ * times (or three fixed ones) to log meals, drink water, take a walk, answer the check-in and wind down.
  *
  * Android notes: 13 and later need the notification permission; exact timing needs the "alarms" permission, which the user can
  * take away, so a dose reminder can arrive a few minutes late when it is off. The plugin re-creates schedules after a reboot.
  */
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { LocalNotificationSchema } from '@capacitor/local-notifications';
+import { reminderMoments } from '../data/dayPlan';
 import * as Food from '../data/food';
+import type { AppData } from '../data/health';
 import { activeMedications, logIntake } from '../data/records';
 import { requestRefresh } from './events';
 import { DAY, NATIVE } from './util';
 
 export interface MealSlot { id: 'breakfast' | 'lunch' | 'dinner'; label: string; time: string; on: boolean }
-export interface ReminderPrefs { meds: boolean; meals: boolean; slots: MealSlot[] }
+/** `coach`: nudges at the person's usual times for meals, water, a walk, the evening check-in and winding down (replaces the fixed meal nudges). */
+export interface ReminderPrefs { meds: boolean; meals: boolean; coach: boolean; slots: MealSlot[] }
 
 /** At most three nudges a day, one per meal slot. */
 const DEFAULT: ReminderPrefs = {
   meds: true,
   meals: false,
+  coach: false,
   slots: [
     { id: 'breakfast', label: 'Breakfast', time: '09:30', on: true },
     { id: 'lunch', label: 'Lunch', time: '14:00', on: true },
@@ -31,7 +36,7 @@ export function prefs(): ReminderPrefs {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<ReminderPrefs>;
-      return { meds: p.meds ?? DEFAULT.meds, meals: p.meals ?? DEFAULT.meals, slots: DEFAULT.slots.map((s) => ({ ...s, ...(p.slots?.find((x) => x.id === s.id) ?? {}) })) };
+      return { meds: p.meds ?? DEFAULT.meds, meals: p.meals ?? DEFAULT.meals, coach: p.coach ?? DEFAULT.coach, slots: DEFAULT.slots.map((s) => ({ ...s, ...(p.slots?.find((x) => x.id === s.id) ?? {}) })) };
     }
   } catch { /* use defaults */ }
   return structuredClone(DEFAULT);
@@ -45,7 +50,11 @@ export const remindersAvailable = () => NATIVE;
 // Stable numeric ids, so a schedule can be replaced without piling up copies.
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 1000 + (h % 1_000_000); };
 const MEAL_BASE = 2_000_000;
+/** The timed nudges, from the usual day. Below SNOOZE_BASE, so a re-sync replaces them like the others. */
+const COACH_BASE = 2_100_000;
 const SNOOZE_BASE = 3_000_000;
+/** The most timed nudges scheduled at once: two days of them is about this many. */
+const COACH_MAX = 24;
 
 const hm = (t: string) => { const [h, m] = t.split(':').map(Number); return { hour: h || 0, minute: m || 0 }; };
 const atTime = (day: Date, t: string) => { const { hour, minute } = hm(t); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).getTime(); };
@@ -83,8 +92,15 @@ async function registerTypes() {
   });
 }
 
-/** Re-create every schedule from what is stored. Safe to call as often as needed (app open, after any change). */
-export async function syncReminders(): Promise<void> {
+// The last health data a sync was given, so a sync from a place that has none (a pill switched, a medicine added) still knows the usual day.
+let lastData: AppData | null = null;
+
+/**
+ * Re-create every schedule from what is stored. Safe to call as often as needed (app open, after any change). Pass the health data when there
+ * is some (after it has been read): the timed nudges are worked out from it.
+ */
+export async function syncReminders(data?: AppData | null): Promise<void> {
+  if (data) lastData = data;
   if (!NATIVE) return;
   try {
     if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
@@ -112,7 +128,23 @@ export async function syncReminders(): Promise<void> {
       }
     }
 
-    if (p.meals) {
+    if (p.coach) {
+      // Timed nudges from the usual day: a meal when it is the person's usual time to eat, a glass of water, the usual walk, the evening
+      // check-in and winding down. What is already done today is left out; each one says what it is for and opens the app.
+      const now = Date.now();
+      reminderMoments(lastData, now)
+        .filter((m) => m.at > now + 60_000)
+        .slice(0, COACH_MAX)
+        .forEach((m, i) =>
+          list.push({
+            id: COACH_BASE + i,
+            title: m.title,
+            body: m.body,
+            extra: { kind: m.kind },
+            schedule: { at: new Date(m.at), allowWhileIdle: true },
+          }),
+        );
+    } else if (p.meals) {
       // One-off nudges for the next three days, skipping a slot that already has a meal logged near it.
       const now = Date.now();
       const slots = p.slots.filter((s) => s.on).slice(0, 3);

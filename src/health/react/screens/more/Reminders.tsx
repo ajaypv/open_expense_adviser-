@@ -12,8 +12,9 @@ import { Small, Switch } from './common'
 type Perm = Awaited<ReturnType<typeof permissionState>>
 
 /**
- * Local reminders: a notification for each medicine at the times set on it (with Taken, Snooze and Skip on the notification), and up to
- * three nudges a day to log a meal. They are made on the phone and work in the Android app; in a browser the card says so.
+ * Local reminders: a notification for each medicine at the times set on it (with Taken, Snooze and Skip on the notification), nudges at the
+ * person's usual times for meals, water, a walk, the check-in and bed (or, instead, up to three fixed ones to log a meal). They are made on
+ * the phone and work in the Android app; in a browser the card says so.
  */
 export function RemindersCard() {
   const { version } = useHealth()
@@ -32,7 +33,7 @@ export function RemindersCard() {
     return () => {
       gone = true
     }
-  }, [on, p.meds, p.meals, version])
+  }, [on, p.meds, p.meals, p.coach, version])
 
   const change = (next: ReminderPrefs) => {
     savePrefs(next)
@@ -42,14 +43,15 @@ export function RemindersCard() {
   }
 
   // Switching one on asks for permission first, from this tap, which says why.
-  const turn = async (key: 'meds' | 'meals', value: boolean) => {
+  const turn = async (key: 'meds' | 'meals' | 'coach', value: boolean) => {
     haptics.tap()
     if (value && !(await askPermission())) {
       toast('Allow notifications for this app in Android settings first.')
       bump()
       return
     }
-    change({ ...prefs(), [key]: value })
+    // The two meal nudges are one or the other: choosing the fixed ones turns the usual-times ones off.
+    change({ ...prefs(), [key]: value, ...(key === 'meals' && value ? { coach: false } : {}), ...(key === 'coach' && value ? { meals: false } : {}) })
   }
 
   const setSlot = (id: string, patch: Partial<ReminderPrefs['slots'][number]>) => change({ ...p, slots: p.slots.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
@@ -68,9 +70,20 @@ export function RemindersCard() {
               checked={p.meds}
               onChange={(v) => void turn('meds', v)}
             />
-            <Switch label="Meal and snack nudges" detail="Up to three a day, skipped when you already logged a meal" checked={p.meals} onChange={(v) => void turn('meals', v)} />
+            <Switch
+              label="Nudges at your usual times"
+              detail="A meal when you usually eat, a glass of water, your walk, the evening check-in and winding down. Worked out from your own days, and left out once done."
+              checked={p.coach}
+              onChange={(v) => void turn('coach', v)}
+            />
+            <Switch
+              label="Fixed meal nudges"
+              detail={p.coach ? 'Not needed: the nudges above already cover your meals' : 'Up to three a day, skipped when you already logged a meal'}
+              checked={p.meals && !p.coach}
+              onChange={(v) => void turn('meals', v)}
+            />
           </div>
-          {p.meals && (
+          {p.meals && !p.coach && (
             <ul aria-label="Meal reminder times" className="mt-3 flex flex-col gap-2">
               {p.slots.map((s) => (
                 <li key={s.id} className="flex items-center gap-3">
@@ -93,7 +106,7 @@ export function RemindersCard() {
               ) : (
                 state.perm === 'granted' && <Small>Notifications are allowed.</Small>
               )}
-              {state.perm !== 'denied' && !state.exact && (p.meds || p.meals) && (
+              {state.perm !== 'denied' && !state.exact && (p.meds || p.meals || p.coach) && (
                 <Small>
                   {'Android may deliver reminders a few minutes late. '}
                   <button type="button" onClick={() => void openExactSettings()} className="font-medium text-ink underline underline-offset-2">

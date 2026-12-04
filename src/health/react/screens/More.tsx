@@ -97,6 +97,7 @@ export default function MoreScreen() {
         <MoreRow icon="food" title="Food" sub={todayMeals ? `${plural(todayMeals, 'meal')} logged today` : 'Log a meal from a photo or a few words'} sheet="food" />
         <MoreRow icon="pin" title="Places" sub={placesSub} sheet="places" />
         <MoreRow icon="steps" title="Daily goals" sub={`${stepGoal().toLocaleString()} steps · ${calorieGoal().toLocaleString()} calories a day`} sheet="goals" />
+        <MoreRow icon="copy" title="Copy my data for AI" sub="Your data as text to paste into any AI" sheet="copy" />
       </HSection>
 
       <HSection title="Reminders">

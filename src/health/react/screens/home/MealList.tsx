@@ -2,6 +2,7 @@ import { useToday } from '../../../../data/useToday'
 import { dayKey } from '../../../core/util'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { mealsOf, useHomeUi } from './homeData'
+import { StreakChip } from './StreakChip'
 
 const r0 = (n: number) => Math.round(n).toLocaleString()
 
@@ -14,7 +15,11 @@ export function MealList() {
   const title = isToday ? 'Recently logged' : `Logged ${day.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`
   return (
     <section aria-label={title} className="mt-6">
-      <h2 className="mb-2 text-lg font-semibold text-ink">{title}</h2>
+      {/* The streak is here, beside the meals it counts (days in a row with a meal logged), not up in the header. */}
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="min-w-0 truncate text-lg font-semibold text-ink">{title}</h2>
+        <StreakChip />
+      </div>
       {!meals.length ? (
         <div className="flex items-center gap-3 rounded-3xl bg-surface p-4 shadow-[0_0_0_1px_var(--ring)]">
           <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2">

@@ -176,6 +176,9 @@ export function useBodyTour({ auto, active, build, onDone }: { auto: boolean; ac
     setIndex(0)
     setLeaving(false)
     setPhase('tour')
+    // The body slides across to the left: a firm tap as it sets off, and a swell of light ones as it travels.
+    haptics.medium()
+    haptics.burst(3, 110)
   }, [finish])
 
   // The body stands in the middle first.
@@ -191,7 +194,10 @@ export function useBodyTour({ auto, active, build, onDone }: { auto: boolean; ac
     const step = steps[index]
     if (!step) return
     bodyUi.setLayer(step.layer)
+    // The headline changes: a tick, and a tap as its figure arrives. (The camera's zoom to the part has its own, in `BodyCanvas`: a firm tap as
+    // it sets off and a light one as it lands.)
     haptics.select()
+    const feel = [window.setTimeout(() => haptics.tap(), 280)]
     const out = window.setTimeout(() => setLeaving(true), STEP_MS - LEAVE_MS)
     const next = window.setTimeout(() => {
       setLeaving(false)
@@ -204,6 +210,7 @@ export function useBodyTour({ auto, active, build, onDone }: { auto: boolean; ac
     return () => {
       window.clearTimeout(out)
       window.clearTimeout(next)
+      feel.forEach((id) => window.clearTimeout(id))
     }
   }, [phase, active, steps, index, finish])
 

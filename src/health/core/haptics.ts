@@ -17,4 +17,10 @@ export const haptics = {
   tap: () => run(() => Haptics.impact({ style: ImpactStyle.Light })),
   select: () => run(() => Haptics.selectionChanged()),
   success: () => run(() => Haptics.notification({ type: NotificationType.Success })),
+  /** A firmer tap, for something that moves: the body sliding across, or the camera starting to zoom. */
+  medium: () => run(() => Haptics.impact({ style: ImpactStyle.Medium })),
+  /** A few light taps in a row, `gap` milliseconds apart: a swell, for a movement that has some length to it. */
+  burst(count = 3, gap = 70) {
+    for (let i = 0; i < count; i++) window.setTimeout(() => haptics.tap(), i * gap);
+  },
 };

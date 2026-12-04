@@ -4,16 +4,15 @@
  */
 import { useSyncExternalStore } from 'react'
 
-export type HomeKey = 'rings' | 'pager' | 'brief' | 'checkin' | 'meals' | 'body' | 'more'
+// Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
+export type HomeKey = 'rings' | 'pager' | 'brief' | 'meals' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'rings', label: 'Sleep, recovery and activity rings', sub: 'Three rings that open each section' },
-  { key: 'pager', label: 'Calories, body and movement cards', sub: 'Swipe between three pages' },
+  { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },
   { key: 'brief', label: 'Your day in one line', sub: 'The AI read of today' },
-  { key: 'checkin', label: 'Daily check-in', sub: 'Three yes or no questions' },
-  { key: 'meals', label: 'Recently logged', sub: 'Meals you added' },
-  { key: 'body', label: '3D body', sub: 'A preview at the very top, then a thumbnail beside Refresh' },
-  { key: 'more', label: 'More details', sub: 'Highlights and 30-day trends' },
+  { key: 'meals', label: 'Recently logged', sub: 'Meals you added, and your streak' },
+  { key: 'body', label: '3D body', sub: 'A preview at the very top, then a thumbnail beside the tabs' },
 ]
 
 export const HOME_LAYOUT_KEY = 'h2ai.home.layout'

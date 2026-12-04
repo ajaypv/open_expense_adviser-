@@ -32,10 +32,10 @@ function ScanButton({ onScan }: { onScan: () => void }) {
         onScan()
       }}
       aria-label="Scan food"
-      className="relative flex size-14 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)] active:opacity-80 short:size-12"
+      className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)] active:opacity-80 short:size-11"
     >
-      <HealthIcon name="scan" size={26} />
-      <HealthIcon name="plus" size={12} className="absolute" />
+      <HealthIcon name="scan" size={24} />
+      <HealthIcon name="plus" size={11} className="absolute" />
     </button>
   )
 }
@@ -61,7 +61,7 @@ export function HealthBottomNav({
       aria-label="Main"
       className="pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
     >
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex items-center justify-end gap-2">
         <ul
           className={`grid rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)] ${switchOnly ? 'w-24 grid-cols-1' : 'min-w-0 flex-1 grid-cols-6'}`}
         >

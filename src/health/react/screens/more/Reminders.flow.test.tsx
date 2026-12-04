@@ -45,7 +45,7 @@ describe('Reminders', () => {
   it('has a switch for doses (on) and for meal nudges (off), and says notifications are allowed', async () => {
     render(<RemindersCard />)
     expect(screen.getByRole('switch', { name: /Medicine and supplement doses/ })).toBeChecked()
-    expect(screen.getByRole('switch', { name: /Meal and snack nudges/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Fixed meal nudges/ })).not.toBeChecked()
     expect(screen.queryByRole('list', { name: 'Meal reminder times' })).not.toBeInTheDocument()
     expect(await screen.findByText('Notifications are allowed.')).toBeInTheDocument()
     // Exact alarms are off: reminders may be late, and the way to fix it is one tap away.
@@ -56,7 +56,7 @@ describe('Reminders', () => {
   it('switching meal nudges on shows the three times, saves, and sets the reminders again', async () => {
     const user = userEvent.setup()
     render(<RemindersCard />)
-    await user.click(screen.getByRole('switch', { name: /Meal and snack nudges/ }))
+    await user.click(screen.getByRole('switch', { name: /Fixed meal nudges/ }))
     await waitFor(() => expect(prefs().meals).toBe(true))
     const times = screen.getByRole('list', { name: 'Meal reminder times' })
     expect(times).toBeInTheDocument()
@@ -74,10 +74,10 @@ describe('Reminders', () => {
     const user = userEvent.setup()
     render(<RemindersCard />)
     expect(await screen.findByText('Notifications are blocked for this app. Turn them on in Android settings to get reminders.')).toBeInTheDocument()
-    await user.click(screen.getByRole('switch', { name: /Meal and snack nudges/ }))
+    await user.click(screen.getByRole('switch', { name: /Fixed meal nudges/ }))
     expect(prefs().meals).toBe(false)
     expect(toasts).toContain('Allow notifications for this app in Android settings first.')
-    expect(screen.getByRole('switch', { name: /Meal and snack nudges/ })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: /Fixed meal nudges/ })).not.toBeChecked()
   })
 
   it('tells when Android has not been asked yet', async () => {

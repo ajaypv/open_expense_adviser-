@@ -1,0 +1,160 @@
+/* The Next page: things that change on a tap move to their new place instead of jumping. Each answers an action (add, take, skip, answer). */
+
+/* A row of the line opens out of nothing (a new entry, the buttons of what has just become due)... */
+@keyframes plan-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+  }
+}
+/* ...and one that is done stays a moment, turned green, then closes up and lets the rest slide into its place. */
+@keyframes plan-close {
+  0%,
+  55% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.plan-row {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.plan-row > .plan-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.plan-row[data-phase='in'] {
+  animation: plan-open 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.plan-row[data-phase='out'] {
+  animation: plan-close 1s cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+/* The buttons of what is due now unfold under its words. */
+.plan-reveal {
+  display: grid;
+  animation: plan-open 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.plan-reveal > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The done-today list opens and shuts rather than appearing. */
+.plan-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s ease;
+}
+.plan-fold[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.plan-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The tick on the dot of what has just been done. */
+@keyframes plan-tick {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.plan-tick {
+  animation: plan-tick 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+/* A number that has just gone up gives a small bump. */
+@keyframes plan-bump {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.plan-bump {
+  display: inline-block;
+  animation: plan-bump 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* "+250 ml" lifts off the button and fades, so the tap is seen to have counted. */
+@keyframes plan-float {
+  0% {
+    opacity: 0;
+    transform: translate(-8px, -30%) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(0, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -95%) scale(1);
+  }
+}
+.plan-float {
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  top: 50%;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: plan-float 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* A press sinks the button a little. */
+.plan-press {
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.plan-press:active {
+  transform: scale(0.95);
+}
+
+/* The progress bar fills smoothly (HeroUI's own fill does not move). */
+.plan-meter .meter__fill {
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-row[data-phase],
+  .plan-reveal,
+  .plan-tick,
+  .plan-bump,
+  .plan-float {
+    animation: none;
+  }
+  .plan-fold,
+  .plan-press,
+  .plan-meter .meter__fill {
+    transition: none !important;
+  }
+  .plan-row[data-phase='out'] {
+    display: none;
+  }
+}

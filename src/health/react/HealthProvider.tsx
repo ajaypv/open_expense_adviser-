@@ -10,7 +10,7 @@ import { useToast } from '../../ui/toast'
 import { ACCESS_EVENT, REFRESH_EVENT, requestRefresh } from '../core/events'
 import { haptics } from '../core/haptics'
 import { setNotifier, toast } from '../core/notify'
-import { initReminders } from '../core/reminders'
+import { initReminders, syncReminders } from '../core/reminders'
 import { app } from '../core/store'
 import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
@@ -84,6 +84,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       app.data = d
       app.exportData = makeExport(d)
       setData(d)
+      // The timed nudges are set from what was just read (the usual day, what is done today).
+      void syncReminders(d)
       lastLoadedAt.current = Date.now()
       setStatus('ready')
       setMessage(`Updated ${d.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${DEMO ? ' · demo data' : ''}`)

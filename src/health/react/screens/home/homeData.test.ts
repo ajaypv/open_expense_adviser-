@@ -96,8 +96,8 @@ describe('Customise Home storage', () => {
   })
 
   it('keeps an order and the hidden sections, and drops the hidden ones from the order shown', () => {
-    saveLayout({ order: ['more', 'body', 'meals', 'checkin', 'brief', 'pager', 'rings'], hidden: ['checkin', 'body'] })
-    expect(homeOrder()).toEqual(['more', 'meals', 'brief', 'pager', 'rings'])
+    saveLayout({ order: ['brief', 'body', 'meals', 'pager', 'rings'], hidden: ['body'] })
+    expect(homeOrder()).toEqual(['brief', 'meals', 'pager', 'rings'])
     resetLayout()
     expect(homeOrder()).toEqual(keys)
   })
@@ -105,7 +105,7 @@ describe('Customise Home storage', () => {
   it('repairs what is saved: unknown names go, repeats go, sections added since are put at the end', () => {
     localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify({ order: ['body', 'nonsense', 'body', 'rings'], hidden: ['nonsense', 'meals'] }))
     const l = readLayout()
-    expect(l.order).toEqual(['body', 'rings', 'pager', 'brief', 'checkin', 'meals', 'more'])
+    expect(l.order).toEqual(['body', 'rings', 'pager', 'brief', 'meals'])
     expect(l.hidden).toEqual(['meals'])
   })
 

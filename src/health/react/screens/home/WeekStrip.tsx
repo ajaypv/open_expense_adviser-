@@ -49,11 +49,11 @@ export function WeekStrip({ data }: { data: AppData }) {
               haptics.select()
               homeUi.selectDay(date)
             }}
-            className={`grid min-w-0 justify-items-center gap-1 rounded-xl px-0 pb-1.5 pt-1.5 text-ink transition-colors motion-reduce:transition-none ${on ? 'bg-surface shadow-[0_0_0_1px_var(--ring)]' : ''}`}
+            className={`grid min-h-12 min-w-0 content-center justify-items-center gap-1 rounded-2xl px-0 py-1.5 text-ink transition-colors motion-reduce:transition-none ${on ? 'bg-surface shadow-[0_0_0_1px_var(--ring)]' : ''}`}
           >
-            <span className="text-[0.6875rem] font-semibold leading-none">{date.toLocaleDateString([], { weekday: 'narrow' })}</span>
-            <Ring pct={pct} size={28} stroke={2.5} tone={has ? 'var(--h-activity)' : 'var(--line)'}>
-              <span className="text-[0.6875rem] font-bold leading-none tabular-nums">{String(date.getDate()).padStart(2, '0')}</span>
+            <span className="text-xs font-semibold leading-none">{date.toLocaleDateString([], { weekday: 'narrow' })}</span>
+            <Ring pct={pct} size={32} stroke={3} tone={has ? 'var(--h-activity)' : 'var(--line)'}>
+              <span className="text-xs font-bold leading-none tabular-nums">{String(date.getDate()).padStart(2, '0')}</span>
             </Ring>
           </button>
         )

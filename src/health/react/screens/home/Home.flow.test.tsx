@@ -102,7 +102,7 @@ describe('Home: the day strip', () => {
     expect(buttons[4]).toHaveAccessibleName(/nothing recorded$/)
   })
 
-  it('shows another day below when it is tapped: its meals, its steps, and no check-in or rings', () => {
+  it('shows another day below when it is tapped: its meals, its steps, and no rings', () => {
     walk.current = { days: [{ date: startOfDay(new Date(now.getTime() - DAY)), steps: 3100 }], hourly: [], loadedAt: 0 }
     meal(1, 'Yesterday curry', 520)
     meal(0, 'Today toast', 180)
@@ -110,15 +110,13 @@ describe('Home: the day strip', () => {
     expect(screen.getByText('Recently logged')).toBeInTheDocument()
     expect(screen.getByText('Today toast')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Sleep, recovery and activity' })).toBeInTheDocument()
-    expect(screen.getByText('Daily check-in')).toBeInTheDocument()
 
     fireEvent.click(strip().getAllByRole('button')[4])
-    expect(screen.getByText(/^Logged /)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Logged \w+day/ })).toBeInTheDocument()
     expect(screen.getByText('Yesterday curry')).toBeInTheDocument()
     expect(screen.queryByText('Today toast')).toBeNull()
-    expect(screen.getByText('3,100')).toBeInTheDocument()
+    expect(strip().getAllByRole('button')[4]).toHaveAccessibleName(/3,100 steps/)
     expect(screen.queryByRole('region', { name: 'Sleep, recovery and activity' })).toBeNull()
-    expect(screen.queryByText('Daily check-in')).toBeNull()
     expect(strip().getAllByRole('button')[4]).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -171,18 +169,24 @@ describe('Home: the three rings', () => {
   })
 })
 
-describe('Home: the day pages', () => {
-  it('shows calories left, with the macros as small rings, and counts what was logged', () => {
+describe('Home: food and water', () => {
+  const food = () => within(screen.getByRole('region', { name: 'Food and water' }))
+
+  it('shows calories left, and turns over to protein, carbs and fat when tapped', () => {
     meal(0, 'Lunch', 600)
     mount()
-    const pages = screen.getByRole('group', { name: 'Day summary pages, swipe sideways' })
-    const one = within(pages).getByRole('group', { name: /^1 of 3/ })
-    expect(within(one).getByText('Calories left')).toBeInTheDocument()
-    expect(within(one).getByText('1,400')).toBeInTheDocument() // 2,000 less 600
-    expect(within(one).getByText('600 eaten of 2,000')).toBeInTheDocument()
-    expect(within(one).getByText('Protein left')).toBeInTheDocument()
-    expect(within(one).getByText('Carbs left')).toBeInTheDocument()
-    expect(within(one).getByText('Fat left')).toBeInTheDocument()
+    expect(food().getByText('Calories left')).toBeInTheDocument()
+    expect(food().getByText('1,400')).toBeInTheDocument() // 2,000 less 600
+    expect(food().getByText('600 eaten of 2,000')).toBeInTheDocument()
+    // The back is out of reach until the card is turned over.
+    expect(food().queryByRole('button', { name: 'Back to calories' })).toBeNull()
+    fireEvent.click(food().getByRole('button', { name: /^Calories left: 1,400, 600 eaten of 2,000\. Show protein, carbs and fat$/ }))
+    expect(food().getByText('Protein left')).toBeInTheDocument()
+    expect(food().getByText('Carbs left')).toBeInTheDocument()
+    expect(food().getByText('Fat left')).toBeInTheDocument()
+    expect(food().getByRole('button', { name: 'Food log' })).toBeInTheDocument()
+    fireEvent.click(food().getByRole('button', { name: 'Back to calories' }))
+    expect(food().queryByRole('button', { name: 'Back to calories' })).toBeNull()
   })
 
   it('says over when the goal is passed', () => {
@@ -192,23 +196,9 @@ describe('Home: the day pages', () => {
     expect(screen.getByText('500')).toBeInTheDocument()
   })
 
-  it('shows sleep, resting rate, blood oxygen and stress for today as words and numbers', () => {
-    mount()
-    const two = screen.getByRole('group', { name: /^2 of 3/ })
-    expect(within(two).getByText('6h 40m')).toBeInTheDocument()
-    expect(within(two).getByText('58')).toBeInTheDocument()
-    expect(within(two).getByText('97%')).toBeInTheDocument()
-    expect(within(two).getByText('Body stress')).toBeInTheDocument()
-    expect(within(two).getByText('38')).toBeInTheDocument()
-    expect(within(two).getByText('Relaxed')).toBeInTheDocument()
-    expect(within(two).getByText('High')).toBeInTheDocument()
-    fireEvent.click(within(two).getByRole('button', { name: /^Body stress 38, .+\. Open Heart$/ }))
-    expect(probe()).toMatch(/^heart\|/)
-  })
-
   it('logs water by a glass and takes it back', () => {
     mount()
-    const three = screen.getByRole('group', { name: /^3 of 3/ })
+    const three = screen.getByRole('region', { name: 'Water' })
     expect(within(three).getByText('ml of 2,000', { exact: false })).toBeInTheDocument()
     expect(within(three).queryByRole('button', { name: 'Remove 250 ml of water' })).toBeNull()
     fireEvent.click(within(three).getByRole('button', { name: 'Add 250 ml of water' }))
@@ -220,15 +210,31 @@ describe('Home: the day pages', () => {
     expect(within(three).getByRole('meter', { name: 'Water, 250 of 2,000 ml' })).toBeInTheDocument()
   })
 
-  it('has a dot for each page, and the steps card is a way into Activity', () => {
+  it('opens the activity tab from the activity ring', () => {
     mount()
-    expect(screen.getAllByRole('button', { name: /^Page \d of 3$/ })).toHaveLength(3)
-    expect(screen.getByRole('button', { name: 'Page 1 of 3' })).toHaveAttribute('aria-current', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Page 3 of 3' }))
-    expect(screen.getByRole('button', { name: 'Page 3 of 3' })).toHaveAttribute('aria-current', 'true')
-    expect(homeUi.page).toBe(2)
-    fireEvent.click(screen.getByRole('button', { name: 'Steps 6,200 of 8,000. Open Activity' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Activity: 6\.2k/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Activity' })).getByRole('button', { name: 'Open Activity' }))
     expect(probe()).toMatch(/^activity\|/)
+  })
+})
+
+describe('Home: the three pages', () => {
+  it('has Timeline, Overview and Next, and moves between them', () => {
+    mount()
+    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('region', { name: 'What to do next' })).toBeInTheDocument()
+  })
+
+  it('lays the day out as a plan with the water to add and the check-in in it', () => {
+    mount()
+    const next = within(screen.getByRole('region', { name: 'What to do next' }))
+    expect(next.getByRole('heading', { name: 'Today’s plan' })).toBeInTheDocument()
+    expect(next.getByRole('meter', { name: /things done today$/ })).toBeInTheDocument()
+    expect(next.getByText('Daily check-in')).toBeInTheDocument()
+    expect(next.getByText('Dinner')).toBeInTheDocument()
   })
 })
 
@@ -252,8 +258,11 @@ describe('Home: the brief, the check-in, the body', () => {
     expect(screen.getByRole('dialog', { name: 'Today’s summary' })).toBeInTheDocument()
   })
 
-  it('asks the three check-in questions for today and keeps the answers', () => {
+  it('asks the three check-in questions for today, on the Next page, and keeps the answers', () => {
     mount()
+    // Before its time of day the questions wait behind "Answer now"; later they are open.
+    const early = screen.queryByRole('button', { name: 'Answer now' })
+    if (early) fireEvent.click(early)
     expect(screen.getByText('Caffeine after 2 PM?')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'Alcohol today?' })).getByRole('button', { name: 'No' }))
     expect(JSON.parse(localStorage.getItem('h2ai.checkin.v1')!)[dayKey(now)]).toEqual({ alcohol: false })
@@ -277,28 +286,8 @@ describe('Home: the brief, the check-in, the body', () => {
     meal(0, 'a')
     meal(1, 'b')
     mount()
-    expect(screen.getByRole('img', { name: '2 days of meals logged in a row' })).toBeInTheDocument()
-  })
-})
-
-describe('Home: More details', () => {
-  it('is folded until opened, then has the tools, nutrition and the highlights', () => {
-    mount()
-    expect(screen.queryByText('Highlights')).toBeNull()
-    const details = screen.getByText('More details').closest('details') as HTMLDetailsElement
-    details.open = true
-    fireEvent(details, new Event('toggle'))
-    expect(screen.getByRole('group', { name: 'Time range for the details below' })).toBeInTheDocument()
-    expect(screen.getByText('Updated 9:41 am')).toBeInTheDocument()
-    expect(screen.getByText('Calories today')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Highlights' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sleep details' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Resting heart rate, open Heart' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: '30-day trends' })).toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('group', { name: 'Time range for the details below' })).getByRole('button', { name: '7 days' }))
-    expect(h.setDays).toHaveBeenCalledWith(7)
-    fireEvent.click(screen.getByRole('button', { name: 'Copy my data for AI' }))
-    expect(probe()).toMatch(/\|copy$/)
+    // One in the header and one beside the meals.
+    expect(screen.getAllByRole('img', { name: '2 days of meals logged in a row' }).length).toBeGreaterThanOrEqual(1)
   })
 })
 
@@ -307,15 +296,15 @@ describe('Home: Customise Home', () => {
 
   it('removes a section, and brings it back', () => {
     mount()
-    expect(screen.getByText('Daily check-in')).toBeInTheDocument()
+    expect(screen.getByText('Add a Gemini key to get a plain summary of your day.')).toBeInTheDocument()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove Daily check-in' }))
-    expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).hidden).toEqual(['checkin'])
-    expect(within(within(sheet).getByRole('region', { name: 'Not on Home' })).getByText('Daily check-in')).toBeInTheDocument()
-    expect(screen.queryByText('Caffeine after 2 PM?')).toBeNull()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Add Daily check-in' }))
-    expect(screen.getByText('Caffeine after 2 PM?')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove Your day in one line' }))
+    expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).hidden).toEqual(['brief'])
+    expect(within(within(sheet).getByRole('region', { name: 'Not on Home' })).getByText('Your day in one line')).toBeInTheDocument()
+    expect(screen.queryByText('Add a Gemini key to get a plain summary of your day.')).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add Your day in one line' }))
+    expect(screen.getByText('Add a Gemini key to get a plain summary of your day.')).toBeInTheDocument()
   })
 
   it('moves a section up and down, and puts it there on Home', () => {
@@ -326,7 +315,7 @@ describe('Home: Customise Home', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Move Sleep, recovery and activity rings down' }))
     expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).order.slice(0, 2)).toEqual(['pager', 'rings'])
     const rings = screen.getByRole('region', { name: 'Sleep, recovery and activity' })
-    const pager = screen.getByRole('group', { name: 'Day summary pages, swipe sideways' })
+    const pager = screen.getByRole('region', { name: 'Food and water' })
     expect(pager.compareDocumentPosition(rings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Reset to default' }))
     expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).order[0]).toBe('rings')
@@ -336,7 +325,7 @@ describe('Home: Customise Home', () => {
     mount()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    for (const name of ['Sleep, recovery and activity rings', 'Calories, body and movement cards', 'Your day in one line', 'Daily check-in', 'Recently logged', '3D body', 'More details']) {
+    for (const name of ['Sleep, recovery and activity rings', 'Food and water', 'Your day in one line', 'Recently logged', '3D body']) {
       fireEvent.click(within(sheet).getByRole('button', { name: `Remove ${name}` }))
     }
     expect(within(sheet).getByText('Nothing is on Home. Add a section below.')).toBeInTheDocument()

@@ -43,12 +43,15 @@ export interface BigRingCardProps {
   icon: IconName
   /** Adds the "i" next to the label. */
   info?: InfoKey
+  /** Makes the whole card a button that does this (not with `info`, which is a button of its own), named for a screen reader by `openLabel`. */
+  onOpen?: () => void
+  openLabel?: string
 }
 
 /** One big figure on the left and a ring with an icon on the right, the answer a section opens with. */
-export function BigRingCard({ value, label, sub, pct, tone, icon, info }: BigRingCardProps) {
+export function BigRingCard({ value, label, sub, pct, tone, icon, info, onOpen, openLabel }: BigRingCardProps) {
   return (
-    <HCard>
+    <HCard onClick={onOpen} label={openLabel}>
       <section aria-label={label} className="flex items-center justify-between gap-3 py-1">
         <div className="grid min-w-0 gap-1.5">
           <b className="num text-[2.6rem] leading-none tracking-tight text-ink">{value}</b>
@@ -74,12 +77,15 @@ export interface MiniRingCardProps {
   icon: IconName
   /** Past the target: the ring turns red. */
   over?: boolean
+  /** Makes the whole card a button that does this, named for a screen reader by `openLabel`. */
+  onOpen?: () => void
+  openLabel?: string
 }
 
 /** A small tile with one figure, what it is, and a ring with an icon: three of these sit in a row under the big one. */
-export function MiniRingCard({ value, label, pct, tone, icon, over }: MiniRingCardProps) {
+export function MiniRingCard({ value, label, pct, tone, icon, over, onOpen, openLabel }: MiniRingCardProps) {
   return (
-    <HCard className="min-w-0">
+    <HCard className="min-w-0" onClick={onOpen} label={openLabel}>
       <section aria-label={label} className="grid content-start gap-0.5">
         <b className="whitespace-nowrap text-xl font-bold tabular-nums tracking-tight text-ink">{value}</b>
         <span className="text-[0.8125rem] font-semibold text-ink-2">{label}</span>

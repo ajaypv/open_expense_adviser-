@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getBodyViewer } from '../../body/bodyViewer'
 import type { BodyPin, BodyViewer, RegionLook, ViewRegion } from '../../body/bodyViewer'
+import { haptics } from '../../core/haptics'
 import { prefersReducedMotion } from '../../core/util'
 import './body.css'
 
@@ -95,6 +96,14 @@ export function BodyCanvas({
         viewer.setPins(want.current.pins)
         viewer.setAutoRotate(want.current.rotate)
         if (all || aimedAt !== want.current.selected) {
+          // The camera is about to move (not when a body has only just taken the canvas): in to a part, a firm tap and a light one as it lands;
+          // back out to the whole body, one light tap.
+          if (!all) {
+            if (want.current.selected) {
+              haptics.medium()
+              window.setTimeout(() => haptics.tap(), 520)
+            } else haptics.tap()
+          }
           aimedAt = want.current.selected
           viewer.select(want.current.selected)
         }
