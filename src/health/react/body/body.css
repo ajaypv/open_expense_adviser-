@@ -18,64 +18,292 @@
   pointer-events: none;
   overflow: hidden;
 }
+
+/*
+ * The body on its full page grows and shrinks as the page is scrolled. The frame (this class) is always as tall as the body can be, so the
+ * text below never jumps; the stage inside it goes from the full width and height (`--p` 0, all the way up) to a small thumbnail at the left
+ * (`--p` 1), and the header strip beside it comes in as it gets there. `--p` is written by the page as it scrolls, so all of this follows
+ * the finger. The pointers and the hints are gone by a third of the way, as there is no room for them.
+ */
+.body-collapse {
+  --stage-max: 54dvh;
+  --stage-min: 112px;
+  --thumb-w: 96px;
+  height: var(--stage-max);
+}
+.body-collapse .body-stage {
+  width: calc(100% - (100% - var(--thumb-w)) * var(--p, 0));
+  height: calc(var(--stage-max) - (var(--stage-max) - var(--stage-min)) * var(--p, 0));
+}
+.body-collapse .body-pins,
+.body-fade-out {
+  opacity: clamp(0, calc(1 - var(--p, 0) * 3), 1);
+}
+/* The header strip beside the thumbnail: it takes the room the stage leaves, and appears only once the stage is nearly there. */
+.body-strip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(var(--thumb-w) + 0.625rem);
+  height: var(--stage-min);
+  opacity: clamp(0, calc((var(--p, 0) - 0.8) * 5), 1);
+}
 .pin-lines {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
+/*
+ * The pointers. Amber for what is worth a look, green for what is going well, each a shade that reads on the page in the light theme and
+ * in the dark one (the labels sit straight on the page and the glow, with no box behind them).
+ */
+:root {
+  --pin-watch: #b45309;
+  --pin-good: #047857;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --pin-watch: #fbbf24;
+    --pin-good: #6ee7b7;
+  }
+}
+:root[data-theme='light'] {
+  --pin-watch: #b45309;
+  --pin-good: #047857;
+}
+:root[data-theme='dark'] {
+  --pin-watch: #fbbf24;
+  --pin-good: #6ee7b7;
+}
+
 .pin-line {
-  stroke-width: 1.25;
-  opacity: 0.85;
+  stroke-width: 1.5;
+  opacity: 0.9;
 }
 .pin-line.watch {
-  stroke: #f59e0b;
+  stroke: var(--pin-watch);
 }
 .pin-line.good {
-  stroke: #34d399;
+  stroke: var(--pin-good);
 }
 .pin-dot {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.pin-dot.watch {
+  fill: var(--pin-watch);
+}
+.pin-dot.good {
+  fill: var(--pin-good);
+}
+
+/*
+ * The tour's headline: its pieces come in one after another (each sets `--i`, its place in the order), rising a little as they fade in,
+ * and go out together to the left as the next step arrives. The timeline's bar for the step in progress fills over the length of the step.
+ * With reduced motion the pieces simply change.
+ */
+@keyframes tour-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tour-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@keyframes tour-fill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.tour-in > * {
+  animation: tour-in-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.tour-out > * {
+  animation: tour-out-left 0.26s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-in > * {
+    animation: none;
+  }
+  .tour-out > * {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/*
+ * A marker: the body carries no text, just a numbered disc on each part that is affecting it, in the pointer colours. The number matches
+ * the figure in the story and in the day list. The round button over it is what a tap, a keyboard or a screen reader reaches.
+ */
+.pin-dot.glow,
+.pin-num,
+.pin-anchor {
+  --pc: var(--pin-good);
+}
+.pin-dot.glow.watch,
+.pin-num.watch,
+.pin-anchor.watch {
+  --pc: var(--pin-watch);
+}
+/* The small dot on the part itself, at the end of the line out to its numbered disc beside the body. */
+.pin-anchor {
+  fill: var(--pc);
   stroke: #fff;
   stroke-width: 1.5;
 }
-.pin-dot.watch {
-  fill: #f59e0b;
+.pin-line {
+  stroke-linecap: round;
 }
-.pin-dot.good {
-  fill: #34d399;
+/* A marker is a small white disc with a ring of its tone and its number in the tone: the tone alone would vanish into a body that is the same
+   green, and the number is what ties it to its figure in the story and in the day list. The one being talked about is filled. */
+.pin-dot.glow {
+  fill: #fff;
+  stroke: var(--pc);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pin-arrive 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+.pin-dot.glow.focus {
+  fill: var(--pc);
+}
+.pin-num {
+  fill: var(--pc);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+  animation: pin-fade 0.4s ease-out both;
+}
+.pin-num.focus {
+  fill: #fff;
+}
+/* They arrive once, and then do not move: no blinking while they are being read. */
+@keyframes pin-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pin-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-dot.glow,
+  .pin-num {
+    animation: none;
+  }
+}
+.pin-hit {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/*
+ * A label is plain text with a short rule of its colour on the side its line comes from (the left, for a label on the right of the body):
+ * no box, no background. A halo of the page colour keeps it readable where it crosses a limb, and it follows the theme's text colours.
+ */
 .pin-label {
   position: absolute;
   display: grid;
   gap: 1px;
-  max-width: 31%;
-  padding: 6px 10px;
+  max-width: 36%;
+  padding: 3px 0 3px 10px;
   transform: translateY(-50%);
   border: 0;
-  border-left: 3px solid #f59e0b;
-  border-radius: 6px;
-  background: rgba(11, 18, 24, 0.78);
-  color: #eef3f5;
+  border-left: 3px solid var(--pin-watch);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
   text-align: left;
+  text-shadow:
+    0 0 8px var(--bg),
+    0 0 3px var(--bg);
   pointer-events: auto;
   cursor: pointer;
 }
 .pin-label.good {
-  border-left-color: #34d399;
+  border-left-color: var(--pin-good);
 }
+/* A label on the left of the body has its line leaving from its right edge, so the rule moves there and the text lines up against it. */
+.pin-label[data-side='left'] {
+  padding: 3px 10px 3px 0;
+  border-left: 0;
+  border-right: 3px solid var(--pin-watch);
+  text-align: right;
+}
+.pin-label.good[data-side='left'] {
+  border-right-color: var(--pin-good);
+}
+/* Three short lines: what it is (bold), the figure, and how it is going in the colour of its rule. */
 .pin-label b {
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  line-height: 1.2;
 }
 .pin-label span {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.pin-label .pin-verdict {
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 700;
   line-height: 1.25;
-  color: rgba(238, 243, 245, 0.78);
+  color: var(--pin-watch);
+}
+.pin-label.good .pin-verdict {
+  color: var(--pin-good);
 }
 
 /* The stage the body stands on: a soft glow of the body colour behind it. */
 .body-stage {
   background: radial-gradient(120% 90% at 50% 35%, color-mix(in srgb, var(--surface) 78%, var(--h-body)) 0%, var(--surface) 72%);
+}
+
+/*
+ * The same stage with no edges: the glow is round and fades to nothing, so the body seems to stand on the page itself. For the preview
+ * on Home, which has no card round it.
+ */
+.body-stage.body-stage-open {
+  background: radial-gradient(closest-side at 50% 46%, color-mix(in srgb, var(--bg) 62%, var(--h-body)) 0%, transparent 100%);
+}
+
+/* The stage with nothing behind the body at all: for the small thumbnail in the header. */
+.body-stage.body-stage-bare {
+  background: none;
 }
 
 /* A part's chip on the full page: its colour as a dot, pulsing when it needs a look. */

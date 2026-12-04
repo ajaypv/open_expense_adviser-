@@ -2,7 +2,7 @@ import {
   Activity, Bed, Beef, BatteryCharging, Bike, Brain, Camera, Candy, Check, ChevronRight, CircleHelp, Copy, Droplet, Dumbbell, Ellipsis,
   FileText, Flame, Flower2, Footprints, Gauge, Heart, HeartPulse, House, Images, Info, MapPin, Maximize2, Medal, MessageSquare, Moon,
   Mountain, Percent, PersonStanding, Plus, RefreshCw, Ruler, Scale, Search, SendHorizontal, Shield, Sparkles, Thermometer, Timer,
-  Trash2, TrendingUp, Utensils, Vibrate, Waves, Wind, X, Zap, type LucideIcon,
+  Minimize2, Play, Scan, Trash2, TrendingUp, Utensils, Vibrate, Waves, Wind, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { IconName } from './icons'
 
@@ -13,7 +13,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   plus: Plus, refresh: RefreshCw, ruler: Ruler, scale: Scale, search: Search, thermo: Thermometer, timer: Timer, trend: TrendingUp,
   food: Utensils, meat: Beef, waves: Waves, wind: Wind, close: X, zap: Zap, battery: BatteryCharging, trash: Trash2, vibrate: Vibrate,
   shield: Shield, info: Info, expand: Maximize2, sparkles: Sparkles, file: FileText, chat: MessageSquare, images: Images, send: SendHorizontal,
-  chevron: ChevronRight,
+  chevron: ChevronRight, scan: Scan, shrink: Minimize2, play: Play,
 }
 
 /** One of the health icons, drawn at the size of the text around it unless a size is given. */

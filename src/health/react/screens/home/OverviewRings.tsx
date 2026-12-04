@@ -2,16 +2,26 @@ import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, recoveryLabel, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
 import { stepGoal } from '../../../data/walking'
+import { HealthIcon } from '../../../ui/HealthIcon'
+import type { IconName } from '../../../ui/icons'
 import { STATUS_TONE } from '../../kit'
 import { HCard, HMeter } from '../../ui'
 import type { DeepKind } from './DeepDive'
 
 const tone = (kind: 'good' | 'warn' | 'bad') => STATUS_TONE[kind]
 
+/** What each gauge is about, as a small icon beside its name: it tells the three apart at a glance, and in the colour of its gauge. */
+const GAUGE_ICON: Record<DeepKind, IconName> = { sleep: 'moon', recovery: 'heart', activity: 'steps' }
+
 function Gauge({ kind, label, value, sub, pct, color, onOpen }: { kind: DeepKind; label: string; value: string; sub: string; pct: number; color: string; onOpen: (k: DeepKind) => void }) {
   return (
     <HCard className="min-w-0" label={`${label}: ${value}, ${sub}. See what is behind it.`} onClick={() => onOpen(kind)}>
-      <span className="block text-[0.8125rem] font-semibold text-ink-2">{label}</span>
+      <span className="flex items-center justify-between gap-1.5">
+        <span className="block min-w-0 truncate text-[0.8125rem] font-semibold text-ink-2">{label}</span>
+        <span aria-hidden="true" className="shrink-0" style={{ color }}>
+          <HealthIcon name={GAUGE_ICON[kind]} size={16} />
+        </span>
+      </span>
       <b className="num mt-0.5 block text-[1.7rem] leading-tight tracking-tight text-ink">{value}</b>
       <span className="block min-h-9 text-[0.8125rem] leading-snug text-ink-2">{sub}</span>
       <div className="mt-1.5">

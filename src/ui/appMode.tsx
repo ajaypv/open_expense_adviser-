@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { DEMO } from '../health/core/util'
 
 /** The app does two jobs: Money (the expense tracker) and Health (Health Connect, sleep, heart, food). One is shown at a time. */
 export type AppMode = 'money' | 'health'
@@ -6,6 +7,8 @@ export type AppMode = 'money' | 'health'
 const KEY = 'app.mode'
 
 function saved(): AppMode {
+  // `?demo` (development only) is for previewing Health with its made-up data, so it opens there.
+  if (DEMO) return 'health'
   try {
     return localStorage.getItem(KEY) === 'health' ? 'health' : 'money'
   } catch {

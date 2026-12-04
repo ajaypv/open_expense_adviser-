@@ -51,8 +51,23 @@ const LAYER: Record<ViewRegion, { shell: boolean; rest: number }> = {
 /** When a region is selected, it is drawn this opaque and everything else fades back. */
 const SELECTED_OPACITY: Partial<Record<ViewRegion, number>> = { skin: 0.55, muscles: 0.85, hair: 0.9, bones: 0.95, blood: 0.95 };
 
-/** A label that points at a part of the body: a dot on the part, a line out to the side and a short note. */
-export interface BodyPin { region: ViewRegion; title: string; note: string; tone: 'watch' | 'good' }
+/**
+ * A label that points at a part of the body: a dot on the part, a line out to the side and a short note. With a `verdict` the label has
+ * three short lines (what it is, the figure, how it is going) instead of a title and one longer note that wraps.
+ */
+export interface BodyPin {
+  region: ViewRegion;
+  title: string;
+  note: string;
+  tone: 'watch' | 'good';
+  verdict?: string;
+  /** A glow on the part with a tap target and no label: for a body that carries no text. A tap goes to `onPin`, not `onPick`. */
+  glow?: boolean;
+  /** For a glow: it is the one being talked about, so it is drawn filled. */
+  focus?: boolean;
+  /** For a glow: the number in its disc (1 to 5), the same as on its figure in the story and in the day list, so the two can be matched. */
+  n?: number;
+}
 
 export interface BodyViewer {
   /** Put this in the page. */
@@ -64,6 +79,10 @@ export interface BodyViewer {
   setLooks(looks: Partial<Record<ViewRegion, RegionLook>>): void;
   select(region: ViewRegion | null): void;
   onPick(cb: (region: ViewRegion | null) => void): void;
+  /** A glow was tapped (see `BodyPin.glow`). */
+  onPin(cb: (region: ViewRegion) => void): void;
+  /** Turn the body slowly by itself (or stop it). Not with reduced motion. */
+  setAutoRotate(on: boolean): void;
   /** The first-open show: the body turns in, a scan line sweeps head to toe and each part lights as it passes. */
   playIntro(): void;
 }
@@ -91,10 +110,13 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
   host.className = 'body-view';
 
   let pickCb: (r: ViewRegion | null) => void = () => {};
+  let pinCb: (r: ViewRegion) => void = () => {};
   let selected: ViewRegion | null = null;
   const slots = new Map<ViewRegion, Slot>();
   // Filled in once the model has loaded; the methods below call through it.
-  const flyApi: { flyTo: () => void; intro: () => void; pins: () => void } = { flyTo: () => {}, intro: () => {}, pins: () => {} };
+  const flyApi: { flyTo: () => void; intro: () => void; pins: () => void; rotate: (on: boolean) => void } = { flyTo: () => {}, intro: () => {}, pins: () => {}, rotate: () => {} };
+  // Whether the body should turn by itself; asked for before the model has loaded, and applied as soon as it has.
+  let wantRotate = false;
 
   // ---------- pins: plain DOM over the canvas, placed each frame from the part's position on screen ----------
   const NS = 'http://www.w3.org/2000/svg';
@@ -105,7 +127,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
   lines.setAttribute('aria-hidden', 'true');
   overlay.append(lines);
   host.append(overlay);
-  interface PinEl { pin: BodyPin; label: HTMLButtonElement; line: SVGLineElement; dot: SVGCircleElement }
+  interface PinEl { pin: BodyPin; label: HTMLButtonElement; line: SVGLineElement; dot: SVGCircleElement; tag?: SVGTextElement; anchor?: SVGCircleElement }
   let pinEls: PinEl[] = [];
   // Looks given before the model has loaded are applied as soon as it has.
   let pending: Partial<Record<ViewRegion, RegionLook>> = {};
@@ -193,6 +215,13 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     controls.minPolarAngle = Math.PI * 0.32;
     controls.maxPolarAngle = Math.PI * 0.62;
     controls.rotateSpeed = 0.8;
+    // The body turns slowly by itself when asked (a finger on it takes over, and it goes on from where the finger left it). Never with
+    // reduced motion.
+    controls.autoRotateSpeed = 1.6;
+    flyApi.rotate = (on) => {
+      controls.autoRotate = on && !reducedMotion();
+    };
+    flyApi.rotate(wantRotate);
     // Let a vertical swipe scroll the page; sideways swipes turn the body.
     canvas.style.touchAction = 'pan-y';
 
@@ -311,14 +340,27 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
         return { p, on: proj.z < 1 && x > 0 && x < w && y > 0 && y < h, x, y, side: x < w / 2 ? 0 : 1 };
       });
       for (const side of [0, 1]) {
-        const col = items.filter((i) => i.on && i.side === side).sort((a, b) => a.y - b.y);
-        let prev = -1e9;
-        for (const i of col) {
-          const hh = i.p.label.offsetHeight || 40;
-          const ly = Math.min(h - hh / 2 - 4, Math.max(hh / 2 + 4, Math.max(i.y, prev + hh + 6)));
-          prev = ly;
+        const col = items.filter((i) => i.on && i.side === side && !i.p.pin.glow).sort((a, b) => a.y - b.y);
+        // Top to bottom, each label as near its part as it can be without touching the one above (that one's real height, not its own),
+        // then bottom to top, so a label held back by the bottom edge pushes the ones above it up instead of running into them.
+        const GAP = 8;
+        const placed = col.map((i) => ({ i, hh: i.p.label.offsetHeight || 40, ly: 0 }));
+        let bottom = -1e9;
+        for (const q of placed) {
+          q.ly = Math.max(q.hh / 2 + 4, q.i.y, bottom + GAP + q.hh / 2);
+          bottom = q.ly + q.hh / 2;
+        }
+        let limit = h - 4;
+        for (let k = placed.length - 1; k >= 0; k--) {
+          const q = placed[k];
+          q.ly = Math.min(q.ly, limit - q.hh / 2);
+          limit = q.ly - q.hh / 2 - GAP;
+        }
+        for (const { i, ly } of placed) {
           const lw = i.p.label.offsetWidth;
-          const ex = side === 0 ? 8 + lw : w - 8 - lw;
+          // The line stops a little short of the label's rule, so the two do not run into each other.
+          const ex = side === 0 ? 8 + lw + 4 : w - 8 - lw - 4;
+          i.p.label.dataset.side = side === 0 ? 'left' : 'right';
           i.p.label.style.top = `${ly}px`;
           i.p.label.style.left = side === 0 ? '8px' : 'auto';
           i.p.label.style.right = side === 1 ? '8px' : 'auto';
@@ -330,8 +372,57 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
           i.p.dot.setAttribute('cy', String(i.y));
         }
       }
+      // Every marker is a pointer, the same way: a small dot on its part, a thin line out to the side, and at the end of the line a numbered
+      // disc (with the round tap target over it). The discs stand in two columns, one each side of the body, in the order of their parts from
+      // top to bottom and kept apart, so none is ever on the body or on another. A part left or right of the middle goes to that side; parts on
+      // the middle line go to whichever side has fewer.
+      const glows = items.filter((i) => i.on && i.p.pin.glow).sort((a, b) => a.y - b.y);
+      const mid = w / 2;
+      const reach = Math.max(78, w * 0.19);
+      const DISC = 28;
+      const columns: (typeof glows)[] = [[], []];
+      for (const g of glows) {
+        const side = g.x < mid - 6 ? 0 : g.x > mid + 6 ? 1 : columns[0].length <= columns[1].length ? 0 : 1;
+        columns[side].push(g);
+      }
+      columns.forEach((col, side) => {
+        const ys = col.map((g) => g.y);
+        let bottom = -1e9;
+        for (let k = 0; k < col.length; k++) {
+          ys[k] = Math.max(14, ys[k], bottom + DISC);
+          bottom = ys[k];
+        }
+        let limit = h - 14;
+        for (let k = col.length - 1; k >= 0; k--) {
+          ys[k] = Math.min(ys[k], limit);
+          limit = ys[k] - DISC;
+        }
+        const gx = side === 0 ? mid - reach : mid + reach;
+        col.forEach((i, k) => {
+          const gy = ys[k];
+          i.p.dot.setAttribute('cx', String(gx));
+          i.p.dot.setAttribute('cy', String(gy));
+          i.p.tag?.setAttribute('x', String(gx));
+          i.p.tag?.setAttribute('y', String(gy + 4.5));
+          i.p.label.style.left = `${gx}px`;
+          i.p.label.style.top = `${gy}px`;
+          i.p.line.style.display = '';
+          i.p.line.setAttribute('x1', String(i.x));
+          i.p.line.setAttribute('y1', String(i.y));
+          i.p.line.setAttribute('x2', String(gx));
+          i.p.line.setAttribute('y2', String(gy));
+          if (i.p.anchor) {
+            i.p.anchor.style.display = '';
+            i.p.anchor.setAttribute('cx', String(i.x));
+            i.p.anchor.setAttribute('cy', String(i.y));
+          }
+        });
+      });
       for (const i of items) {
-        i.p.label.style.visibility = i.p.line.style.visibility = i.p.dot.style.visibility = i.on ? 'visible' : 'hidden';
+        const v = i.on ? 'visible' : 'hidden';
+        i.p.label.style.visibility = i.p.line.style.visibility = i.p.dot.style.visibility = v;
+        if (i.p.tag) i.p.tag.style.visibility = v;
+        if (i.p.anchor) i.p.anchor.style.visibility = v;
       }
     };
     flyApi.pins = () => placePins(true);
@@ -379,29 +470,72 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     host,
     ready,
     setPins(pins) {
-      const same = pins.length === pinEls.length && pins.every((p, i) => p.region === pinEls[i].pin.region && p.title === pinEls[i].pin.title && p.note === pinEls[i].pin.note && p.tone === pinEls[i].pin.tone);
+      const same = pins.length === pinEls.length && pins.every((p, i) => p.region === pinEls[i].pin.region && p.title === pinEls[i].pin.title && p.note === pinEls[i].pin.note && p.verdict === pinEls[i].pin.verdict && p.tone === pinEls[i].pin.tone && p.glow === pinEls[i].pin.glow && p.focus === pinEls[i].pin.focus && p.n === pinEls[i].pin.n);
       if (same) return;
-      for (const p of pinEls) { p.label.remove(); p.line.remove(); p.dot.remove(); }
+      // Glows on the same parts as before, only changed (a different one is the focus, a figure changed): updated where they stand, so a tap
+      // does not make every marker arrive again. Labelled pointers are rebuilt, as before.
+      if (pins.length > 0 && pins.length === pinEls.length && pins.every((p, i) => p.glow && pinEls[i].pin.glow && p.region === pinEls[i].pin.region)) {
+        pinEls = pinEls.map((el, i) => {
+          const pin = pins[i];
+          const state = `${pin.tone}${pin.focus ? ' focus' : ''}`;
+          el.label.setAttribute('aria-label', `${pin.n ? `${pin.n}, ` : ''}${pin.title}: ${pin.note}${pin.verdict ? `, ${pin.verdict}` : ''}`);
+          el.dot.setAttribute('class', `pin-dot glow ${state}`);
+          el.tag?.setAttribute('class', `pin-num ${state}`);
+          el.anchor?.setAttribute('class', `pin-anchor ${pin.tone}`);
+          if (el.tag) el.tag.textContent = String(pin.n ?? '');
+          return { ...el, pin };
+        });
+        return;
+      }
+      for (const p of pinEls) { p.label.remove(); p.line.remove(); p.dot.remove(); p.tag?.remove(); p.anchor?.remove(); }
       pinEls = pins.map((pin) => {
         const label = document.createElement('button');
         label.type = 'button';
-        label.className = `pin-label ${pin.tone}`;
-        label.setAttribute('aria-label', `${pin.title}: ${pin.note}`);
-        const b = document.createElement('b');
-        b.textContent = pin.title;
-        const s = document.createElement('span');
-        s.textContent = pin.note;
-        label.append(b, s);
+        label.className = pin.glow ? 'pin-hit' : `pin-label ${pin.tone}`;
+        label.setAttribute('aria-label', `${pin.glow && pin.n ? `${pin.n}, ` : ''}${pin.title}: ${pin.note}${pin.verdict ? `, ${pin.verdict}` : ''}`);
+        // A marker has no text of its own and no line: a numbered disc on the part, and a round tap target over it.
+        if (!pin.glow) {
+          const b = document.createElement('b');
+          b.textContent = pin.title;
+          const s = document.createElement('span');
+          s.textContent = pin.note;
+          label.append(b, s);
+          if (pin.verdict) {
+            const v = document.createElement('i');
+            v.className = 'pin-verdict';
+            v.textContent = pin.verdict;
+            label.append(v);
+          }
+        }
         label.style.visibility = 'hidden';
-        label.addEventListener('click', () => pickCb(pin.region));
+        label.addEventListener('click', () => (pin.glow ? pinCb(pin.region) : pickCb(pin.region)));
         const line = document.createElementNS(NS, 'line');
         line.setAttribute('class', `pin-line ${pin.tone}`);
+        if (pin.glow) line.style.display = 'none';
+        const state = `${pin.tone}${pin.focus ? ' focus' : ''}`;
+        // Where a marker has gone out beside the body, a small dot on the part itself: the end of its line.
+        let anchor: SVGCircleElement | undefined;
+        if (pin.glow) {
+          anchor = document.createElementNS(NS, 'circle');
+          anchor.setAttribute('class', `pin-anchor ${pin.tone}`);
+          anchor.setAttribute('r', '3');
+          anchor.style.display = 'none';
+          lines.append(anchor);
+        }
         const dot = document.createElementNS(NS, 'circle');
-        dot.setAttribute('class', `pin-dot ${pin.tone}`);
-        dot.setAttribute('r', '4');
+        dot.setAttribute('class', pin.glow ? `pin-dot glow ${state}` : `pin-dot ${pin.tone}`);
+        dot.setAttribute('r', pin.glow ? '10' : '4');
         lines.append(line, dot);
+        let tag: SVGTextElement | undefined;
+        if (pin.glow) {
+          tag = document.createElementNS(NS, 'text');
+          tag.setAttribute('class', `pin-num ${state}`);
+          tag.setAttribute('text-anchor', 'middle');
+          tag.textContent = String(pin.n ?? '');
+          lines.append(tag);
+        }
         overlay.append(label);
-        return { pin, label, line, dot };
+        return { pin, label, line, dot, tag, anchor };
       });
     },
     setLooks(looks) {
@@ -417,6 +551,13 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     select(region) {
       selected = region;
       flyApi.flyTo();
+    },
+    onPin(cb) {
+      pinCb = cb;
+    },
+    setAutoRotate(on) {
+      wantRotate = on;
+      flyApi.rotate(on);
     },
     onPick(cb) {
       pickCb = cb;

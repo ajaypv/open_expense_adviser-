@@ -5,7 +5,7 @@ export const ICON_NAMES = [
   'activity', 'bed', 'bike', 'brain', 'camera', 'candy', 'check', 'help', 'copy', 'droplet', 'dumbbell', 'more', 'flame', 'flower',
   'steps', 'gauge', 'heart', 'pulse', 'home', 'mountain', 'pin', 'medal', 'moon', 'walk', 'percent', 'plus', 'refresh', 'ruler', 'scale',
   'search', 'thermo', 'timer', 'trend', 'food', 'meat', 'waves', 'wind', 'close', 'zap', 'battery', 'trash', 'vibrate', 'shield', 'info',
-  'expand', 'sparkles', 'file', 'chat', 'images', 'send', 'chevron',
+  'expand', 'sparkles', 'file', 'chat', 'images', 'send', 'chevron', 'scan', 'shrink', 'play',
 ] as const
 
 export type IconName = (typeof ICON_NAMES)[number]

@@ -13,9 +13,8 @@ export function resetGoalGlow() {
 }
 
 /**
- * Goals in the bottom bar, beside Home, Activity and Insights, drawn as they are: an icon (a flag) in the same pill, the same size, and the word
- * under it. It opens the goals page, and is never marked as the current place. How many goals there are and how much is saved is said in words
- * for a screen reader, not drawn on the icon.
+ * Goals at the top of a screen: a round button with a flag, the same size and look as Reels and Settings beside it. It opens the goals page.
+ * How many goals there are and how much is saved is said in words for a screen reader, not drawn on the icon.
  */
 export function GoalsButton({ goals, onClick }: { goals: Goal[]; onClick: () => void }) {
   // Read before the first paint, and marked as played only after it, so a redraw can't restart it.
@@ -37,14 +36,9 @@ export function GoalsButton({ goals, onClick }: { goals: Goal[]; onClick: () => 
       onClick={onClick}
       aria-haspopup="dialog"
       aria-label={label}
-      className={`${glow ? 'goal-glow ' : ''}flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-3xl text-xs font-medium text-muted short:min-h-11`}
+      className={`${glow ? 'goal-glow ' : ''}flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] active:opacity-70 [@media(hover:hover)]:hover:bg-surface-2`}
     >
-      <span aria-hidden="true" className="flex h-7 w-12 items-center justify-center rounded-full">
-        <Icon name="flag" size={21} />
-      </span>
-      <span aria-hidden="true" className="short:sr-only">
-        Goals
-      </span>
+      <Icon name="flag" size={20} />
     </button>
   )
 }

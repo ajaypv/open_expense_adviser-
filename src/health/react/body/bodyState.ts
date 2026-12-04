@@ -9,6 +9,8 @@ import type { Assessment } from '../../data/gaps'
 import type { AppData } from '../../data/health'
 import { NOTE_COLOR, STATUS_COLOR, computeScores, layerView } from '../../data/layers'
 import type { Layer, LayerView, Scores } from '../../data/layers'
+import { drivers, pinnedDrivers } from '../../data/drivers'
+import type { Driver } from '../../data/drivers'
 import { REGION } from '../../data/nutrients'
 import type { RegionId } from '../../data/nutrients'
 import { aiTags } from '../../data/summary'
@@ -50,29 +52,63 @@ export interface BodyState {
   a: Assessment
   scores: Scores
   view: LayerView
+  /** Everything with data that is affecting the body (sleep, walking, food, heart, stress, oxygen, water), each pointing at a part. */
+  drivers: Driver[]
 }
 
 export function bodyState(d: AppData | null, layer: Layer): BodyState {
   const a = assess(d)
   const scores = computeScores(d, a)
-  return { a, scores, view: layerView(layer, scores, a) }
+  return { a, scores, view: layerView(layer, scores, a), drivers: drivers(d, scores) }
 }
 
-/** How the body should look for this layer: a colour for each part, and the labels the AI summary pinned on it. */
-export function bodyPaint(st: BodyState, layer: Layer): { looks: Record<RegionId, RegionLook>; pins: BodyPin[] } {
+/** Most pointers on the body at once: what is affecting it, then the AI summary's labels. More than this covers the body. */
+const MAX_PINS = 5
+
+/** The pointers on the body for what is affecting it: a label on a part with the figure and the verdict. Amber to look at, green going well. */
+export function driverPins(list: Driver[], opts: PaintOptions = {}): BodyPin[] {
+  return pinnedDrivers(list, MAX_PINS).map((x, i) => ({
+    region: x.region,
+    title: x.title,
+    note: x.value,
+    verdict: x.note,
+    tone: x.tone,
+    ...(opts.glow ? { glow: true, focus: x.region === opts.focus, n: i + 1 } : {}),
+  }))
+}
+
+/** How the pointers are drawn: as labelled pointers (the default), or as bare glows on the parts, with the one being talked about marked. */
+export interface PaintOptions {
+  glow?: boolean
+  focus?: RegionId | null
+}
+
+/** How the body should look for this layer: a colour for each part, and the pointers on it (what drives it, then the AI summary's labels). */
+export function bodyPaint(st: BodyState, layer: Layer, opts: PaintOptions = {}): { looks: Record<RegionId, RegionLook>; pins: BodyPin[] } {
   let looks = st.view.looks
-  // Parts the AI summary pointed at: amber and pulsing to watch, green and calm when going well. Health notes keep their colour.
-  if (layer === 'overview' && aiTags.size) {
+  const overview = layer === 'overview'
+  const pinned = overview ? pinnedDrivers(st.drivers, MAX_PINS) : []
+  // Parts a pointer is on take its tone, so the label and the colour agree: amber and pulsing to watch, green and calm when going well.
+  // The AI summary's parts are painted the same way. Health notes keep their colour.
+  if (overview && (aiTags.size || pinned.length)) {
     looks = { ...looks }
-    for (const [id, t] of aiTags) {
-      if (looks[id].color === NOTE_COLOR) continue
-      looks[id] = t.level === 'watch' ? { color: STATUS_COLOR.low, glow: 0.9, pulse: true } : { color: STATUS_COLOR.strong, glow: 0.7, pulse: false }
+    const paint = (id: RegionId, watch: boolean) => {
+      if (looks[id].color === NOTE_COLOR) return
+      looks[id] = watch ? { color: STATUS_COLOR.low, glow: 0.9, pulse: true } : { color: STATUS_COLOR.strong, glow: 0.7, pulse: false }
     }
+    for (const [id, t] of aiTags) paint(id, t.level === 'watch')
+    for (const x of pinned) paint(x.region, x.tone === 'watch')
   }
-  const pins: BodyPin[] =
-    layer === 'overview'
-      ? [...aiTags.values()].map((t) => ({ region: t.region, title: REGION[t.region].label, note: t.short || t.note.split(/[.,;]/)[0].slice(0, 26), tone: t.level }))
-      : []
+  let pins: BodyPin[] = []
+  if (overview) {
+    const drivenPins = driverPins(st.drivers, opts)
+    const taken = new Set<string>(drivenPins.map((p) => p.region))
+    // A body that carries no text has only the glows: the AI summary's labels would be the one thing left with words on it.
+    const ai: BodyPin[] = [...(opts.glow ? [] : aiTags.values())]
+      .filter((t) => !taken.has(t.region))
+      .map((t) => ({ region: t.region, title: REGION[t.region].label, note: t.short || t.note.split(/[.,;]/)[0].slice(0, 26), tone: t.level }))
+    pins = [...drivenPins, ...ai].slice(0, MAX_PINS)
+  }
   return { looks, pins }
 }
 

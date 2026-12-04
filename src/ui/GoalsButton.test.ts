@@ -17,8 +17,8 @@ describe('GoalsButton', () => {
   })
 
   it('is labelled in words, so it is not just an icon', () => {
-    expect(render([])).toContain('>Goals<')
-    expect(render([goal()])).toContain('>Goals<')
+    expect(render([])).toContain('aria-label="Goals.')
+    expect(render([goal()])).toContain('aria-label="Goals.')
   })
 
   it('says there are none yet when there are no goals, and shows no percentage', () => {
@@ -41,18 +41,17 @@ describe('GoalsButton', () => {
     expect(render([goal({ savedMinor: 2_500_000 }), goal()])).toContain('aria-label="Goals. 2 goals, 60% saved, 1 reached"')
   })
 
-  it('is drawn as the other places in the bar are: a plain 21 px icon in the same pill, whether or not there are goals', () => {
+  it('is drawn as Reels and Settings are: a round 44 px button with a plain 20 px icon, whether or not there are goals', () => {
     for (const goals of [[], [goal()]]) {
       const html = render(goals)
       expect(html).not.toContain('<circle') // no ring of progress
-      expect(html).toContain('flex h-7 w-12 items-center justify-center rounded-full')
-      expect(html).toMatch(/<svg[^>]*width="21"[^>]*height="21"|<svg[^>]*height="21"[^>]*width="21"/)
-      expect(html).toContain('text-muted')
+      for (const c of ['size-11', 'rounded-full', 'bg-surface', 'var(--ring)']) expect(html).toContain(c)
+      expect(html).toMatch(/<svg[^>]*width="20"[^>]*height="20"/)
     }
   })
 
   it('is big enough to tap', () => {
-    expect(render([])).toContain('min-h-11')
+    expect(render([])).toContain('size-11')
   })
 
   it('glows when it first appears', () => {

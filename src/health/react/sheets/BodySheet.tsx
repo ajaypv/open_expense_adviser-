@@ -2,7 +2,7 @@
  * The expanded body: the same 3D body as Home, full size, with a layer for each thing the app knows (food, activity, sleep, health
  * notes), the reason behind each part, what is still missing, and weight. Educational only, see the notes at the bottom.
  */
-import { useCallback, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import { haptics } from '../../core/haptics'
 import { requestRefresh } from '../../core/events'
 import { app } from '../../core/store'
@@ -11,7 +11,7 @@ import { activityReasons } from '../../data/activityMap'
 import { fmtAmount, levelOf, proteinTarget, topSources } from '../../data/coverage'
 import type { RegionCover } from '../../data/coverage'
 import type { ActionId } from '../../data/gaps'
-import { NOTE_COLOR, STATUS_COLOR, statusOf } from '../../data/layers'
+import { LAYERS, NOTE_COLOR, STATUS_COLOR, statusOf } from '../../data/layers'
 import type { Status } from '../../data/layers'
 import { NUTRIENT, REGION, REGIONS } from '../../data/nutrients'
 import type { RegionId } from '../../data/nutrients'
@@ -20,11 +20,12 @@ import { aiTags } from '../../data/summary'
 import { currentWeek } from '../../data/week'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
-import { HCard, HCardHead, HMeter, HSheet } from '../ui'
+import { HCard, HCardHead, HIconButton, HMeter, HSheet } from '../ui'
 import { runBodyAction } from '../body/actions'
 import { BodyCanvas } from '../body/BodyCanvas'
 import { bodyPaint, bodyState, bodyUi, latestWeight, pct, useBodyUi } from '../body/bodyState'
 import type { BodyState } from '../body/bodyState'
+import { DriverList } from '../body/DriverList'
 import { LayerPills } from '../body/LayerPills'
 import { Sparkline } from '../body/Sparkline'
 import type { SheetViewProps } from './index'
@@ -36,7 +37,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 function SrcLink({ text, href }: { text: string; href: string }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-ink underline underline-offset-2">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-block min-h-6 text-sm font-medium text-ink underline underline-offset-2">
       {text}
     </a>
   )
@@ -45,19 +46,49 @@ function SrcLink({ text, href }: { text: string; href: string }) {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-3 flex flex-col gap-1.5">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">{title}</h3>
+      <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wider text-ink-2">{title}</h3>
       {children}
     </div>
   )
 }
 
-const Sub = ({ children }: { children: ReactNode }) => <p className="text-sm text-ink-2">{children}</p>
+const Sub = ({ children }: { children: ReactNode }) => <p className="text-[0.9375rem] leading-6 text-ink-2">{children}</p>
+
+/** The fine print at the foot of the page: smaller and quieter than the text above it. */
+const Fine = ({ children }: { children: ReactNode }) => <p className="text-xs leading-5 text-ink-2">{children}</p>
 
 export default function BodySheet({ onClose }: SheetViewProps) {
   const { data, version } = useHealth()
   const { openSheet } = useHealthUi()
   const { layer, selected } = useBodyUi()
   const detail = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+
+  // The body shrinks as the page is scrolled: from tall to a strip over the first stretch of scrolling, so it stays glued to the top of the
+  // text instead of leaving a gap. Written straight onto the frame (never through React), so nothing is redrawn while scrolling.
+  useEffect(() => {
+    const frame = stage.current
+    const scroller = frame?.closest('dialog')
+    if (!frame || !scroller) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      // The stage goes from 54% of the screen's height to 112px over this much scrolling, so it stays glued to the top of the text.
+      const range = Math.max(120, window.innerHeight * 0.54 - 112)
+      const p = Math.min(1, Math.max(0, scroller.scrollTop / range))
+      frame.style.setProperty('--p', p.toFixed(3))
+      frame.dataset.compact = String(p > 0.85)
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update)
+    }
+    update()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [])
 
   const st = useMemo(() => {
     void version
@@ -91,15 +122,29 @@ export default function BodySheet({ onClose }: SheetViewProps) {
 
   const sc = selected ? scoreOf(selected) : null
 
+  // What the header strip says once the body is a thumbnail: the picked part and its standing; else, on the overview, how many drivers
+  // are worth a look and the first figures; else the layer and what to look at in it.
+  const strip = (() => {
+    if (selected) return { head: REGION[selected].label, sub: noted(selected) ? 'Health note' : sc === null ? 'No data yet' : `${pct(sc)} · ${WORD[statusOf(sc)]}` }
+    if (layer === 'overview' && st.drivers.length) {
+      const watch = st.drivers.filter((x) => x.tone === 'watch').length
+      const lead = [...st.drivers].sort((a, b) => Number(b.tone === 'watch') - Number(a.tone === 'watch')).slice(0, 2)
+      return { head: watch ? `${watch} to look at` : 'All going well', sub: lead.map((x) => `${x.title} ${x.value}`).join(' · ') }
+    }
+    const names = st.view.focus.map((id) => REGION[id].label)
+    return { head: LAYERS.find((l) => l.id === layer)?.label ?? 'Body', sub: names.length ? `Worth a look: ${list(names)}` : 'Nothing stands out' }
+  })()
+
   return (
     <HSheet open onClose={close} title="Body" variant="page">
-      <div className="sticky top-2 z-20 -mx-1">
+      {/* The frame is always as tall as the body can be and stays put; the stage in it shrinks as the page is scrolled (see body.css). */}
+      <div ref={stage} className="body-collapse group/body pointer-events-none sticky top-2 z-20 -mx-1">
         <BodyCanvas
           looks={paint.looks}
           pins={paint.pins}
           selected={selected}
           onPick={choose}
-          className="h-[44vh] rounded-3xl shadow-[0_0_0_1px_var(--ring)]"
+          className="pointer-events-auto rounded-3xl shadow-[0_0_0_1px_var(--ring)]"
           unavailableText="The 3D view is not available on this device. The list below has the same information."
         >
           {selected ? (
@@ -107,14 +152,33 @@ export default function BodySheet({ onClose }: SheetViewProps) {
               type="button"
               onClick={() => detail.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })}
               style={{ '--lv': colorFor(selected) } as CSSProperties}
-              className="absolute bottom-2.5 left-1/2 z-10 min-h-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border-[1.5px] border-[var(--lv)] bg-surface/90 px-4 text-sm font-semibold text-ink backdrop-blur"
+              className="body-fade-out absolute bottom-2.5 left-1/2 z-10 min-h-11 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border-[1.5px] border-[var(--lv)] bg-surface/90 px-4 text-[0.9375rem] font-semibold text-ink backdrop-blur group-data-[compact=true]/body:pointer-events-none"
             >
               {`${REGION[selected].label} · ${noted(selected) ? 'health note' : sc === null ? 'no data yet' : `${pct(sc)} ${WORD[statusOf(sc)].toLowerCase()}`} · details ↓`}
             </button>
           ) : (
-            <p className="pointer-events-none absolute inset-x-0 bottom-2.5 m-0 text-center text-xs font-semibold text-muted">Drag sideways to turn · tap a part</p>
+            <p className="body-fade-out pointer-events-none absolute inset-x-0 bottom-2.5 m-0 text-center text-xs font-semibold text-muted">Drag sideways to turn · tap a part</p>
           )}
         </BodyCanvas>
+
+        {/*
+          Once the body has shrunk to a thumbnail at the left, this is the header beside it: what is being looked at and the figures that
+          matter, then Close, as the page's own header has scrolled away. Tapping the text brings the whole body back.
+        */}
+        <div
+          className="body-strip invisible flex items-center gap-1 rounded-3xl bg-surface pl-4 pr-1.5 shadow-[0_0_0_1px_var(--ring)] group-data-[compact=true]/body:pointer-events-auto group-data-[compact=true]/body:visible"
+        >
+          <button
+            type="button"
+            onClick={() => stage.current?.closest('dialog')?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })}
+            aria-label={`${strip.head}. ${strip.sub}. Show the whole body`}
+            className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left"
+          >
+            <span className="truncate text-base font-semibold leading-tight text-ink">{strip.head}</span>
+            <span className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-ink-2">{strip.sub}</span>
+          </button>
+          <HIconButton icon="close" label="Close the body page" onClick={close} />
+        </div>
       </div>
 
       <LayerPills className="mt-3" />
@@ -149,9 +213,16 @@ export default function BodySheet({ onClose }: SheetViewProps) {
         })}
       </div>
 
-      <p className="mt-2 text-sm text-ink-2">{summary}</p>
+      {layer === 'overview' && (
+        <div className="mt-3">
+          <DriverList drivers={st.drivers} onPick={choose} defaultOpen />
+        </div>
+      )}
 
-      <div ref={detail} aria-live="polite" className="scroll-mt-[48vh]">
+      <p className="mt-3 text-[0.9375rem] leading-6 text-ink-2">{summary}</p>
+
+      {/* Scrolled to, the card lands just under the strip the body shrinks to (112px, and the 8px it sits below the top). */}
+      <div ref={detail} aria-live="polite" className="scroll-mt-[8.5rem]">
         {selected && <Detail id={selected} st={st} layer={layer} colour={colorFor(selected)} score={sc} noted={noted(selected)} />}
       </div>
 
@@ -185,18 +256,18 @@ export default function BodySheet({ onClose }: SheetViewProps) {
         {app.allowed.size === 0 && <p className="text-sm text-ink-2">Connect Health Connect to see your weight here.</p>}
       </div>
 
-      <div className="mt-4 flex flex-col gap-2 px-0.5 pb-6">
-        <Sub>
+      <div className="mt-6 flex flex-col gap-2 border-t border-line px-0.5 pb-8 pt-4">
+        <Fine>
           Educational only, not medical advice. Colour comes from your logged meals, steps, workouts and sleep, set against standard references. Food values come from a small table matched by meal name, so they are rough. A part showing low means your data is light there, not that anything is wrong. Faint parts have no data behind them yet.
-        </Sub>
-        <Sub>The 3D model is a male reference body, simplified for phones.</Sub>
-        <Sub>
+        </Fine>
+        <Fine>The 3D model is a male reference body, simplified for phones.</Fine>
+        <Fine>
           {'3D anatomy: BodyParts3D © The Database Center for Life Science, '}
           <SrcLink text="CC BY 4.0" href="https://creativecommons.org/licenses/by/4.0/" />
           {', packaged by '}
           <SrcLink text="human-atlas" href="https://github.com/ashemag/human-atlas" />
           {' (MIT), simplified for this app.'}
-        </Sub>
+        </Fine>
       </div>
     </HSheet>
   )

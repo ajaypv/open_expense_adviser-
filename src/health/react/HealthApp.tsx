@@ -1,6 +1,6 @@
 /**
- * The Health side of the app: its header, the two bars (a pill of the body's sections at the top, Home / AI / More at the bottom), the
- * screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
+ * The Health side of the app: its header (on Home the compact strip of days, the streak, Refresh and More), the one bar at the bottom (Home, Heart, Sleep, Activity, AI, the
+ * Money switch, and Scan), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType, type LazyExoticComponent } from 'react'
@@ -8,13 +8,14 @@ import { useToday } from '../../data/useToday'
 import { handleNativeBack } from '../../native/back'
 import { useBackClose } from '../../ui/backStack'
 import { greetingFor } from '../../ui/HomeHeader'
-import { ModeSwitchButton } from '../../ui/ScreenBar'
 import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
 import type { TabId } from '../core/store'
 import './../health.css'
+import { StreakChip } from './screens/home/StreakChip'
+import { WeekStrip } from './screens/home/WeekStrip'
 import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
-import { HealthBottomNav, SectionPill, TAB_TITLES, inSection } from './nav'
+import { HealthBottomNav, TAB_TITLES } from './nav'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { HButton, HIconButton } from './ui'
@@ -51,6 +52,8 @@ function HealthShell({ onReady }: Props) {
   const scrollAt = useRef<Partial<Record<TabId, number>>>({})
   const lastTab = useRef<TabId>(tab)
   const ready = health.data !== null
+  // Home with its data: the top of the screen is the days, the streak and the buttons (not the greeting).
+  const home = ready && tab === 'today'
 
   useEffect(() => {
     if (health.status !== 'starting') onReady?.()
@@ -81,19 +84,25 @@ function HealthShell({ onReady }: Props) {
         className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-6 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
         <header className="flex items-center justify-between gap-3 pt-3">
-          <div className="min-w-0">
-            <h1 className="type-greeting truncate">{tab === 'today' ? greetingFor(today) : TAB_TITLES[tab]}</h1>
-            <p className="truncate text-sm text-ink-2" aria-live="polite">
-              {health.message || 'Health'}
-            </p>
-          </div>
+          {/* On Home, at the top left, the days as a compact strip, in place of the greeting and the time of the last update. */}
+          {home && health.data ? (
+            <WeekStrip data={health.data} />
+          ) : (
+            <div className="min-w-0">
+              <h1 className="type-greeting truncate">{tab === 'today' ? greetingFor(today) : TAB_TITLES[tab]}</h1>
+              <p className="truncate text-sm text-ink-2" aria-live="polite">
+                {health.message || 'Health'}
+              </p>
+            </div>
+          )}
           <div className="flex shrink-0 items-center gap-2">
+            {/* The streak is at the top, on Home. */}
+            {home && <StreakChip compact />}
             {ready && <HIconButton icon="refresh" label="Refresh" onClick={() => void health.refresh()} disabled={syncing} />}
-            <ModeSwitchButton />
+            {/* More is here, as Settings is at the top on the Money side: the bar at the bottom is for the places of the day. */}
+            {ready && <HIconButton icon="more" label="More" onClick={() => setTab('more')} />}
           </div>
         </header>
-
-        {ready && inSection(tab) && <SectionPill current={tab} onSelect={setTab} />}
 
         {ready ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
@@ -109,17 +118,15 @@ function HealthShell({ onReady }: Props) {
       </main>
 
       {ready && (
-        <>
-          <div className="pointer-events-none relative">
-            <div className="absolute bottom-3 right-[max(1rem,env(safe-area-inset-right))]">
-              <HButton onClick={() => openSheet('add')} className="pointer-events-auto flex items-center gap-2 shadow-[0_0_0_1px_var(--ring)]">
-                Add or ask
-              </HButton>
-            </div>
+        <div className="pointer-events-none relative">
+          <div className="absolute bottom-3 right-[max(1rem,env(safe-area-inset-right))]">
+            <HButton onClick={() => openSheet('add')} className="pointer-events-auto flex items-center gap-2 shadow-[0_0_0_1px_var(--ring)]">
+              Add or ask
+            </HButton>
           </div>
-          <HealthBottomNav current={tab} onSelect={setTab} />
-        </>
+        </div>
       )}
+      <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />
       <HealthSheetHost />
     </div>
   )

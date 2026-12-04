@@ -32,6 +32,8 @@ export function makeFakeViewer(): FakeViewer {
     onPick: (fn) => {
       cb = fn
     },
+    onPin: vi.fn(),
+    setAutoRotate: vi.fn(),
     playIntro: vi.fn(),
     pick: (r) => cb(r),
     settle: (good) => (good ? ok() : bad(new Error('no WebGL'))),

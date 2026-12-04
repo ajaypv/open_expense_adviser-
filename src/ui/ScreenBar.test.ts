@@ -24,6 +24,16 @@ describe('ScreenBar', () => {
     expect(html.indexOf('aria-label="Your year in reels"')).toBeLessThan(html.indexOf('aria-label="Settings"'))
   })
 
+  it('puts the Goals button first, before reels and Settings, and says in words how much is saved', () => {
+    const goals = [{ id: 1, name: 'Trip', targetMinor: 10_000, savedMinor: 2_500, createdAt: 1 }]
+    const html = renderToStaticMarkup(
+      createElement(ScreenBar, { title: 'Insights', onOpenSettings: () => {}, onOpenReels: () => {}, goals, onOpenGoals: () => {} }),
+    )
+    expect(html).toContain('aria-label="Goals. 1 goal, 25% saved"')
+    expect(html.indexOf('aria-label="Goals.')).toBeLessThan(html.indexOf('aria-label="Your year in reels"'))
+    expect(html.indexOf('aria-label="Your year in reels"')).toBeLessThan(html.indexOf('aria-label="Settings"'))
+  })
+
   it('has no reels button when there is no year to show, and nothing at all on the right when there is neither', () => {
     expect(renderToStaticMarkup(createElement(ScreenBar, { title: 'Activity', onOpenSettings: () => {} }))).not.toContain('reels')
     expect(renderToStaticMarkup(createElement(ScreenBar, { title: 'Activity' }))).not.toContain('<button')

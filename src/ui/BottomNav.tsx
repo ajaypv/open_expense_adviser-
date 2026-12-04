@@ -1,11 +1,10 @@
 import { useRef } from 'react'
-import type { Goal } from '../db/schema'
-import { GoalsButton } from './GoalsButton'
 import { Icon, type IconName } from './Icon'
+import { ModeSwitchTab } from './ModeSwitchTab'
 
 export type Tab = 'home' | 'activity' | 'insights' | 'settings'
 
-/** The tabs of the bottom bar. Goals is the fourth place on it but opens a page over the screen, and Settings is reached from the round button at the top of a screen. */
+/** The tabs of the bottom bar. After them comes the Money/Health switch. Goals and Settings are reached from the round buttons at the top of a screen. */
 export const TABS: { id: Exclude<Tab, 'settings'>; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
@@ -25,14 +24,11 @@ const SWIPE_SLOPE = 1.5
 interface Props {
   current: Tab
   onSelect: (tab: Tab) => void
-  /** The goals, for what the Goals button says in words. */
-  goals: Goal[]
-  onOpenGoals: () => void
   /** A swipe along the bar: `left` is the finger going left. The bar does not decide what it means. */
   onSwipe?: (direction: 'left' | 'right') => void
 }
 
-export function BottomNav({ current, onSelect, goals, onOpenGoals, onSwipe }: Props) {
+export function BottomNav({ current, onSelect, onSwipe }: Props) {
   const from = useRef<{ x: number; y: number } | null>(null)
   const swallow = useRef(false)
 
@@ -89,7 +85,7 @@ export function BottomNav({ current, onSelect, goals, onOpenGoals, onSwipe }: Pr
           )
         })}
         <li>
-          <GoalsButton goals={goals} onClick={onOpenGoals} />
+          <ModeSwitchTab />
         </li>
       </ul>
     </nav>

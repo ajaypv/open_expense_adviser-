@@ -5,8 +5,10 @@ export const NATIVE = Capacitor.isNativePlatform();
  * `?demo` in a desktop browser swaps in fake data so the screens can be previewed, and `?demo&empty` previews a connected phone with
  * nothing in it yet. Development only: production builds have no way to turn it on, and Android never does.
  */
-export const DEMO = import.meta.env.DEV && !NATIVE && new URLSearchParams(location.search).has('demo');
-export const EMPTY = DEMO && new URLSearchParams(location.search).has('empty');
+// `location` is missing where there is no page (a test that renders to a string), and then there is no demo.
+const QUERY = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+export const DEMO = import.meta.env.DEV && !NATIVE && QUERY.has('demo');
+export const EMPTY = DEMO && QUERY.has('empty');
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

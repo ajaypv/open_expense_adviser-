@@ -1,6 +1,7 @@
 /**
- * Home: the week strip, then (in the order the person chose) the three rings, the day's three pages, the AI read of the day, the daily
- * check-in, the meals logged, the 3D body and a folded "More details". A switch at the top turns it into the Timeline: the last 30
+ * Home: the 3D body preview at the very top (open with the app, then minimised beside Refresh), the week strip, then (in the order the
+ * person chose) the three rings, the day's three pages, the AI read of the day, the daily check-in, the meals logged and a folded
+ * "More details". A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
@@ -10,6 +11,8 @@ import { openHomeOn, showHomeView } from '../../../ui/homeView'
 import { dayKey } from '../../core/util'
 import { nextMilestone } from '../../data/milestones'
 import { stepGoal } from '../../data/walking'
+import { BodyMini } from '../body/BodyMini'
+import { useBodyDock } from '../body/bodyDock'
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { CheckinCard, Note } from '../kit'
@@ -21,10 +24,10 @@ import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { MealList } from './home/MealList'
 import { MoreDetails } from './home/MoreDetails'
+import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
-import { StreakChip } from './home/StreakChip'
-import { WeekStrip } from './home/WeekStrip'
 import { homeUi, savedHomeView, saveHomeView, showBodyPart, streak, useHomeUi } from './home/homeData'
+import type { HomeView } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
 
 /**
@@ -36,8 +39,9 @@ function useRememberHomeView(box: RefObject<HTMLElement | null>) {
     const el = box.current
     if (!el || typeof MutationObserver === 'undefined') return
     const look = () => {
-      if (el.querySelector('[data-page="timeline"]')?.getAttribute('data-rest') === 'true') saveHomeView('overview')
-      else if (el.querySelector('[data-page="overview"]')?.getAttribute('data-rest') === 'true') saveHomeView('timeline')
+      // At rest exactly one page is not marked as out of view: that is the one that is open. (While the pages move, none is marked.)
+      const open = el.querySelectorAll('[data-page][data-rest="false"]')
+      if (open.length === 1) saveHomeView(open[0].getAttribute('data-page') as HomeView)
     }
     const watch = new MutationObserver(look)
     watch.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-rest'] })
@@ -72,12 +76,14 @@ export default function HomeScreen() {
   const today = useToday()
   const { day } = useHomeUi()
   const layout = useHomeLayout()
+  const dockOpen = useBodyDock()
   const [deep, setDeep] = useState<DeepKind | null>(null)
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   // Home opens on the page that was last open (set before the pager is made, so it does not slide there).
   useState(() => {
-    if (savedHomeView() === 'timeline') openHomeOn('timeline')
+    const saved = savedHomeView()
+    if (saved !== 'overview') openHomeOn(saved)
     return null
   })
   useRememberHomeView(box)
@@ -98,10 +104,13 @@ export default function HomeScreen() {
       </div>
     ) : null,
     meals: <MealList />,
-    body: <HomeHero />,
+    // The body is not in the list: it is at the very top, above the day strip, when it has not been hidden.
+    body: null,
     more: <MoreDetails data={data} />,
   }
-  const parts = homeOrder(layout).filter((k) => shown[k] !== null)
+  const order = homeOrder(layout)
+  const parts = order.filter((k) => shown[k] !== null)
+  const showBody = order.includes('body')
 
   const pickDay = (date: Date) => {
     homeUi.selectDay(date)
@@ -110,7 +119,6 @@ export default function HomeScreen() {
 
   const overview = (
     <>
-      <WeekStrip data={data} />
       {parts.map((k) => (
         <div key={k}>{shown[k]}</div>
       ))}
@@ -123,10 +131,9 @@ export default function HomeScreen() {
 
   return (
     <div ref={box}>
-      <div className="flex justify-end">
-        <StreakChip />
-      </div>
-      <HomePager overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
+      {showBody && <HomeHero />}
+      {/* The body preview, minimised, sits beside the tabs (where the streak used to be); open, it is the card above and the tabs have the row. */}
+      <HomePager beside={showBody && !dockOpen ? <BodyMini /> : undefined} nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
       {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
       {editing && <LayoutSheet onClose={() => setEditing(false)} />}
     </div>

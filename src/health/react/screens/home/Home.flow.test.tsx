@@ -12,6 +12,8 @@ import { HealthUiProvider, useHealthUi } from '../../HealthUi'
 import Home from '../Home'
 import { homeUi } from './homeData'
 import { resetLayout } from './homeLayout'
+import { StreakChip } from './StreakChip'
+import { WeekStrip } from './WeekStrip'
 
 const h = vi.hoisted(() => ({ data: null as unknown, setDays: vi.fn(), celebrate: vi.fn(() => true) }))
 vi.mock('../../HealthProvider', () => ({
@@ -63,10 +65,13 @@ function Probe() {
   const { tab, sheet } = useHealthUi()
   return <p data-testid="probe">{`${tab}|${sheet ? sheet.id : ''}`}</p>
 }
+// The days and the streak are in the shell's header on Home, not in the Home screen: they are drawn here beside it, as the shell does.
 const mount = (over: Partial<AppData> = {}) => {
   h.data = makeData(over)
   return render(
     <HealthUiProvider>
+      <WeekStrip data={h.data as AppData} />
+      <StreakChip compact />
       <Home />
       <Probe />
     </HealthUiProvider>,
@@ -88,12 +93,11 @@ afterEach(() => {
 })
 
 describe('Home: the day strip', () => {
-  it('shows five days back, today and tomorrow, with tomorrow out of reach and today picked', () => {
+  it('shows five days back and today, with today picked', () => {
     mount()
     const buttons = strip().getAllByRole('button')
-    expect(buttons).toHaveLength(7)
+    expect(buttons).toHaveLength(6)
     expect(buttons[5]).toHaveAttribute('aria-pressed', 'true')
-    expect(buttons[6]).toBeDisabled()
     expect(buttons[5]).toHaveAccessibleName(/6,200 steps/)
     expect(buttons[4]).toHaveAccessibleName(/nothing recorded$/)
   })

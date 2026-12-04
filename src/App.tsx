@@ -603,11 +603,11 @@ function Shell({ onReady }: StartupProps) {
           />
         )}
         {tab === 'activity' && (
-          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} onOpenSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} />
+          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} onOpenSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onOpenGoals={openGoals} />
         )}
         {tab === 'insights' && (
           <Suspense fallback={<ScreenSkeleton label="Insights" />}>
-            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenAppSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
+            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenAppSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onOpenGoals={openGoals} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
           </Suspense>
         )}
         {tab === 'settings' && (
@@ -648,7 +648,7 @@ function Shell({ onReady }: StartupProps) {
           )}
           <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} />
         </div>
-        <BottomNav current={tab} onSelect={go} goals={ledger.goals} onOpenGoals={openGoals} onSwipe={swipeBar} />
+        <BottomNav current={tab} onSelect={go} onSwipe={swipeBar} />
       </div>
 
       <AddSheet

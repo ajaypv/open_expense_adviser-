@@ -340,7 +340,7 @@ describe('App lock', () => {
 describe('Goals from Home', () => {
   const goalsButton = () => screen.findByRole('button', { name: /^Goals\./ })
 
-  it('opens from Goals in the bottom bar, as a page over the screen, and is not a tab', async () => {
+  it('opens from the Goals button at the top, as a page over the screen, and is not a tab', async () => {
     await tx()
     await db.goals.add({ name: 'Phone', targetMinor: 6_000_000, savedMinor: 0, createdAt: 1 } as never)
     const user = await open()
@@ -349,20 +349,22 @@ describe('Goals from Home', () => {
     expect(screen.queryByRole('button', { name: 'Edit goal Phone' })).toBeNull()
     expect(screen.queryByRole('dialog', { name: 'Goals' })).toBeNull()
     expect(await goalsButton()).toBeInTheDocument()
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: /^Goals./ })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('button', { name: /^Goals./ })).toBeNull()
     expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('button', { current: 'page' })).toHaveAccessibleName('Home')
     await user.click(await goalsButton())
     const sheet = await screen.findByRole('dialog', { name: 'Goals' })
     expect(within(sheet).getByText('Phone')).toBeInTheDocument()
   })
 
-  it('glows once when the app opens, and the button stays in the bar on every screen', async () => {
+  it('glows once when the app opens, and the button is at the top of Home, Activity and Insights', async () => {
     await tx()
     const user = await open()
     expect(await goalsButton()).toHaveClass('goal-glow')
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: /^Goals./ })).toBeInTheDocument()
+    for (const tab of ['Activity', 'Insights']) {
+      await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: tab }))
+      await screen.findByRole('heading', { name: tab, level: 1 })
+      expect(await goalsButton()).toBeInTheDocument()
+    }
   })
 
   it('makes a goal and sets money aside for it, and the button keeps count', async () => {

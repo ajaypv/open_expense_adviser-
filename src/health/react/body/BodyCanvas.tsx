@@ -13,6 +13,7 @@ import './body.css'
 interface Claim {
   box: HTMLElement
   onPick: (region: ViewRegion | null) => void
+  onPin: (region: ViewRegion) => void
   /** Tell the viewer how this body should look. `all` also re-aims the camera, as when this body has just taken the canvas. */
   apply: (all: boolean) => void
 }
@@ -30,6 +31,7 @@ function attach(viewer: BodyViewer) {
   }
   if (viewer.host.parentElement !== top.box) top.box.append(viewer.host)
   viewer.onPick((r) => top.onPick(r))
+  viewer.onPin((r) => top.onPin(r))
   top.apply(true)
 }
 
@@ -40,6 +42,10 @@ export interface BodyCanvasProps {
   selected: ViewRegion | null
   /** A part was tapped (or its label); null when the tap was on empty space. */
   onPick: (region: ViewRegion | null) => void
+  /** A glow was tapped (see `BodyPin.glow`). */
+  onPin?: (region: ViewRegion) => void
+  /** Turn the body slowly by itself, as in the tour. */
+  rotate?: boolean
   /** Play the scan-line show the first time a body is on screen after the app opened. */
   intro?: boolean
   /** Sizes the box, for example `h-[clamp(260px,40vh,360px)]`. */
@@ -55,6 +61,8 @@ export function BodyCanvas({
   pins = [],
   selected,
   onPick,
+  onPin,
+  rotate = false,
   intro = false,
   className = 'h-[clamp(300px,46vh,420px)]',
   unavailableText = 'The 3D view is not available on this device.',
@@ -63,15 +71,15 @@ export function BodyCanvas({
   const box = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   // What this body should look like, read by the claim when it is, or becomes, the one on top.
-  const want = useRef({ looks, pins, selected, onPick })
+  const want = useRef({ looks, pins, selected, onPick, onPin, rotate })
   const claim = useRef<Claim | null>(null)
 
   // Keep what is wanted up to date, and show it if this is the body on top.
   useEffect(() => {
-    want.current = { looks, pins, selected, onPick }
+    want.current = { looks, pins, selected, onPick, onPin, rotate }
     const c = claim.current
     if (c && claims[claims.length - 1] === c) c.apply(false)
-  }, [looks, pins, selected, onPick])
+  }, [looks, pins, selected, onPick, onPin, rotate])
 
   useEffect(() => {
     const el = box.current
@@ -81,9 +89,11 @@ export function BodyCanvas({
     const c: Claim = {
       box: el,
       onPick: (r) => want.current.onPick(r),
+      onPin: (r) => want.current.onPin?.(r),
       apply: (all) => {
         viewer.setLooks(want.current.looks)
         viewer.setPins(want.current.pins)
+        viewer.setAutoRotate(want.current.rotate)
         if (all || aimedAt !== want.current.selected) {
           aimedAt = want.current.selected
           viewer.select(want.current.selected)

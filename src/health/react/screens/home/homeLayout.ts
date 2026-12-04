@@ -12,7 +12,7 @@ export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'brief', label: 'Your day in one line', sub: 'The AI read of today' },
   { key: 'checkin', label: 'Daily check-in', sub: 'Three yes or no questions' },
   { key: 'meals', label: 'Recently logged', sub: 'Meals you added' },
-  { key: 'body', label: '3D body', sub: 'Tap a part for what supports it' },
+  { key: 'body', label: '3D body', sub: 'A preview at the very top, then a thumbnail beside Refresh' },
   { key: 'more', label: 'More details', sub: 'Highlights and 30-day trends' },
 ]
 
