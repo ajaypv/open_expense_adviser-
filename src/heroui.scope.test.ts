@@ -15,7 +15,10 @@ describe('HeroUI is used on the Insights page and the Health side, and nowhere e
       .filter((f) => /\.(tsx?|jsx?)$/.test(f) && !/\.test\./.test(f))
       .filter((f) => read(f).includes('@heroui/'))
       .map((f) => f.replace(/\\/g, '/'))
-    expect(users).toEqual(['src/health/react/HealthApp.tsx', 'src/screens/Insights.tsx'])
+    // The Health screens are in src/health/react; every one of them gets HeroUI through the parts in ui.tsx or imports it itself.
+    const outside = users.filter((f) => f !== 'src/screens/Insights.tsx' && !f.startsWith('src/health/react/'))
+    expect(outside).toEqual([])
+    expect(users).toContain('src/screens/Insights.tsx')
   })
 
   const css = read('src/heroui.css')

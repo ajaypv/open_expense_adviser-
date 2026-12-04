@@ -1,0 +1,45 @@
+/*
+ * Colours that belong to the Health side: one for each part of the body it tells about. They are set on `.health-root`, the top of the
+ * Health screens, so nothing on the Money side is touched. Use them as `var(--h-sleep)` and so on; the *-soft ones are for a fill behind text.
+ */
+.health-root {
+  --h-activity: #1f9d62;
+  --h-sleep: #5b54d6;
+  --h-heart: #d83b4f;
+  --h-nutrition: #c97a12;
+  --h-stress: #8a4fc9;
+  --h-water: #1c7fd1;
+  --h-body: #0f8f9d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .health-root {
+    --h-activity: #3ec486;
+    --h-sleep: #8b86f0;
+    --h-heart: #f26478;
+    --h-nutrition: #f0a03a;
+    --h-stress: #b985ee;
+    --h-water: #4aa3ee;
+    --h-body: #3cc3d1;
+  }
+}
+
+:root[data-theme='dark'] .health-root {
+  --h-activity: #3ec486;
+  --h-sleep: #8b86f0;
+  --h-heart: #f26478;
+  --h-nutrition: #f0a03a;
+  --h-stress: #b985ee;
+  --h-water: #4aa3ee;
+  --h-body: #3cc3d1;
+}
+
+:root[data-theme='light'] .health-root {
+  --h-activity: #1f9d62;
+  --h-sleep: #5b54d6;
+  --h-heart: #d83b4f;
+  --h-nutrition: #c97a12;
+  --h-stress: #8a4fc9;
+  --h-water: #1c7fd1;
+  --h-body: #0f8f9d;
+}
