@@ -1,4 +1,13 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { MotionConfig, motion } from 'motion/react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { BTN, CARD } from '@/lib/look'
+import { cn } from '@/lib/utils'
+import { haptics } from '../../../core/haptics'
+import { HealthIcon } from '../../../ui/HealthIcon'
+import type { IconName } from '../../../ui/icons'
 import { fmtMinutes } from '../../../data/metrics'
 import { SLEEP_TARGET } from '../../../data/insights'
 import { calorieGoal } from '../../../data/goals'
@@ -36,12 +45,17 @@ const delayOf = (ms: number): CSSProperties => ({ '--d': `${ms}ms` }) as CSSProp
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** One measurement of a day: its name, the figure written out against what it aims for, and a bar that is drawn from the left when seen. */
-function Measure({ label, value, of, pct, tone, delay }: { label: string; value: ReactNode; of: string; pct: number; tone: string; delay: number }) {
+function Measure({ label, icon, value, of, pct, tone, delay }: { label: string; icon: IconName; value: ReactNode; of: string; pct: number; tone: string; delay: number }) {
   return (
     <span data-measure={label} className="mt-3 block first:mt-3.5">
-      <span className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-ink-2">{label}</span>
-        <span>
+      <span className="flex items-center justify-between gap-3 text-sm">
+        <span className="flex items-center gap-2 text-ink-2">
+          <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-surface-2" style={{ color: tone }}>
+            <HealthIcon name={icon} size={14} />
+          </span>
+          {label}
+        </span>
+        <span className="text-right">
           <b className="num text-base text-ink">{value}</b>
           <span className="text-ink-2">{` ${of}`}</span>
         </span>
@@ -90,42 +104,65 @@ function DayRowBase({ day, goal, kcalGoal, color, next, edge, wFrom, wTo, onPick
       <Spine color={color} next={next} edge={edge} wFrom={wFrom} wTo={wTo} today={day.ago === 0} label={pillOf(day.date)}>
         <DateChip date={day.key} />
       </Spine>
-      <div className="pb-4">
-        <div className="overflow-hidden rounded-3xl bg-surface shadow-[0_0_0_1px_var(--ring)]">
-          <button
-            type="button"
-            aria-label={`${title}${day.ago > 1 ? `, ${day.ago} days ago` : ''}${verdict ? `, ${verdict.toLowerCase()}` : ''}, ${figures.join(', ')}. Open this day.`}
-            onClick={() => onPickDay(day.date)}
-            className="block w-full p-4 text-left active:bg-surface-2 [@media(hover:hover)]:hover:bg-surface-2"
-          >
-            <span className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <span className="block font-semibold leading-tight">{title}</span>
-                <span className="block text-sm text-ink-2">{day.ago <= 1 ? dayLabel(day.date) : `${day.ago} days ago`}</span>
+      {/* The card rises into place the first time it is on screen, and presses in under a thumb. */}
+      <motion.div
+        className="pb-4"
+        initial={{ opacity: 0, y: 22 }}
+        animate={seen ? { opacity: 1, y: 0 } : undefined}
+        transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <Card className={cn(CARD, 'gap-0 overflow-hidden py-0', day.ago === 0 && 'shadow-[0_0_0_2px_var(--accent)]')}>
+          <CardContent className="px-0">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.985 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+              aria-label={`${title}${day.ago > 1 ? `, ${day.ago} days ago` : ''}${verdict ? `, ${verdict.toLowerCase()}` : ''}, ${figures.join(', ')}. Open this day.`}
+              onClick={() => {
+                haptics.tap()
+                onPickDay(day.date)
+              }}
+              className="block w-full p-4 text-left outline-none focus-visible:bg-surface-2 active:bg-surface-2 [@media(hover:hover)]:hover:bg-surface-2"
+            >
+              <span className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-lg font-semibold leading-tight">{title}</span>
+                  <span className="block text-sm text-ink-2">{day.ago <= 1 ? dayLabel(day.date) : `${day.ago} days ago`}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {verdict && (
+                    <Badge data-verdict variant="secondary" className="h-7 gap-1.5 bg-surface-2! px-2.5 text-sm font-medium text-ink!">
+                      <span aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />
+                      {verdict}
+                    </Badge>
+                  )}
+                  <span aria-hidden="true" className="text-ink-2">
+                    <HealthIcon name="chevron" size={18} />
+                  </span>
+                </span>
               </span>
-              {verdict && (
-                <span data-verdict className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-2 pr-2.5 text-sm font-medium">
-                  <span aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />
-                  {verdict}
+              {steps !== null && <Measure label="Steps" icon="steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--h-activity)" delay={250} />}
+              {sleep !== null && <Measure label="Sleep" icon="moon" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--h-sleep)" delay={340} />}
+              {day.kcal > 0 && <Measure label="Meals" icon="food" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--h-nutrition)" delay={430} />}
+              {day.water > 0 && <Measure label="Water" icon="droplet" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--h-water)" delay={520} />}
+              {day.resting !== null && (
+                <span data-measure="Resting" className="mt-3 flex items-center justify-between gap-3 text-sm">
+                  <span className="flex items-center gap-2 text-ink-2">
+                    <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-[var(--h-heart)]">
+                      <HealthIcon name="heart" size={14} />
+                    </span>
+                    Resting heart rate
+                  </span>
+                  <span>
+                    <b className="num text-base text-ink">{Math.round(day.resting)}</b>
+                    <span className="text-ink-2"> bpm</span>
+                  </span>
                 </span>
               )}
-            </span>
-            {steps !== null && <Measure label="Steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--h-activity)" delay={250} />}
-            {sleep !== null && <Measure label="Sleep" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--h-sleep)" delay={340} />}
-            {day.kcal > 0 && <Measure label="Meals" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--h-nutrition)" delay={430} />}
-            {day.water > 0 && <Measure label="Water" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--h-water)" delay={520} />}
-            {day.resting !== null && (
-              <span data-measure="Resting" className="mt-3 flex items-baseline justify-between gap-3 text-sm">
-                <span className="text-ink-2">Resting heart rate</span>
-                <span>
-                  <b className="num text-base text-ink">{Math.round(day.resting)}</b>
-                  <span className="text-ink-2"> bpm</span>
-                </span>
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
+            </motion.button>
+          </CardContent>
+        </Card>
+      </motion.div>
     </li>
   )
 }
@@ -144,6 +181,74 @@ function QuietRowBase({ row, color, next, edge, wFrom, wTo }: { row: Extract<Tim
         </p>
       </div>
     </li>
+  )
+}
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
+
+/**
+ * The last seven days at a glance, above the line: how many were on track, the averages, and one column for each day (as tall as the day's
+ * steps against the goal, in the colour of the day) that grows from the bottom when the card is seen.
+ */
+function WeekSummary({ days, goal }: { days: HealthDay[]; goal: number }) {
+  const [watch, seen] = useSeen(0.3)
+  const week = days.slice(0, 7)
+  if (!week.some((x) => !x.quiet)) return null
+  const onTrack = week.filter((x) => (x.score ?? 0) >= 0.8).length
+  const steps = avg(week.map((x) => x.steps ?? 0).filter((n) => n > 0))
+  const sleep = avg(week.map((x) => x.sleep ?? 0).filter((n) => n > 0))
+  const kcal = avg(week.map((x) => x.kcal).filter((n) => n > 0))
+  const stats: { label: string; value: string }[] = [
+    steps !== null ? { label: 'Steps a day', value: Math.round(steps).toLocaleString() } : null,
+    sleep !== null ? { label: 'Sleep a night', value: fmtMinutes(sleep) } : null,
+    kcal !== null ? { label: 'Calories a day', value: Math.round(kcal).toLocaleString() } : null,
+  ].filter((x): x is { label: string; value: string } => x !== null)
+  const oldestFirst = [...week].reverse()
+  return (
+    <motion.section
+      ref={watch}
+      aria-label="The last 7 days"
+      initial={{ opacity: 0, y: 14 }}
+      animate={seen ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
+    >
+      <Card className={CARD}>
+        <CardContent className="px-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-ink">Last 7 days</h2>
+            <Badge variant="secondary" className="h-7 bg-surface-2! px-2.5 text-sm font-medium text-ink!">
+              {`${onTrack} of ${week.length} days on track`}
+            </Badge>
+          </div>
+          <div aria-hidden="true" className="mt-4 grid h-20 grid-cols-7 items-end gap-2">
+            {oldestFirst.map((x, i) => (
+              <span key={x.key} className="flex h-full flex-col items-center justify-end gap-1">
+                <span className="flex w-full flex-1 items-end overflow-hidden rounded-lg bg-surface-2">
+                  <motion.span
+                    className="block w-full origin-bottom rounded-lg"
+                    style={{ height: '100%', background: colourOf(x.score) }}
+                    initial={{ scaleY: 0 }}
+                    animate={{ scaleY: seen ? Math.max(0.06, Math.min(1, (x.steps ?? 0) / goal)) : 0 }}
+                    transition={{ duration: 0.7, ease: [0.2, 0.8, 0.2, 1], delay: 0.15 + i * 0.06 }}
+                  />
+                </span>
+                <span className="text-[0.6875rem] font-semibold leading-none text-ink-2">{x.date.toLocaleDateString([], { weekday: 'narrow' })}</span>
+              </span>
+            ))}
+          </div>
+          {stats.length > 0 && (
+            <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">
+              {stats.map((s) => (
+                <div key={s.label} className="min-w-0">
+                  <dd className="num truncate text-lg font-semibold text-ink">{s.value}</dd>
+                  <dt className="text-xs text-ink-2">{s.label}</dt>
+                </div>
+              ))}
+            </dl>
+          )}
+        </CardContent>
+      </Card>
+    </motion.section>
   )
 }
 
@@ -195,8 +300,10 @@ export function HomeTimeline({ data, today, onPickDay }: Props) {
   const thisYear = today.getFullYear()
 
   return (
-    <div className="pb-6 pt-2">
-      <div className="mt-1 flex items-center gap-3 px-1 text-sm text-ink-2">
+    <MotionConfig reducedMotion="user">
+    <div className="ai-scope pb-6 pt-2">
+      <WeekSummary days={days} goal={goal} />
+      <div className="mt-4 flex items-center gap-3 px-1 text-sm text-ink-2">
         <span>A lighter day</span>
         <span aria-hidden="true" data-testid="day-scale" className="h-2 flex-1 rounded-full" style={{ background: 'linear-gradient(to right in oklab, var(--critical), var(--warn-ui), var(--good-text))' }} />
         <span>On track</span>
@@ -214,11 +321,12 @@ export function HomeTimeline({ data, today, onPickDay }: Props) {
                 {before !== -1 && after !== -1 && <River from={colors[before]} to={colors[after]} wFrom={widths[before]} wTo={widths[after]} top="0px" left="1.5rem" />}
                 <h3 className="text-lg font-bold tracking-tight">{label}</h3>
                 {r.average !== null && (
-                  <span className="text-sm text-ink-2">
+                  <Badge variant="secondary" className="h-7 bg-surface-2! px-2.5 text-sm font-normal text-ink-2!">
+                    <HealthIcon name="steps" size={14} />
                     {'Average '}
                     <b className="num text-ink">{k(r.average)}</b>
                     {' steps'}
-                  </span>
+                  </Badge>
                 )}
               </li>
             )
@@ -232,10 +340,18 @@ export function HomeTimeline({ data, today, onPickDay }: Props) {
       </ol>
 
       {available > count && (
-        <button type="button" onClick={() => setSpan((s) => s + STEP)} className="mt-1 min-h-12 w-full rounded-full bg-surface font-medium shadow-[0_0_0_1px_var(--ring)]">
+        <Button
+          variant="secondary"
+          className={cn(BTN, 'mt-1 w-full')}
+          onClick={() => {
+            haptics.tap()
+            setSpan((s) => s + STEP)
+          }}
+        >
           Show earlier days
-        </button>
+        </Button>
       )}
     </div>
+    </MotionConfig>
   )
 }
