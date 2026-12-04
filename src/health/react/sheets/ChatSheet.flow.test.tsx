@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+import '../../../test/dom'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setNotifier } from '../../core/notify'
+import * as Food from '../../data/food'
+import * as R from '../../data/records'
+import { DOSA, Shell, clearFood, fakeGemini } from '../food/testing'
+
+vi.mock('../HealthProvider', () => ({ useHealth: () => ({ version: 0, data: null, days: 1, setDays: () => {}, status: 'ready' }) }))
+vi.mock('../../data/gemini', async (orig) => ({
+  ...(await orig<typeof import('../../data/gemini')>()),
+  photoToJpeg: vi.fn(async () => ({ base64: 'QUJD', dataUrl: 'data:image/jpeg;base64,QUJD', bytes: 3000, originalBytes: 4_000_000, width: 768, height: 512, tokens: 258 })),
+}))
+
+const toasts: string[] = []
+beforeEach(() => {
+  toasts.length = 0
+  setNotifier((o) => toasts.push(o.message))
+  clearFood()
+  for (const m of [...R.medications()]) R.removeMedication(m.id)
+  for (const n of [...R.healthNotes()]) R.removeNote(n.id)
+})
+afterEach(() => {
+  setNotifier(() => {})
+  vi.unstubAllGlobals()
+})
+
+const key = () => localStorage.setItem('h2ai.gemini.key', 'k-123')
+const reply = (text: string, actions: unknown[] = []) => JSON.stringify({ reply: text, actions })
+const EGGS = { type: 'log_meal', name: 'Two eggs and toast', calories: 320, protein_g: 18, carbs_g: 24, fat_g: 16, when: '' }
+
+async function open(props: Record<string, unknown> = {}) {
+  const user = userEvent.setup()
+  render(<Shell open="chat" props={props} />)
+  await screen.findByRole('heading', { name: 'Ask or log' })
+  return user
+}
+
+describe('Ask or log', () => {
+  it('turns what is typed into a card that can be changed, and saves the meal only on Save', async () => {
+    key()
+    const gemini = fakeGemini([reply('A rough estimate for that meal.', [EGGS])])
+    const user = await open()
+    expect(screen.getByText(/Tell me what you ate, a medicine you take/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Message'), 'I had two eggs and toast')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    const log = screen.getByRole('log', { name: 'Conversation' })
+    expect(await within(log).findByText('A rough estimate for that meal.')).toBeInTheDocument()
+    expect(within(log).getByText('I had two eggs and toast')).toBeInTheDocument()
+    expect(JSON.stringify(gemini.sent[0].body)).toContain('I had two eggs and toast')
+    expect(Food.foodEntries()).toHaveLength(0)
+
+    const card = screen.getByRole('form', { name: 'Log a meal' })
+    expect(within(card).getByLabelText('Meal')).toHaveValue('Two eggs and toast')
+    expect(within(card).getByLabelText('Calories')).toHaveValue(320)
+    await user.clear(within(card).getByLabelText('Calories'))
+    await user.type(within(card).getByLabelText('Calories'), '350')
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(Food.foodEntries()[0]).toMatchObject({ name: 'Two eggs and toast', kcal: 350, protein: 18, source: 'chat' })
+  })
+
+  it('drops a card with "Not this" and saves nothing', async () => {
+    key()
+    fakeGemini([reply('Here you go.', [EGGS])])
+    const user = await open()
+    await user.type(screen.getByLabelText('Message'), 'eggs{Enter}')
+    const card = await screen.findByRole('form', { name: 'Log a meal' })
+    await user.click(within(card).getByRole('button', { name: 'Not this' }))
+    expect(screen.queryByRole('form', { name: 'Log a meal' })).not.toBeInTheDocument()
+    expect(Food.foodEntries()).toHaveLength(0)
+  })
+
+  it('adds a medicine with its times, and says what is missing', async () => {
+    key()
+    fakeGemini([reply('I can add that to your medicines.', [{ type: 'add_medication', name: 'Vitamin D', kind: 'supplement', dose: '1000 IU', times: ['08:00'], notes: '' }])])
+    const user = await open()
+    await user.type(screen.getByLabelText('Message'), 'I take vitamin D 1000 IU at 8{Enter}')
+    const card = await screen.findByRole('form', { name: 'Add to medicines' })
+    expect(within(card).getByLabelText('Times (24 h, comma separated)')).toHaveValue('08:00')
+    expect(within(card).getByLabelText('Type')).toHaveValue('supplement')
+    await user.clear(within(card).getByLabelText('Name'))
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    expect(toasts).toContain('Add a name first.')
+    expect(R.activeMedications()).toHaveLength(0)
+    await user.type(within(card).getByLabelText('Name'), 'Vitamin D3')
+    await user.type(within(card).getByLabelText('Times (24 h, comma separated)'), ', 20:30')
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(R.activeMedications()[0]).toMatchObject({ name: 'Vitamin D3', kind: 'supplement', dose: '1000 IU', times: ['08:00', '20:30'], source: 'chat' })
+  })
+
+  it('shows what went wrong when Gemini answers with an error', async () => {
+    key()
+    fakeGemini([{ status: 429, message: 'quota' }])
+    const user = await open()
+    await user.type(screen.getByLabelText('Message'), 'hello{Enter}')
+    expect(await screen.findByText(/Free limit reached\. Wait a minute/)).toBeInTheDocument()
+    // and the person can ask again
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('sends a question it was opened with at once', async () => {
+    key()
+    const gemini = fakeGemini([reply('Try dal and a salad.')])
+    render(<Shell open="chat" props={{ start: 'type', question: 'What should I eat for dinner tonight?' }} />)
+    expect(await screen.findByText('Try dal and a salad.')).toBeInTheDocument()
+    expect(JSON.stringify(gemini.sent[0].body)).toContain('What should I eat for dinner tonight?')
+    expect(screen.getAllByText('What should I eat for dinner tonight?').length).toBeGreaterThan(0)
+  })
+
+  it('fills the box from a suggestion', async () => {
+    key()
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: 'Note an injury' }))
+    expect(screen.getByLabelText('Message')).toHaveValue('I hurt my ')
+    expect(screen.queryByRole('button', { name: 'Note an injury' })).not.toBeInTheDocument()
+  })
+
+  it('asks for the key when there is none, and will not send without it', async () => {
+    const user = await open()
+    expect(screen.getByText('Add your Gemini key to use the chat. It is saved only on this phone.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Message'), 'hello')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(toasts).toContain('Add your Gemini key first.')
+    await user.type(screen.getByLabelText('Gemini API key'), 'abc')
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(localStorage.getItem('h2ai.gemini.key')).toBe('abc')
+    expect(screen.queryByLabelText('Gemini API key')).not.toBeInTheDocument()
+  })
+})
+
+describe('Ask or log: photos and files', () => {
+  it('shrinks a meal photo, asks before sending it, then lets the ingredients be changed', async () => {
+    key()
+    const gemini = fakeGemini([DOSA])
+    const user = await open()
+    await user.upload(screen.getByLabelText('Take a photo of a meal'), new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByText('Send this to Google Gemini?')).toBeInTheDocument()
+    expect(screen.getByText('Shrunk from 3.8 MB to 3 KB on your phone. About 258 tokens to read.')).toBeInTheDocument()
+    expect(screen.getByAltText('The photo you chose')).toBeInTheDocument()
+    expect(gemini.sent).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Read it as a meal' }))
+    expect(await screen.findByText('Two dosa with sambar: about 410 kcal (medium confidence). Change an amount if it is off, then save.')).toBeInTheDocument()
+    expect(JSON.stringify(gemini.sent[0].body)).toContain('QUJD')
+    await user.click(screen.getByRole('button', { name: 'More Dosa' }))
+    expect(screen.getByLabelText('Total 470 kilocalories')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(Food.foodEntries()[0]).toMatchObject({ name: 'Two dosa with sambar', kcal: 470, source: 'photo' })
+  })
+
+  it('does not send a photo that was cancelled', async () => {
+    key()
+    const gemini = fakeGemini([])
+    const user = await open()
+    await user.upload(screen.getByLabelText('Choose a photo or PDF'), new File(['x'], 'p.png', { type: 'image/png' }))
+    expect(await screen.findByRole('button', { name: 'Read it as a document' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText('Send this to Google Gemini?')).not.toBeInTheDocument()
+    expect(gemini.sent).toHaveLength(0)
+  })
+
+  it('refuses a file over 10 MB', async () => {
+    key()
+    const user = await open()
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' })
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
+    await user.upload(screen.getByLabelText('Choose a photo or PDF'), big)
+    expect(toasts).toContain('That file is over 10 MB. Try a smaller one or a photo of the page.')
+    expect(screen.queryByText('Send this to Google Gemini?')).not.toBeInTheDocument()
+  })
+
+  it('reads a document, keeps one copy of it, and saves the note it found', async () => {
+    key()
+    fakeGemini([reply('A doctor’s note.', [{ type: 'add_note', kind: 'condition', title: 'Asthma', region: 'lungs', since: '2020-03-01', notes: '' }])])
+    const user = await open()
+    await user.upload(screen.getByLabelText('Choose a photo or PDF'), new File(['%PDF'], 'note.pdf', { type: 'application/pdf' }))
+    await user.click(await screen.findByRole('button', { name: 'Send and read it' }))
+    const card = await screen.findByRole('form', { name: 'Add a health note' })
+    expect(within(card).getByLabelText('Title')).toHaveValue('Asthma')
+    expect(within(card).getByLabelText('Since')).toHaveValue('2020-03-01')
+    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    const [note] = R.healthNotes()
+    expect(note).toMatchObject({ title: 'Asthma', kind: 'condition', source: 'document' })
+    expect(R.documents().map((d) => d.name)).toEqual(['note.pdf'])
+    expect(note.docId).toBe(R.documents()[0].id)
+  })
+
+  it('says when a document has nothing to record', async () => {
+    key()
+    fakeGemini([reply('A shopping list.')])
+    const user = await open()
+    await user.upload(screen.getByLabelText('Choose a photo or PDF'), new File(['%PDF'], 'list.pdf', { type: 'application/pdf' }))
+    await user.click(await screen.findByRole('button', { name: 'Send and read it' }))
+    expect(await screen.findByText('Nothing to record from this file.')).toBeInTheDocument()
+  })
+})

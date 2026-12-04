@@ -111,6 +111,8 @@ export default defineConfig({
       injectManifest: {
         // json: the widget's template and placeholder data, which the worker fetches, so they must work offline.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,json}'],
+        // The 3D body (public/models, 3.6 MB) is fetched the first time the body is drawn, not with the app.
+        globIgnores: ['models/**'],
       },
       devOptions: { enabled: false },
     }),

@@ -1,0 +1,141 @@
+import { useState, type ReactNode } from 'react'
+import { field } from '../../../screens/settings/parts'
+import { HButton } from '../ui'
+
+export interface EntryValues {
+  name: string
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  /** Only when the form has a time box. */
+  at?: number
+}
+
+export interface EntryInitial {
+  name?: string
+  kcal?: number
+  protein?: number
+  carbs?: number
+  fat?: number
+  at?: number
+}
+
+const num = (s: string) => Math.max(0, Number(s) || 0)
+const show = (n: number | undefined) => (n === undefined ? '' : String(Math.round(n * 10) / 10))
+const pad = (n: number) => String(n).padStart(2, '0')
+const dateValue = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+const timeValue = (ms: number) => {
+  const d = new Date(ms)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function Box({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="text-sm font-medium text-ink-2">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * A meal as plain boxes: its name, calories, protein, carbs and fat (and, when `withTime`, the day and time it was eaten). Used for
+ * typing a meal in, for the numbers an estimate came back with (they can be changed before adding) and for editing a logged meal.
+ * Calories are required. The parent sets `key` to start the form again from new `initial` values.
+ */
+export function EntryForm({
+  initial,
+  submitLabel,
+  withTime = false,
+  idPrefix = 'meal',
+  onSubmit,
+  children,
+}: {
+  initial?: EntryInitial
+  submitLabel: string
+  withTime?: boolean
+  idPrefix?: string
+  onSubmit: (v: EntryValues) => void
+  /** Extra buttons beside the submit button. */
+  children?: ReactNode
+}) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [kcal, setKcal] = useState(show(initial?.kcal))
+  const [protein, setProtein] = useState(show(initial?.protein))
+  const [carbs, setCarbs] = useState(show(initial?.carbs))
+  const [fat, setFat] = useState(show(initial?.fat))
+  const [day, setDay] = useState(() => (initial?.at ? dateValue(initial.at) : ''))
+  const [clock, setClock] = useState(() => (initial?.at ? timeValue(initial.at) : ''))
+  const [error, setError] = useState('')
+
+  function submit() {
+    if (!num(kcal)) {
+      setError('Enter the calories first.')
+      return
+    }
+    setError('')
+    let at: number | undefined
+    if (withTime) {
+      const [y, m, d] = day.split('-').map(Number)
+      const [h, min] = clock.split(':').map(Number)
+      const when = day && clock ? new Date(y, m - 1, d, h, min).getTime() : NaN
+      at = Number.isFinite(when) ? when : initial?.at
+    }
+    onSubmit({ name: name.trim() || 'Meal', kcal: num(kcal), protein: num(protein), carbs: num(carbs), fat: num(fat), at })
+  }
+
+  const p = idPrefix
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <Box id={`${p}-name`} label="Meal name">
+        <input id={`${p}-name`} type="text" maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={`mt-1 ${field}`} />
+      </Box>
+      <div className="grid grid-cols-2 gap-3">
+        <Box id={`${p}-kcal`} label="Calories">
+          <input id={`${p}-kcal`} type="number" inputMode="decimal" min={0} value={kcal} onChange={(e) => setKcal(e.target.value)} className={`mt-1 ${field}`} />
+        </Box>
+        <Box id={`${p}-protein`} label="Protein g">
+          <input id={`${p}-protein`} type="number" inputMode="decimal" min={0} value={protein} onChange={(e) => setProtein(e.target.value)} className={`mt-1 ${field}`} />
+        </Box>
+        <Box id={`${p}-carbs`} label="Carbs g">
+          <input id={`${p}-carbs`} type="number" inputMode="decimal" min={0} value={carbs} onChange={(e) => setCarbs(e.target.value)} className={`mt-1 ${field}`} />
+        </Box>
+        <Box id={`${p}-fat`} label="Fat g">
+          <input id={`${p}-fat`} type="number" inputMode="decimal" min={0} value={fat} onChange={(e) => setFat(e.target.value)} className={`mt-1 ${field}`} />
+        </Box>
+      </div>
+      {withTime && (
+        <div className="grid grid-cols-2 gap-3">
+          <Box id={`${p}-day`} label="Day">
+            <input id={`${p}-day`} type="date" value={day} onChange={(e) => setDay(e.target.value)} className={`mt-1 ${field}`} />
+          </Box>
+          <Box id={`${p}-time`} label="Time">
+            <input id={`${p}-time`} type="time" value={clock} onChange={(e) => setClock(e.target.value)} className={`mt-1 ${field}`} />
+          </Box>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-critical">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <HButton type="submit">{submitLabel}</HButton>
+        {children}
+      </div>
+    </form>
+  )
+}

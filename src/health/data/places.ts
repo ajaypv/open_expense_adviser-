@@ -5,6 +5,9 @@
  */
 import { registerPlugin } from '@capacitor/core';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
+import { rangeFrom } from '../core/store';
+import { DEMO, EMPTY, NATIVE } from '../core/util';
+import type { PlacesExport } from './types';
 
 const BG = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
 
@@ -263,6 +266,52 @@ export async function stopTracking() {
   state.open = null;
   state.enabled = false;
   save();
+}
+
+// ---------- what the screens and the AI export need ----------
+/** "Unnamed spot 1", "Unnamed spot 2"… for the rows with no name, in the order of time spent. */
+export function labelRows(rows: Row[]) {
+  let n = 0;
+  return new Map(rows.map((r) => [r.key, r.name ?? `Unnamed spot ${++n}`]));
+}
+
+/** Places for "Copy for AI": time at each place and the recent stays, with names but no coordinates. Undefined when tracking is off. */
+export function placesExport(): PlacesExport | undefined {
+  if (!state.enabled) return undefined;
+  const nowMs = Date.now();
+  const from = rangeFrom(nowMs);
+  const rows = totals(from, nowMs);
+  const labels = labelRows(rows);
+  const labelAt = (name: string | null, lat: number, lon: number) =>
+    name ?? labels.get(rows.find((r) => !r.name && dist(r, { lat, lon }) <= MATCH)?.key ?? '') ?? 'Unnamed spot';
+  const here = now(nowMs);
+  return {
+    note: 'Places come from phone location: stays of 5+ minutes, accurate to a few minutes. Coordinates are not included.',
+    now: here
+      ? { place: here.row ? labels.get(here.row.key) ?? 'Unnamed spot' : 'Unnamed spot', since: new Date(here.since).toISOString(), minutes: Math.round((nowMs - here.since) / 60_000) }
+      : null,
+    totals: rows.map((r) => ({ place: labels.get(r.key)!, minutes: Math.round(r.ms / 60_000), visits: r.visits })),
+    visits: recentVisits(from, nowMs).map((v) => ({
+      place: labelAt(v.place, v.lat, v.lon),
+      start: new Date(v.start).toISOString(),
+      end: new Date(v.end).toISOString(),
+      minutes: Math.round((v.end - v.start) / 60_000),
+    })),
+  };
+}
+
+let started = false;
+/**
+ * Called once at launch: load the saved places and resume tracking if it was on. Safe to call again (it does nothing the second time).
+ * Resuming needs the app in the foreground, which it is right now.
+ */
+export function initPlaces(onChange: () => void, onError: (msg: string) => void) {
+  if (started) return;
+  started = true;
+  if (DEMO) { if (!EMPTY) seedDemo(); return; }
+  load();
+  if (state.enabled && NATIVE) void startTracking(onChange, onError).catch(() => { /* shown as off */ });
+  else if (!NATIVE) state.enabled = false;
 }
 
 // ---------- demo data (computer preview only) ----------

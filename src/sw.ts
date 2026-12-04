@@ -23,6 +23,24 @@ self.addEventListener('message', (event) => {
 clientsClaim()
 
 /**
+ * The 3D body model (3.6 MB, used by Health) is not in the precache, so it is not fetched until Health is first opened. From then on it is
+ * kept here and served from the cache, so the body still draws without a connection.
+ */
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  if (request.method !== 'GET' || !/\/models\/body\.(bin|json)$/.test(new URL(request.url).pathname)) return
+  event.respondWith(
+    caches.open('health-models').then(async (cache) => {
+      const hit = await cache.match(request)
+      if (hit) return hit
+      const response = await fetch(request)
+      if (response.ok) void cache.put(request, response.clone())
+      return response
+    }),
+  )
+})
+
+/**
  * Where supported (some Android browsers, for installed apps), the browser wakes this worker every
  * so often even with the app closed. If it is past the reminder time and nothing has been logged
  * today, show the nudge. The browser decides how often this runs, so it is a best effort.

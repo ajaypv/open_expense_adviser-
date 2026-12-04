@@ -1,0 +1,109 @@
+/**
+ * What each thing the chat can record asks for, and how it is saved once the person has checked it. The chat never saves by itself:
+ * every action is a card of boxes to change, with Save and "Not this".
+ */
+import { requestRefresh } from '../../../core/events'
+import { syncReminders } from '../../../core/reminders'
+import type { Action } from '../../../data/assistant'
+import * as Food from '../../../data/food'
+import { REGIONS } from '../../../data/nutrients'
+import type { RegionId } from '../../../data/nutrients'
+import * as R from '../../../data/records'
+
+export const FREE_TIER_NOTICE =
+  'What you type and any file you add is sent to Google Gemini using your own API key. On the free tier, Google may use it to improve its products. Add only what you are comfortable sharing.'
+
+export const MAX_FILE = 10 * 1024 * 1024
+
+export interface Field {
+  key: string
+  label: string
+  kind: 'text' | 'number' | 'select' | 'date'
+  options?: [string, string][]
+}
+
+export function fieldsFor(a: Action): Field[] {
+  switch (a.type) {
+    case 'log_meal':
+      return [
+        { key: 'name', label: 'Meal', kind: 'text' },
+        { key: 'calories', label: 'Calories', kind: 'number' },
+        { key: 'protein', label: 'Protein g', kind: 'number' },
+        { key: 'carbs', label: 'Carbs g', kind: 'number' },
+        { key: 'fat', label: 'Fat g', kind: 'number' },
+      ]
+    case 'add_medication':
+      return [
+        { key: 'name', label: 'Name', kind: 'text' },
+        { key: 'kind', label: 'Type', kind: 'select', options: [['medicine', 'Medicine'], ['supplement', 'Supplement']] },
+        { key: 'dose', label: 'Dose', kind: 'text' },
+        { key: 'timesText', label: 'Times (24 h, comma separated)', kind: 'text' },
+        { key: 'notes', label: 'Note', kind: 'text' },
+      ]
+    case 'mark_dose_taken':
+      return [{ key: 'name', label: 'Medicine', kind: 'text' }]
+    case 'add_note':
+      return [
+        { key: 'title', label: 'Title', kind: 'text' },
+        { key: 'kind', label: 'Type', kind: 'select', options: [['injury', 'Injury'], ['condition', 'Condition']] },
+        { key: 'region', label: 'Body part', kind: 'select', options: [['', 'Not a specific part'], ...REGIONS.map((r): [string, string] => [r.id, r.label])] },
+        { key: 'since', label: 'Since', kind: 'date' },
+        { key: 'notes', label: 'Details', kind: 'text' },
+      ]
+  }
+}
+
+export const HEADING: Record<Action['type'], string> = {
+  log_meal: 'Log a meal',
+  add_medication: 'Add to medicines',
+  mark_dose_taken: 'Mark dose as taken',
+  add_note: 'Add a health note',
+}
+
+/** The boxes' first values, from what the AI proposed. */
+export function initialValues(a: Action): Record<string, string> {
+  const src = a as unknown as Record<string, unknown>
+  const out: Record<string, string> = {}
+  for (const f of fieldsFor(a)) {
+    out[f.key] = f.key === 'timesText' ? (a as Extract<Action, { type: 'add_medication' }>).times.join(', ') : String(src[f.key] ?? '')
+  }
+  return out
+}
+
+/** Save one checked action. Throws a sentence the person can read ("Add a name first.") when a box is missing. */
+export async function commitAction(type: Action['type'], v: Record<string, string>, opts: { docId?: string; via?: 'photo' }) {
+  const { docId, via } = opts
+  const source = docId ? 'document' : 'chat'
+  const need = (x: string, what: string) => {
+    if (!x.trim()) throw new Error(`Add ${what} first.`)
+    return x.trim()
+  }
+  if (type === 'log_meal') {
+    Food.addFood({ at: Date.now(), name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, source: via ?? 'chat' })
+  } else if (type === 'add_medication') {
+    const times = [...new Set((v.timesText ?? '').split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0')))].sort()
+    R.addMedication({ name: need(v.name, 'a name'), kind: v.kind === 'supplement' ? 'supplement' : 'medicine', dose: v.dose.trim(), times, notes: v.notes.trim() || undefined, source, docId })
+    await syncReminders()
+  } else if (type === 'mark_dose_taken') {
+    const name = need(v.name, 'a name').toLowerCase()
+    const med = R.activeMedications().find((m) => m.name.toLowerCase().includes(name) || name.includes(m.name.toLowerCase()))
+    if (!med) throw new Error('No medicine with that name. Add it first.')
+    const now = Date.now()
+    const due = R.dosesOn(new Date(now)).filter((d) => d.med.id === med.id)
+    const nearest = (a: { at: number }, b: { at: number }) => Math.abs(a.at - now) - Math.abs(b.at - now)
+    const pick = due.filter((d) => !R.intakeFor(med.id, d.at)).sort(nearest)[0] ?? [...due].sort(nearest)[0]
+    R.logIntake(med.id, pick?.at ?? now, 'taken')
+  } else {
+    R.addNote({
+      kind: v.kind === 'condition' ? 'condition' : 'injury',
+      title: need(v.title, 'a title'),
+      region: (v.region || null) as RegionId | null,
+      date: v.since ? new Date(`${v.since}T12:00`).getTime() : Date.now(),
+      status: 'active',
+      notes: v.notes.trim() || undefined,
+      source,
+      docId,
+    })
+  }
+  requestRefresh()
+}

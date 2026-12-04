@@ -88,7 +88,6 @@ function HealthShell({ onReady }: Props) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {ready && <HIconButton icon="copy" label="Copy for AI" onClick={() => openSheet('copy')} />}
             {ready && <HIconButton icon="refresh" label="Refresh" onClick={() => void health.refresh()} disabled={syncing} />}
             <ModeSwitchButton />
           </div>

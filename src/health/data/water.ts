@@ -18,3 +18,12 @@ export function addWater(d: Date, ml: number) {
   log[k] = Math.max(0, (log[k] ?? 0) + ml);
   try { localStorage.setItem(KEY, JSON.stringify(log)); } catch { /* storage blocked */ }
 }
+
+/** The earliest day with water logged, or null when none has been. */
+export function firstWaterDay(): Date | null {
+  const log = read();
+  const days = Object.keys(log).filter((k) => (log[k] ?? 0) > 0).sort();
+  if (!days.length) return null;
+  const [y, m, d] = days[0].split('-').map(Number);
+  return new Date(y, m - 1, d);
+}

@@ -7,7 +7,7 @@ import { App as CapApp } from '@capacitor/app'
 import type { HealthDataType } from '@capgo/capacitor-health'
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '../../ui/toast'
-import { ACCESS_EVENT, REFRESH_EVENT } from '../core/events'
+import { ACCESS_EVENT, REFRESH_EVENT, requestRefresh } from '../core/events'
 import { haptics } from '../core/haptics'
 import { setNotifier, toast } from '../core/notify'
 import { initReminders } from '../core/reminders'
@@ -16,6 +16,8 @@ import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
 import { loadWalking } from '../data/walking'
 import { loadWeek } from '../data/week'
+import { makeExport } from '../data/makeExport'
+import { initPlaces } from '../data/places'
 
 export type HealthStatus =
   /** Asking Health Connect what it can do. */
@@ -80,6 +82,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     try {
       const [d] = await Promise.all([fetchAll(app.allowed, app.days), loadWeek(app.allowed), loadWalking(app.allowed)])
       app.data = d
+      app.exportData = makeExport(d)
       setData(d)
       lastLoadedAt.current = Date.now()
       setStatus('ready')
@@ -134,6 +137,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         void initReminders()
+        // Place tracking resumes from the start if it was on, and the screens redraw as places are named.
+        initPlaces(requestRefresh, toast)
         const availability = await Health.isAvailable()
         if (cancelled) return
         if (!availability.available) {
@@ -189,6 +194,11 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     }).then((h) => { if (gone) void h.remove(); else handle = h }).catch(() => { /* not available in a browser */ })
     return () => { gone = true; void handle?.remove() }
   }, [afterAuth, loadAll])
+
+  // A meal or place changed: the text the AI summary and "Copy for AI" are built from is made again (once the data has been read).
+  useEffect(() => {
+    if (app.data && app.exportData) app.exportData = makeExport(app.data)
+  }, [version])
 
   const api = useMemo<HealthApi>(
     () => ({ status, message, data, days, setDays, connect, refresh, version, demo: DEMO }),

@@ -1,0 +1,121 @@
+/*
+ * The 3D body. The viewer (src/health/body/bodyViewer.ts) builds its own canvas and the labels that point at parts of the body with plain
+ * DOM, so these few rules are the only plain CSS the body needs. The look of the rest is Tailwind on the components.
+ */
+.body-view {
+  position: absolute;
+  inset: 0;
+}
+.body-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.body-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pin-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pin-line {
+  stroke-width: 1.25;
+  opacity: 0.85;
+}
+.pin-line.watch {
+  stroke: #f59e0b;
+}
+.pin-line.good {
+  stroke: #34d399;
+}
+.pin-dot {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.pin-dot.watch {
+  fill: #f59e0b;
+}
+.pin-dot.good {
+  fill: #34d399;
+}
+.pin-label {
+  position: absolute;
+  display: grid;
+  gap: 1px;
+  max-width: 31%;
+  padding: 6px 10px;
+  transform: translateY(-50%);
+  border: 0;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(11, 18, 24, 0.78);
+  color: #eef3f5;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.pin-label.good {
+  border-left-color: #34d399;
+}
+.pin-label b {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.pin-label span {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: rgba(238, 243, 245, 0.78);
+}
+
+/* The stage the body stands on: a soft glow of the body colour behind it. */
+.body-stage {
+  background: radial-gradient(120% 90% at 50% 35%, color-mix(in srgb, var(--surface) 78%, var(--h-body)) 0%, var(--surface) 72%);
+}
+
+/* A part's chip on the full page: its colour as a dot, pulsing when it needs a look. */
+.body-chip-dot {
+  background: var(--lv, #94a3b8);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lv, #94a3b8) 25%, transparent);
+}
+.body-chip-dot.focus {
+  animation: body-dot-pulse 1.8s ease-in-out infinite;
+}
+@keyframes body-dot-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--lv) 10%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .body-chip-dot.focus {
+    animation: none;
+  }
+}
+
+/* The small card for a milestone. */
+@keyframes cel-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.cel-ring {
+  animation: cel-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cel-ring {
+    animation: none;
+  }
+}

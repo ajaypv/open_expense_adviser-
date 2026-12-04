@@ -1,6 +1,134 @@
-import { HEmpty } from '../ui'
+/**
+ * Home: the week strip, then (in the order the person chose) the three rings, the day's three pages, the AI read of the day, the daily
+ * check-in, the meals logged, the 3D body and a folded "More details". A switch at the top turns it into the Timeline: the last 30
+ * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
+ */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useToday } from '../../../data/useToday'
+import { HomePager } from '../../../ui/HomePager'
+import { openHomeOn, showHomeView } from '../../../ui/homeView'
+import { dayKey } from '../../core/util'
+import { nextMilestone } from '../../data/milestones'
+import { stepGoal } from '../../data/walking'
+import { celebrate } from '../body/celebrate'
+import { useHealth } from '../HealthProvider'
+import { CheckinCard, Note } from '../kit'
+import { DayBrief } from './home/DayBrief'
+import { DayPager } from './home/DayPager'
+import { DeepDive, type DeepKind } from './home/DeepDive'
+import { HomeHero } from './home/HomeHero'
+import { HomeTimeline } from './home/HomeTimeline'
+import { LayoutSheet } from './home/LayoutSheet'
+import { MealList } from './home/MealList'
+import { MoreDetails } from './home/MoreDetails'
+import { OverviewRings } from './home/OverviewRings'
+import { StreakChip } from './home/StreakChip'
+import { WeekStrip } from './home/WeekStrip'
+import { homeUi, savedHomeView, saveHomeView, showBodyPart, streak, useHomeUi } from './home/homeData'
+import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
 
-/** Placeholder: replaced by the real screen. Screens read their data with `useHealth()` and open sheets with `useHealthUi()`. */
+/**
+ * Remembers which of the two pages was last open (the Overview or the Timeline), as the old app did. The pager does not say when it
+ * changes, but it marks the page that is out of view (`data-rest`) once it has come to rest, so this reads that.
+ */
+function useRememberHomeView(box: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof MutationObserver === 'undefined') return
+    const look = () => {
+      if (el.querySelector('[data-page="timeline"]')?.getAttribute('data-rest') === 'true') saveHomeView('overview')
+      else if (el.querySelector('[data-page="overview"]')?.getAttribute('data-rest') === 'true') saveHomeView('timeline')
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-rest'] })
+    return () => watch.disconnect()
+  }, [box])
+}
+
+/** A step goal reached or a run of days with meals logged earns a small card, once. */
+function useCelebrations(on: boolean, steps: number | null, version: number) {
+  useEffect(() => {
+    if (!on) return
+    const timers: number[] = []
+    const attempt = (n: number) => {
+      timers.push(
+        window.setTimeout(
+          () => {
+            const m = nextMilestone(streak(), steps, stepGoal(), dayKey(new Date()))
+            // Something else is open: try again a little later, up to three times.
+            if (m && !celebrate(m) && n < 3) attempt(n + 1)
+          },
+          n === 0 ? 900 : 2500,
+        ),
+      )
+    }
+    attempt(0)
+    return () => timers.forEach((t) => window.clearTimeout(t))
+  }, [on, steps, version])
+}
+
 export default function HomeScreen() {
-  return <HEmpty title="Home" text="Coming soon." />
+  const { data, version } = useHealth()
+  const today = useToday()
+  const { day } = useHomeUi()
+  const layout = useHomeLayout()
+  const [deep, setDeep] = useState<DeepKind | null>(null)
+  const [editing, setEditing] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // Home opens on the page that was last open (set before the pager is made, so it does not slide there).
+  useState(() => {
+    if (savedHomeView() === 'timeline') openHomeOn('timeline')
+    return null
+  })
+  useRememberHomeView(box)
+
+  const isToday = dayKey(day) === dayKey(today)
+  const steps = data?.byId.get('steps')?.today ?? null
+  useCelebrations(isToday, steps, version)
+
+  if (!data) return null
+
+  const shown: Record<HomeKey, ReactNode> = {
+    rings: isToday ? <OverviewRings data={data} onOpen={setDeep} /> : null,
+    pager: <DayPager data={data} />,
+    brief: <DayBrief data={data} onArea={showBodyPart} />,
+    checkin: isToday ? (
+      <div className="mt-4">
+        <CheckinCard day={day} />
+      </div>
+    ) : null,
+    meals: <MealList />,
+    body: <HomeHero />,
+    more: <MoreDetails data={data} />,
+  }
+  const parts = homeOrder(layout).filter((k) => shown[k] !== null)
+
+  const pickDay = (date: Date) => {
+    homeUi.selectDay(date)
+    showHomeView('overview')
+  }
+
+  const overview = (
+    <>
+      <WeekStrip data={data} />
+      {parts.map((k) => (
+        <div key={k}>{shown[k]}</div>
+      ))}
+      {parts.length === 0 && <Note className="mt-4">No data found in this range yet. Make sure your watch or fitness app is writing to Health Connect, then refresh.</Note>}
+      <button type="button" onClick={() => setEditing(true)} className="mx-auto mt-5 block min-h-11 rounded-full bg-surface-2 px-5 text-sm font-semibold text-ink active:opacity-80">
+        Customise Home
+      </button>
+    </>
+  )
+
+  return (
+    <div ref={box}>
+      <div className="flex justify-end">
+        <StreakChip />
+      </div>
+      <HomePager overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
+      {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
+      {editing && <LayoutSheet onClose={() => setEditing(false)} />}
+    </div>
+  )
 }
