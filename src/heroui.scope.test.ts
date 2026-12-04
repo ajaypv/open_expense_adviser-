@@ -9,13 +9,13 @@ const files = (dir: string): string[] =>
     return statSync(p).isDirectory() ? files(p) : [p]
   })
 
-describe('HeroUI is used on the Insights page, and only there', () => {
-  it('is imported by the Insights page and by no other part of the app', () => {
+describe('HeroUI is used on the Insights page and the Health side, and nowhere else', () => {
+  it('is imported by the Insights page and the Health screens, and by no other part of the app', () => {
     const users = files('src')
       .filter((f) => /\.(tsx?|jsx?)$/.test(f) && !/\.test\./.test(f))
       .filter((f) => read(f).includes('@heroui/'))
       .map((f) => f.replace(/\\/g, '/'))
-    expect(users).toEqual(['src/screens/Insights.tsx'])
+    expect(users).toEqual(['src/health/react/HealthApp.tsx', 'src/screens/Insights.tsx'])
   })
 
   const css = read('src/heroui.css')
@@ -30,6 +30,7 @@ describe('HeroUI is used on the Insights page, and only there', () => {
       '@heroui/styles/components/alert.css',
       '@heroui/styles/components/toggle-button.css',
       '@heroui/styles/components/toggle-button-group.css',
+      '@heroui/styles/components/meter.css',
     ])
     expect(read('src/index.css')).not.toMatch(/@import ['"]@heroui\/styles['"]/)
     expect(read('src/index.css')).toContain("@import './heroui.css';")

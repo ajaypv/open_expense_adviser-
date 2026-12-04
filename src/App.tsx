@@ -59,6 +59,7 @@ import { PwaBanner } from './ui/PwaBanner'
 import { ScreenSkeleton } from './ui/ScreenSkeleton'
 import { SuggestionList } from './ui/SuggestionList'
 import { ToastProvider, useToast } from './ui/toast'
+import { AppModeProvider, useAppMode } from './ui/appMode'
 import { Intro } from './ui/Intro'
 import { Welcome } from './ui/Welcome'
 import { WhatsNew } from './ui/WhatsNew'
@@ -71,6 +72,8 @@ const loadInsights = () => import('./screens/Insights').then((m) => ({ default: 
 const loadSettings = () => import('./screens/Settings').then((m) => ({ default: m.Settings }))
 const Insights = lazy(loadInsights)
 const Settings = lazy(loadSettings)
+// The Health side (Health Connect, its screens and the 3D body) is only fetched the first time Health is switched on.
+const HealthApp = lazy(() => import('./health/react/HealthApp'))
 
 interface StartupProps {
   onReady?: () => void
@@ -79,7 +82,9 @@ interface StartupProps {
 export default function App({ onReady }: StartupProps) {
   return (
     <ToastProvider>
-      <Gate onReady={onReady} />
+      <AppModeProvider>
+        <Gate onReady={onReady} />
+      </AppModeProvider>
     </ToastProvider>
   )
 }
@@ -94,7 +99,17 @@ function Gate({ onReady }: StartupProps) {
   useEffect(() => {
     if (lock.locked) onReady?.()
   }, [lock.locked, onReady])
-  return lock.locked ? <LockScreen /> : <Shell onReady={onReady} />
+  const { mode } = useAppMode()
+  if (lock.locked) return <LockScreen />
+  // The app lock above covers both sides: nothing of Health is drawn behind it either.
+  if (mode === 'health') {
+    return (
+      <Suspense fallback={<ScreenSkeleton label="Health" />}>
+        <HealthApp onReady={onReady} />
+      </Suspense>
+    )
+  }
+  return <Shell onReady={onReady} />
 }
 
 type Sheet = { open: boolean; editing: LedgerTx | null; prefill: Suggestion | null; startKind: Transaction['kind'] }
