@@ -20,6 +20,18 @@ const write = (k: string, v: string) => { try { if (v) localStorage.setItem(k, v
 export const apiKey = { get: () => read(KEY_KEY), set: (v: string) => write(KEY_KEY, v.trim()), clear: () => { write(KEY_KEY, ''); write(MODEL_KEY, ''); } };
 export const modelOverride = { get: () => read(MODEL_KEY), set: (v: string) => write(MODEL_KEY, v.trim()) };
 
+// ---------- Vercel AI Gateway: an optional second way to reach a model, used by the chat ----------
+const GATEWAY_KEY = 'h2ai.gateway.key';
+const GATEWAY_MODEL = 'h2ai.gateway.model';
+export const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1';
+/** Models worth offering in the chat's picker, as the gateway names them (provider/model). The first is the one used until another is picked. */
+export const GATEWAY_MODELS = ['google/gemini-2.5-flash', 'google/gemini-2.5-flash-lite', 'google/gemini-3-flash', 'openai/gpt-5-mini', 'openai/gpt-5-nano', 'anthropic/claude-haiku-4.5'];
+/** The person's own AI Gateway key (they start with vck_). Kept only on this phone, like the Gemini one. */
+export const gatewayKey = { get: () => read(GATEWAY_KEY), set: (v: string) => write(GATEWAY_KEY, v.trim()), clear: () => write(GATEWAY_KEY, '') };
+export const gatewayModel = { get: () => read(GATEWAY_MODEL) || GATEWAY_MODELS[0], set: (v: string) => write(GATEWAY_MODEL, v.trim()) };
+/** The key the chat uses: the Gateway one when there is one, else the Gemini one. */
+export const chatKey = () => gatewayKey.get() || apiKey.get();
+
 export interface FoodItem { name: string; portion: string; calories: number; protein: number; carbs: number; fat: number }
 export interface FoodEstimate {
   name: string;
@@ -95,7 +107,38 @@ async function pickModel(key: string): Promise<string> {
   throw new GeminiError('No Gemini model is available for this key.', 404);
 }
 
-async function generate(key: string, parts: Part[], search: boolean) {
+/** One answer from the AI Gateway (OpenAI-style chat completions): the same parts, as text, images and files. */
+async function viaGateway(key: string, parts: Part[]) {
+  const content = parts.map((p) =>
+    'text' in p
+      ? { type: 'text', text: p.text }
+      : p.inlineData.mimeType === 'application/pdf'
+        ? { type: 'file', file: { filename: 'document.pdf', file_data: `data:application/pdf;base64,${p.inlineData.data}` } }
+        : { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } },
+  );
+  const res = await fetch(`${GATEWAY_URL}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: gatewayModel.get(), messages: [{ role: 'user', content }], temperature: 0.2 }),
+  });
+  const raw = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(raw); } catch { /* not JSON */ }
+  if (!res.ok) {
+    const msg: string = json?.error?.message ?? raw.slice(0, 200);
+    if (res.status === 401 || res.status === 403) throw new GeminiError('That AI Gateway key was not accepted. Check it, or paste a new one.', 403);
+    if (res.status === 402) throw new GeminiError('The AI Gateway account is out of credits. Add credits in the Vercel dashboard.', 402);
+    if (res.status === 429) throw new GeminiError('Too many requests to the AI Gateway. Wait a minute and try again.', 429);
+    throw new GeminiError(msg || `Request failed (${res.status})`, res.status);
+  }
+  const text: string = json?.choices?.[0]?.message?.content ?? '';
+  if (!text) throw new GeminiError('The AI Gateway returned no answer. Try again.', 0);
+  return { text, sources: [] as { title: string; uri: string }[] };
+}
+
+async function generate(key: string, parts: Part[], search: boolean, chat = false) {
+  // The chat goes through the AI Gateway when it has a key. A web search for nutrition needs Google's own search, so it never does.
+  if (chat && !search && gatewayKey.get()) return viaGateway(gatewayKey.get(), parts);
   const model = await pickModel(key);
   const body: Record<string, unknown> = {
     contents: [{ role: 'user', parts }],
@@ -124,8 +167,8 @@ async function generate(key: string, parts: Part[], search: boolean) {
 }
 
 /** One answer as JSON text, for the chat and document reading. Same key, model choice and error messages as the food estimates. */
-export async function askJson(key: string, parts: Part[]): Promise<string> {
-  return (await generate(key, parts, false)).text;
+export async function askJson(key: string, parts: Part[], chat = false): Promise<string> {
+  return (await generate(key, parts, false, chat)).text;
 }
 
 const n = (v: unknown) => {
@@ -158,8 +201,8 @@ export function parseEstimate(text: string, sources: { title: string; uri: strin
   };
 }
 
-export async function estimateFromPhoto(key: string, base64: string, note: string): Promise<FoodEstimate> {
-  const { text, sources } = await generate(key, [{ text: PHOTO_PROMPT(note) }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }], false);
+export async function estimateFromPhoto(key: string, base64: string, note: string, chat = false): Promise<FoodEstimate> {
+  const { text, sources } = await generate(key, [{ text: PHOTO_PROMPT(note) }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }], false, chat);
   return parseEstimate(text, sources);
 }
 

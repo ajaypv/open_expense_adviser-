@@ -10,21 +10,26 @@ import type { DeepKind } from './DeepDive'
 
 const tone = (kind: 'good' | 'warn' | 'bad') => STATUS_TONE[kind]
 
-/** What each gauge is about, as a small icon beside its name: it tells the three apart at a glance, and in the colour of its gauge. */
-const GAUGE_ICON: Record<DeepKind, IconName> = { sleep: 'moon', recovery: 'heart', activity: 'steps' }
+const GAUGES: Record<DeepKind, { icon: IconName; accent: string }> = {
+  sleep: { icon: 'moon', accent: 'var(--h-sleep)' },
+  recovery: { icon: 'heart', accent: 'var(--h-heart)' },
+  activity: { icon: 'steps', accent: 'var(--h-activity)' },
+}
 
 function Gauge({ kind, label, value, sub, pct, color, onOpen }: { kind: DeepKind; label: string; value: string; sub: string; pct: number; color: string; onOpen: (k: DeepKind) => void }) {
+  const { icon, accent } = GAUGES[kind]
   return (
-    <HCard className="min-w-0" label={`${label}: ${value}, ${sub}. See what is behind it.`} onClick={() => onOpen(kind)}>
-      <span className="flex items-center justify-between gap-1.5">
-        <span className="block min-w-0 truncate text-[0.8125rem] font-semibold text-ink-2">{label}</span>
-        <span aria-hidden="true" className="shrink-0" style={{ color }}>
-          <HealthIcon name={GAUGE_ICON[kind]} size={16} />
+    <HCard className="health-overview-gauge health-overview-press min-w-0" label={`${label}: ${value}, ${sub}. See what is behind it.`} onClick={() => onOpen(kind)}>
+      <span aria-hidden="true" className="flex items-center justify-between gap-1">
+        <span className="health-overview-icon grid size-8 shrink-0 place-items-center rounded-xl" style={{ color: accent }}>
+          <HealthIcon name={icon} size={16} />
         </span>
+        <span className="shrink-0 text-ink-2"><HealthIcon name="chevron" size={14} /></span>
       </span>
-      <b className="num mt-0.5 block text-[1.7rem] leading-tight tracking-tight text-ink">{value}</b>
-      <span className="block min-h-9 text-[0.8125rem] leading-snug text-ink-2">{sub}</span>
-      <div className="mt-1.5">
+      <span className="mt-2 block text-xs font-semibold text-ink-2">{label}</span>
+      <b className="num block text-[clamp(1.25rem,5vw,2rem)] leading-tight tracking-tight text-ink">{value}</b>
+      <span className="block min-h-8 text-xs leading-snug text-ink-2">{sub}</span>
+      <div className="health-overview-meter mt-1.5">
         <HMeter label={`${label}, ${value}, ${sub}`} fraction={pct} tone={color} />
       </div>
     </HCard>
@@ -42,7 +47,7 @@ export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: 
   const steps = d.byId.get('steps')?.today ?? null
   const goal = stepGoal()
   return (
-    <section aria-label="Sleep, recovery and activity" className="mt-4 grid grid-cols-3 gap-3">
+    <section aria-label="Sleep, recovery and activity" className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
       {score !== undefined ? (
         <Gauge kind="sleep" label="Sleep" value={String(score)} sub={sleepLabel(score)} pct={score / 100} color={tone(score >= 80 ? 'good' : score >= 60 ? 'warn' : 'bad')} onOpen={onOpen} />
       ) : night ? (

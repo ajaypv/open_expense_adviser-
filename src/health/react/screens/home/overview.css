@@ -1,0 +1,68 @@
+.health-overview-gauge > button {
+  padding: clamp(0.625rem, 3vw, 1rem);
+}
+
+.health-overview-icon {
+  background: color-mix(in srgb, currentColor 12%, var(--surface));
+}
+
+.health-overview-nutrition {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--h-nutrition) 9%, var(--surface)), var(--surface) 60%);
+}
+
+.health-overview-water {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--h-water) 9%, var(--surface)), var(--surface) 65%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes health-overview-enter {
+    from {
+      opacity: 0.55;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes health-overview-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+
+  .health-overview [data-overview-reveal='true']:not([data-overview-stagger]):not(:focus-within),
+  [data-overview-reveal='true'] .health-overview-gauge:not(:focus-within),
+  [data-overview-reveal='true'] .health-overview-macros > li {
+    animation: health-overview-enter 440ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--overview-delay, 0ms) backwards;
+  }
+
+  .health-overview-gauge:nth-child(2),
+  .health-overview-macros > li:nth-child(2) {
+    --overview-delay: 65ms;
+  }
+
+  .health-overview-gauge:nth-child(3),
+  .health-overview-macros > li:nth-child(3) {
+    --overview-delay: 130ms;
+  }
+
+  [data-overview-reveal='true'] .health-overview-meter .meter__fill {
+    transform-origin: left center;
+    animation: health-overview-fill 620ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--overview-delay, 0ms) backwards;
+  }
+
+  .health-overview-meter .meter__fill {
+    transition: width 440ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  }
+
+  .health-overview-press:where(button),
+  .health-overview-gauge > button {
+    transition: scale 160ms ease-out;
+  }
+
+  .health-overview-press:where(button):active,
+  .health-overview-gauge > button:active {
+    scale: 0.97;
+  }
+}

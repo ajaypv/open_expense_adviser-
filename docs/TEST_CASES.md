@@ -276,6 +276,14 @@ I checked that the tests can fail by planting ten bugs one at a time. All ten we
 | HOM-20 | The month graph | In that sheet, press Month, then Week | Month shows the month's day by day chart (its average, budget line, each day's categories, and the sentences about the pattern); it is the only place the days are drawn, since Home has no Day by day section; Week brings the week back. The hide amounts button on the card is not part of the headline button | Auto: `SpendingGraphSheet.flow`; look by eye |
 | HOM-21 | The category graph | In that sheet, press Category | The month cut into what it went on, under "Where November went": a ring in the categories' colours and under it each category with its icon, share and amount; pressing a piece or a name closes the sheet and opens that category's expenses in Activity; with nothing spent the month it says "Nothing spent in November yet." and draws nothing; Week brings the week back | Auto: `SpendingGraphSheet.flow`, `CategoryDonut.flow`; look by eye |
 
+### Health Home: Overview
+
+| ID | Check | Steps | Expected | Auto |
+|---|---|---|---|---|
+| HOV-1 | Daily snapshot | Open Health Overview, then pick an earlier date | The heading reflects the picked day. Sleep, Recovery and Activity open their details and appear only for today. Calories and macros are visible together, and Food log opens directly. | Auto: `Home.flow`; device |
+| HOV-2 | Water goal | Add water to reach the goal, then undo the last glass | The amount, meter and goal status update immediately. The controls fit on a narrow phone. | Auto: `Home.flow`; device |
+| HOV-3 | Scroll and reduced motion | Scroll down and back up, then repeat with reduced motion enabled | Cards rise in as they enter view without replaying on scroll-back. With reduced motion, the cards and progress meters appear without these effects. | Auto: `Home.flow` (reveal trigger); device |
+
 ## 7. Month picker
 
 | ID | Check | Steps | Expected | Auto |

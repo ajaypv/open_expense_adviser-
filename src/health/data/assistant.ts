@@ -79,13 +79,13 @@ export async function chat(key: string, history: Turn[], text: string): Promise<
   const meds = ctxOn('records') ? activeMedications().map((m) => m.name) : [];
   const past = history.slice(-6).map((t) => `${t.who === 'you' ? 'User' : 'Assistant'}: ${t.text}`).join('\n');
   const parts: Part[] = [{ text: `${RULES}\n\nToday is ${new Date().toISOString().slice(0, 10)}. Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}` }];
-  return parseReply(await askJson(key, parts));
+  return parseReply(await askJson(key, parts, true));
 }
 
 export async function readDocument(key: string, base64: string, mime: string): Promise<Reply> {
   if (DEMO && !key) return demoDocument();
   const parts: Part[] = [{ text: `${RULES}\n\n${DOC_RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.` }, { inlineData: { mimeType: mime, data: base64 } }];
-  return parseReply(await askJson(key, parts));
+  return parseReply(await askJson(key, parts, true));
 }
 
 // ---------- canned answers so the screens can be previewed on a computer with ?demo ----------

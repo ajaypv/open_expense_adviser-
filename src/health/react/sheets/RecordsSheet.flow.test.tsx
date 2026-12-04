@@ -55,7 +55,8 @@ describe('Medicines and notes', () => {
     expect(R.medications()).toMatchObject([{ name: 'Metformin', dose: '500 mg', kind: 'medicine', times: ['08:00'], source: 'manual' }])
     const list = screen.getByRole('list', { name: 'Medicines and supplements' })
     expect(within(list).getByText('Metformin')).toBeInTheDocument()
-    expect(within(list).getByText(/500 mg · .*8.*00/)).toBeInTheDocument()
+    expect(within(list).getByText('500 mg')).toBeInTheDocument()
+    expect(within(list).getByText(/8.*00/)).toBeInTheDocument()
   })
 
   it('opens straight on the form, filled in, when asked to (the chat and the next step do)', () => {
@@ -97,12 +98,14 @@ describe('Medicines and notes', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(R.healthNotes()).toMatchObject([{ title: 'Sprained ankle', region: 'bones', kind: 'injury', status: 'active' }])
     const list = screen.getByRole('list', { name: 'Injuries and conditions' })
-    expect(within(list).getByText(/Bones · since/)).toBeInTheDocument()
+    expect(within(list).getByText('Bones')).toBeInTheDocument()
+    expect(within(list).getByText('Active')).toBeInTheDocument()
+    expect(within(list).getByText(/^Since /)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Edit Sprained ankle/ }))
     await user.click(screen.getByRole('button', { name: 'Mark as resolved' }))
     expect(R.healthNotes()[0].status).toBe('resolved')
-    expect(within(screen.getByRole('list', { name: 'Injuries and conditions' })).getByText(/· resolved/)).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Injuries and conditions' })).getByText('Resolved')).toBeInTheDocument()
   })
 
   it('asks before deleting everything, and then deletes it', async () => {

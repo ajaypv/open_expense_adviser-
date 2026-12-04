@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import '../../../test/dom'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, configure } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The chat sheet loads the shadcn parts the first time it opens, which is slow when the whole suite runs at once.
 vi.setConfig({ testTimeout: 40_000 })
+configure({ asyncUtilTimeout: 10_000 })
 import { setNotifier } from '../../core/notify'
 import * as Food from '../../data/food'
 import * as R from '../../data/records'
@@ -37,7 +38,7 @@ const EGGS = { type: 'log_meal', name: 'Two eggs and toast', calories: 320, prot
 async function open(props: Record<string, unknown> = {}) {
   const user = userEvent.setup()
   render(<Shell open="chat" props={props} />)
-  await screen.findByRole('heading', { name: 'Ask or log' }, { timeout: 20000 })
+  await screen.findByRole('heading', { name: 'Ask or log' }, { timeout: 30_000 })
   return user
 }
 
@@ -127,14 +128,37 @@ describe('Ask or log', () => {
 
   it('asks for the key when there is none, and will not send without it', async () => {
     const user = await open()
-    expect(screen.getByText('Add your Gemini key to use the chat. It is saved only on this phone.')).toBeInTheDocument()
+    expect(screen.getByText('Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone.')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'hello')
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(toasts).toContain('Add your Gemini key first.')
-    await user.type(screen.getByLabelText('Gemini API key'), 'abc')
+    expect(toasts).toContain('Add your AI Gateway or Gemini key first.')
+    await user.type(screen.getByLabelText('AI Gateway or Gemini API key'), 'abc')
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(localStorage.getItem('h2ai.gemini.key')).toBe('abc')
-    expect(screen.queryByLabelText('Gemini API key')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('AI Gateway or Gemini API key')).not.toBeInTheDocument()
+  })
+
+  it('keeps a vck_ key as the AI Gateway key and sends the chat through the gateway', async () => {
+    const sent: { url: string; auth: string | null; body: { model: string; messages: { content: unknown }[] } }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        sent.push({ url: String(url), auth: new Headers(init?.headers).get('authorization'), body: JSON.parse(String(init?.body)) })
+        return new Response(JSON.stringify({ choices: [{ message: { content: reply('Via the gateway.') } }] }), { status: 200 })
+      }),
+    )
+    const user = await open()
+    await user.type(screen.getByLabelText('AI Gateway or Gemini API key'), 'vck_test123')
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(localStorage.getItem('h2ai.gateway.key')).toBe('vck_test123')
+    expect(localStorage.getItem('h2ai.gemini.key')).toBeNull()
+
+    await user.type(screen.getByLabelText('Message'), 'hello{Enter}')
+    expect(await screen.findByText('Via the gateway.')).toBeInTheDocument()
+    expect(sent[0].url).toBe('https://ai-gateway.vercel.sh/v1/chat/completions')
+    expect(sent[0].auth).toBe('Bearer vck_test123')
+    expect(sent[0].body.model).toBe('google/gemini-2.5-flash')
+    expect(JSON.stringify(sent[0].body.messages)).toContain('hello')
   })
 })
 

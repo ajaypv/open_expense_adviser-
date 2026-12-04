@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../../../../test/dom'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DAY, dayKey, startOfDay } from '../../../core/util'
 import * as Food from '../../../data/food'
@@ -8,6 +8,7 @@ import type { AppData } from '../../../data/health'
 import type { Insights, Trends } from '../../../data/insights'
 import type { MetricResult, SleepSession } from '../../../data/types'
 import type { Walking } from '../../../data/walking'
+import { addWater } from '../../../data/water'
 import { HealthUiProvider, useHealthUi } from '../../HealthUi'
 import Home from '../Home'
 import { homeUi } from './homeData'
@@ -107,11 +108,13 @@ describe('Home: the day strip', () => {
     meal(1, 'Yesterday curry', 520)
     meal(0, 'Today toast', 180)
     mount()
+    expect(screen.getByRole('heading', { name: 'Today at a glance' })).toBeInTheDocument()
     expect(screen.getByText('Recently logged')).toBeInTheDocument()
     expect(screen.getByText('Today toast')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Sleep, recovery and activity' })).toBeInTheDocument()
 
     fireEvent.click(strip().getAllByRole('button')[4])
+    expect(screen.getByRole('heading', { name: 'Day at a glance' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /^Logged \w+day/ })).toBeInTheDocument()
     expect(screen.getByText('Yesterday curry')).toBeInTheDocument()
     expect(screen.queryByText('Today toast')).toBeNull()
@@ -172,21 +175,18 @@ describe('Home: the three rings', () => {
 describe('Home: food and water', () => {
   const food = () => within(screen.getByRole('region', { name: 'Food and water' }))
 
-  it('shows calories left, and turns over to protein, carbs and fat when tapped', () => {
+  it('shows calories and macros together, and opens the food log directly', () => {
     meal(0, 'Lunch', 600)
     mount()
     expect(food().getByText('Calories left')).toBeInTheDocument()
     expect(food().getByText('1,400')).toBeInTheDocument() // 2,000 less 600
     expect(food().getByText('600 eaten of 2,000')).toBeInTheDocument()
-    // The back is out of reach until the card is turned over.
-    expect(food().queryByRole('button', { name: 'Back to calories' })).toBeNull()
-    fireEvent.click(food().getByRole('button', { name: /^Calories left: 1,400, 600 eaten of 2,000\. Show protein, carbs and fat$/ }))
+    expect(food().getByRole('meter', { name: 'Calories, 600 eaten of 2,000' })).toHaveAttribute('aria-valuenow', '30')
     expect(food().getByText('Protein left')).toBeInTheDocument()
     expect(food().getByText('Carbs left')).toBeInTheDocument()
     expect(food().getByText('Fat left')).toBeInTheDocument()
-    expect(food().getByRole('button', { name: 'Food log' })).toBeInTheDocument()
-    fireEvent.click(food().getByRole('button', { name: 'Back to calories' }))
-    expect(food().queryByRole('button', { name: 'Back to calories' })).toBeNull()
+    fireEvent.click(food().getByRole('button', { name: 'Food log' }))
+    expect(probe()).toMatch(/\|food$/)
   })
 
   it('says over when the goal is passed', () => {
@@ -210,11 +210,53 @@ describe('Home: food and water', () => {
     expect(within(three).getByRole('meter', { name: 'Water, 250 of 2,000 ml' })).toBeInTheDocument()
   })
 
+  it('marks the water goal reached only while it is met', () => {
+    addWater(now, 1750)
+    mount()
+    const water = within(screen.getByRole('region', { name: 'Water' }))
+    expect(water.getByText('87% of goal')).toBeInTheDocument()
+    fireEvent.click(water.getByRole('button', { name: 'Add 250 ml of water' }))
+    expect(water.getByText('Goal reached')).toBeInTheDocument()
+    fireEvent.click(water.getByRole('button', { name: 'Remove 250 ml of water' }))
+    expect(water.queryByText('Goal reached')).not.toBeInTheDocument()
+  })
+
   it('opens the activity tab from the activity ring', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Activity: 6\.2k/ }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Activity' })).getByRole('button', { name: 'Open Activity' }))
     expect(probe()).toMatch(/^activity\|/)
+  })
+
+  describe('Home: Overview scroll motion', () => {
+    it('reveals sections only once enough of them is in view, without hiding their controls', () => {
+      type Entry = Pick<IntersectionObserverEntry, 'isIntersecting' | 'intersectionRatio'>
+      const observers = new Map<Element, { enter: (ratio: number) => void; disconnect: () => void }>()
+      vi.stubGlobal('IntersectionObserver', class {
+        disconnect = vi.fn()
+        constructor(private readonly callback: (entries: Entry[]) => void) {}
+        observe(element: Element) {
+          observers.set(element, {
+            enter: (ratio) => this.callback([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]),
+            disconnect: this.disconnect,
+          })
+        }
+      })
+
+      try {
+        mount()
+        const card = screen.getByRole('button', { name: 'Food log' }).closest('[data-overview-reveal]')!
+        const observer = observers.get(card)!
+        act(() => observer.enter(0.03))
+        expect(card).toHaveAttribute('data-overview-reveal', 'false')
+        expect(observer.disconnect).not.toHaveBeenCalled()
+        act(() => observer.enter(0.2))
+        expect(card).toHaveAttribute('data-overview-reveal', 'true')
+        expect(observer.disconnect).toHaveBeenCalled()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
   })
 })
 

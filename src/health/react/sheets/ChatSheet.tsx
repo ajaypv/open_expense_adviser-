@@ -20,7 +20,7 @@ import { toast } from '../../core/notify'
 import { DEMO, errText } from '../../core/util'
 import { chat, readDocument } from '../../data/assistant'
 import type { Action, Turn } from '../../data/assistant'
-import { GEMINI_MODELS, apiKey, demoEstimate, estimateFromPhoto, modelOverride, photoToJpeg } from '../../data/gemini'
+import { GATEWAY_MODELS, GEMINI_MODELS, chatKey, demoEstimate, estimateFromPhoto, gatewayKey, gatewayModel, modelOverride, photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate, Packed } from '../../data/gemini'
 import * as R from '../../data/records'
 import { HealthIcon } from '../../ui/HealthIcon'
@@ -89,27 +89,30 @@ function SendButton({ thinking, text }: { thinking: boolean; text: string }) {
 /** Which Gemini model answers: the automatic pick (the newest this key can use), or one of the usual ones. */
 function ModelPick() {
   const [open, setOpen] = useState(false)
-  const [model, setModel] = useState(() => modelOverride.get())
+  // With an AI Gateway key the picker is the gateway's models; without, Gemini's own.
+  const gateway = !!gatewayKey.get()
+  const [model, setModel] = useState(() => (gateway ? gatewayModel.get() : modelOverride.get()))
   const choose = (id: string) => {
     haptics.select()
-    modelOverride.set(id)
+    if (gateway) gatewayModel.set(id)
+    else modelOverride.set(id)
     setModel(id)
     setOpen(false)
   }
   return (
     <ModelSelector open={open} onOpenChange={setOpen}>
       <ModelSelectorTrigger asChild>
-        <PromptInputButton aria-label="Choose the Gemini model" className="min-h-11 rounded-full px-3">
+        <PromptInputButton aria-label="Choose the model" className="min-h-11 rounded-full px-3">
           <SparklesIcon size={16} />
           <ModelSelectorName>{model || 'Automatic'}</ModelSelectorName>
         </PromptInputButton>
       </ModelSelectorTrigger>
-      <ModelSelectorContent title="Gemini model">
+      <ModelSelectorContent title={gateway ? 'AI Gateway model' : 'Gemini model'}>
         <ModelSelectorInput placeholder="Search models…" />
         <ModelSelectorList>
           <ModelSelectorEmpty>No models found.</ModelSelectorEmpty>
-          <ModelSelectorGroup heading="Gemini">
-            {['', ...GEMINI_MODELS].map((id) => (
+          <ModelSelectorGroup heading={gateway ? 'Vercel AI Gateway' : 'Gemini'}>
+            {(gateway ? GATEWAY_MODELS : ['', ...GEMINI_MODELS]).map((id) => (
               <ModelSelectorItem key={id || 'auto'} value={id || 'automatic'} onSelect={() => choose(id)}>
                 <ModelSelectorName>{id || 'Automatic (newest this key can use)'}</ModelSelectorName>
                 {model === id ? <CheckIcon className="ml-auto size-4" /> : <span className="ml-auto size-4" />}
@@ -129,7 +132,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   const [text, setText] = useState('')
   const [thinking, setThinking] = useState(false)
   const [hints, setHints] = useState(true)
-  const [hasKey, setHasKey] = useState(() => !!apiKey.get())
+  const [hasKey, setHasKey] = useState(() => !!chatKey())
   const nextId = useRef(1)
   const history = useRef<Turn[]>([])
   const doc = useRef<DocState | null>(null)
@@ -164,9 +167,9 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
 
   async function ask(said: string) {
     if (busy.current || !said.trim()) return
-    const key = apiKey.get()
+    const key = chatKey()
     if (!key && !DEMO) {
-      toast('Add your Gemini key first.')
+      toast('Add your AI Gateway or Gemini key first.')
       return
     }
     busy.current = true
@@ -206,9 +209,9 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   }
 
   async function transmit(f: File, kind: Kind, small: Packed | null) {
-    const key = apiKey.get()
+    const key = chatKey()
     if (!key && !DEMO) {
-      toast('Add your Gemini key first.')
+      toast('Add your AI Gateway or Gemini key first.')
       return
     }
     busy.current = true
@@ -217,7 +220,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
     const wait = push(kind === 'meal' ? { kind: 'typing', label: 'Estimating the meal', steps: MEAL_STEPS } : { kind: 'typing', label: 'Reading the document' })
     try {
       if (kind === 'meal') {
-        const est = DEMO && !key ? await demoEstimate(false, '') : await estimateFromPhoto(key, small!.base64, '')
+        const est = DEMO && !key ? await demoEstimate(false, '') : await estimateFromPhoto(key, small!.base64, '', true)
         drop(wait)
         history.current.push({ who: 'assistant', text: `Meal photo: ${est.name}, about ${Math.round(est.calories)} kcal.` })
         push({ kind: 'bubble', who: 'assistant', text: `${est.name}: about ${Math.round(est.calories)} kcal (${est.confidence} confidence). Change an amount if it is off, then save.` })
@@ -279,23 +282,23 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   }
 
   return (
-    <HSheet open onClose={onClose} title="Ask or log" variant="page">
+    <HSheet open onClose={onClose} title="Ask or log" variant="page" fill>
       {/* `ai-scope` gives the AI Elements parts the app's own colours (see index.css). */}
       <PortalRoot.Provider value={root}>
-      <div ref={setRoot} className="ai-scope flex flex-col gap-3 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+      <div ref={setRoot} className="ai-scope flex min-h-0 flex-1 flex-col gap-2.5">
         {!DEMO && !hasKey && (
-          <KeyBox lead="Add your Gemini key to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
+          <KeyBox chat lead="Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
         )}
 
-        <Conversation aria-label="Conversation" className="h-[52dvh] min-h-64 rounded-3xl bg-surface-2/60">
-          <ConversationContent className="gap-4 p-3.5">
+        <Conversation aria-label="Conversation" className="min-h-0 flex-1">
+          <ConversationContent className="gap-3 px-0.5 py-1">
             {items.map((it) => {
               switch (it.kind) {
                 case 'bubble': {
                   const mine = it.who === 'you'
                   return (
                     <Message key={it.id} from={mine ? 'user' : 'assistant'} className="max-w-[90%]">
-                      <MessageContent className={cn('text-base leading-snug text-ink', mine && 'rounded-2xl rounded-br-md px-4 py-2.5 group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground', !mine && 'rounded-2xl rounded-bl-md bg-surface px-4 py-2.5 shadow-[0_0_0_1px_var(--ring)]')}>
+                      <MessageContent className={cn('text-[0.9375rem] leading-snug text-ink', mine && 'rounded-2xl rounded-br-md px-4 py-2.5 group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground', !mine && 'rounded-2xl rounded-bl-md bg-surface px-4 py-2.5 shadow-[0_0_0_1px_var(--ring)]')}>
                         {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-xl object-cover" />}
                         {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
                         {it.note && <p className="text-sm text-muted-foreground">{it.note}</p>}
@@ -377,7 +380,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
               placeholder="I had two eggs and toast…"
               value={text}
               onChange={(e) => setText(e.currentTarget.value)}
-              className="min-h-14 text-base"
+              className="min-h-12 text-base"
             />
           </PromptInputBody>
           <PromptInputFooter>
@@ -403,7 +406,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
             <SendButton thinking={thinking} text={text} />
           </PromptInputFooter>
         </PromptInput>
-        <p className="text-xs text-ink-2">{FREE_TIER_NOTICE}</p>
+        <p className="text-[0.6875rem] leading-snug text-ink-2">{FREE_TIER_NOTICE}</p>
       </div>
       </PortalRoot.Provider>
     </HSheet>

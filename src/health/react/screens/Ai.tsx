@@ -11,7 +11,7 @@ import { BTN, CARD } from '@/lib/look'
 import { cn } from '@/lib/utils'
 import { KeyRoundIcon } from 'lucide-react'
 import { haptics } from '../../core/haptics'
-import { apiKey } from '../../data/gemini'
+import { chatKey, gatewayKey } from '../../data/gemini'
 import { HealthIcon } from '../../ui/HealthIcon'
 import type { IconName } from '../../ui/icons'
 import { bodyUi } from '../body/bodyState'
@@ -47,16 +47,17 @@ export default function AiScreen() {
   const { data, version } = useHealth()
   const { openSheet, setTab } = useHealthUi()
   void version // the key line below is read again when the key was changed elsewhere
-  const hasKey = !!apiKey.get()
+  const gateway = !!gatewayKey.get()
+  const hasKey = !!chatKey()
 
   return (
     <div className="ai-scope">
       <Card className={CARD}>
         <CardHeader className="gap-1">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
             <h2 className="type-title text-ink">Your health assistant</h2>
             <Badge variant={hasKey ? 'secondary' : 'outline'} className="shrink-0 rounded-full px-2.5 py-1 text-xs">
-              {hasKey ? 'Gemini key saved' : 'Key needed'}
+              {hasKey ? (gateway ? 'AI Gateway key saved' : 'Gemini key saved') : 'Key needed'}
             </Badge>
           </div>
           <CardDescription className="text-base text-ink-2">Log meals, read reports and get a plain read of your day.</CardDescription>
@@ -68,28 +69,28 @@ export default function AiScreen() {
               haptics.tap()
               openSheet('chat', { start: 'type' })
             }}
-            className="h-12 w-full justify-start gap-3 rounded-full px-4 text-base font-normal text-ink-2 shadow-[inset_0_0_0_1px_var(--edge)]"
+            className="h-12 w-full min-w-0 justify-start gap-3 rounded-full px-4 text-base font-normal text-ink-2 shadow-[inset_0_0_0_1px_var(--edge)]"
           >
             <span aria-hidden="true" className="flex text-ink">
               <HealthIcon name="sparkles" size={18} />
             </span>
-            <span className="flex-1 text-left">Ask or log anything…</span>
+            <span className="min-w-0 flex-1 truncate text-left">Ask or log anything…</span>
             <span aria-hidden="true" className="flex text-ink">
               <HealthIcon name="send" size={18} />
             </span>
           </Button>
           {hasKey ? (
-            <p className="text-sm text-ink-2">Using your Gemini key. Photos are made small on your phone before they are sent.</p>
+            <p className="text-sm text-ink-2">{gateway ? 'The chat uses your Vercel AI Gateway key.' : 'Using your Gemini key.'} Photos are made small on your phone before they are sent.</p>
           ) : (
             <Alert className="rounded-2xl border-0 bg-surface-2! text-ink">
               <KeyRoundIcon />
-              <AlertDescription className="text-sm text-ink-2">You need a free Gemini key to use these. The chat will ask for it once and keep it on this phone.</AlertDescription>
+              <AlertDescription className="text-sm text-ink-2">You need an AI Gateway or free Gemini key to use these. The chat will ask for it once and keep it on this phone.</AlertDescription>
             </Alert>
           )}
         </CardContent>
       </Card>
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
         <Tile icon="camera" title="Photo of a meal" sub="Take a picture, get calories" onClick={() => openSheet('chat', { start: 'meal' })} />
         <Tile icon="file" title="Prescription or report" sub="Read a photo or PDF" onClick={() => openSheet('chat', { start: 'doc' })} />
       </div>

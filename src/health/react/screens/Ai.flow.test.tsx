@@ -26,7 +26,7 @@ describe('The AI page', () => {
   it('says what the assistant does and whether a key is saved', () => {
     mount()
     expect(screen.getByRole('heading', { name: 'Your health assistant' })).toBeInTheDocument()
-    expect(screen.getByText(/You need a free Gemini key to use these/)).toBeInTheDocument()
+    expect(screen.getByText(/You need an AI Gateway or free Gemini key to use these/)).toBeInTheDocument()
   })
 
   it('says a key is in use once one is saved', () => {

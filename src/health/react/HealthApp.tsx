@@ -1,6 +1,6 @@
 /**
- * The Health side of the app: its header (on Home the strip of days, then Refresh and More), the one bar at the bottom (Home, Heart, Sleep, Activity, AI, the
- * Money switch, and Scan), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
+ * The Health side of the app: its header (on Home the strip of days, then Refresh and More), the one bar at the bottom (Home, Vitals, AI, the
+ * Money switch, and Scan; Vitals is heart, sleep and activity on one page, with a switch at its top), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType, type LazyExoticComponent } from 'react'
@@ -14,7 +14,8 @@ import './../health.css'
 import { WeekStrip } from './screens/home/WeekStrip'
 import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
-import { HealthBottomNav, TAB_TITLES } from './nav'
+import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
+import { VitalsSwitch } from './VitalsSwitch'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { HIconButton } from './ui'
@@ -100,6 +101,12 @@ function HealthShell({ onReady }: Props) {
             {ready && <HIconButton icon="more" label="More" onClick={() => setTab('more')} />}
           </div>
         </header>
+
+        {ready && isVitals(tab) && (
+          <div className="mt-4">
+            <VitalsSwitch tab={tab} onSelect={setTab} />
+          </div>
+        )}
 
         {ready ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>

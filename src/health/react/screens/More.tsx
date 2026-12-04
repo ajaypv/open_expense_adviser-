@@ -19,6 +19,7 @@ import { registerRecordActions } from '../body/actions'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi, type SheetId } from '../HealthUi'
 import { HButton, HCard, HSection } from '../ui'
+import { GatewaySettings } from './more/GatewaySettings'
 import { GeminiSettings } from './more/GeminiSettings'
 import { RemindersCard } from './more/Reminders'
 import { Small, Switch } from './more/common'
@@ -105,6 +106,7 @@ export default function MoreScreen() {
       </HSection>
 
       <HSection title="AI">
+        <GatewaySettings />
         <GeminiSettings />
       </HSection>
 

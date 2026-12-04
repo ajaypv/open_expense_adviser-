@@ -1,6 +1,6 @@
 /**
  * Home: the 3D body preview at the very top (open with the app, then minimised beside Refresh), the week strip, then (in the order the
- * person chose) the three rings, food and water, the AI read of the day and the meals logged. Each thing is here once: the daily check-in is
+ * person chose) the daily metrics, food and water, the AI read of the day and the meals logged. Each thing is here once: the daily check-in is
  * on the Next page, and the detail of heart, sleep and activity is in their own tabs. A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
@@ -25,9 +25,13 @@ import { LayoutSheet } from './home/LayoutSheet'
 import { MealList } from './home/MealList'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
+import { OverviewReveal } from './home/OverviewReveal'
 import { homeUi, savedHomeView, saveHomeView, showBodyPart, streak, useHomeUi } from './home/homeData'
 import type { HomeView } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
+import './home/overview.css'
+
+const overviewDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
 /**
  * Remembers which of the two pages was last open (the Overview or the Timeline), as the old app did. The pager does not say when it
@@ -111,15 +115,20 @@ export default function HomeScreen() {
   }
 
   const overview = (
-    <>
+    <div className="health-overview">
+      <header className="mt-5">
+        <p className="text-xs font-semibold tracking-widest text-ink-2 uppercase">Health snapshot</p>
+        <h1 className="mt-1 text-[1.65rem] font-bold leading-tight tracking-tight text-ink">{isToday ? 'Today at a glance' : 'Day at a glance'}</h1>
+        <time dateTime={dayKey(day)} className="mt-1 block text-sm text-ink-2">{overviewDate.format(day)}</time>
+      </header>
       {parts.map((k) => (
-        <div key={k}>{shown[k]}</div>
+        k === 'pager' ? <div key={k}>{shown[k]}</div> : <OverviewReveal key={k} stagger={k === 'rings'}>{shown[k]}</OverviewReveal>
       ))}
       {parts.length === 0 && <Note className="mt-4">No data found in this range yet. Make sure your watch or fitness app is writing to Health Connect, then refresh.</Note>}
-      <button type="button" onClick={() => setEditing(true)} className="mx-auto mt-5 block min-h-11 rounded-full bg-surface-2 px-5 text-sm font-semibold text-ink active:opacity-80">
+      <button type="button" onClick={() => setEditing(true)} className="health-overview-press mx-auto mt-5 block min-h-11 rounded-full bg-surface-2 px-5 text-sm font-semibold text-ink active:opacity-80">
         Customise Home
       </button>
-    </>
+    </div>
   )
 
   return (
