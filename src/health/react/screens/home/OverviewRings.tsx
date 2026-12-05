@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { BTN, CARD } from '@/lib/look'
 import { cn } from '@/lib/utils'
+import { useSeen } from '../../../../ui/motion'
 import { dayKey } from '../../../core/util'
 import { haptics } from '../../../core/haptics'
 import type { AppData } from '../../../data/health'
@@ -13,6 +14,8 @@ import { stepGoal } from '../../../data/walking'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import type { IconName } from '../../../ui/icons'
 import { STATUS_TONE } from '../../kit'
+import { WakeBars } from '../../kit/WakeBars'
+import { BeamStage } from './BeamStage'
 import type { DeepKind } from './DeepDive'
 
 const tone = (kind: 'good' | 'warn' | 'bad') => STATUS_TONE[kind]
@@ -45,7 +48,7 @@ interface Detail {
 const width = (pct: number) => `${Math.max(3, Math.round(Math.min(1, Math.max(0, pct)) * 100))}%`
 
 /** One line of the list: a small grey icon, the name, the figure in bold with a word beside it, and a thin bar in the colour of how it is going. */
-function Row({ r, open, controls, delay, onToggle, children }: { r: Reading; open: boolean; controls: string; delay: number; onToggle: () => void; children?: React.ReactNode }) {
+function Row({ r, open, controls, active, onToggle, children }: { r: Reading; open: boolean; controls: string; active: boolean; onToggle: () => void; children?: React.ReactNode }) {
   const { icon, title } = ROWS[r.kind]
   return (
     <li>
@@ -72,14 +75,8 @@ function Row({ r, open, controls, delay, onToggle, children }: { r: Reading; ope
             <HealthIcon name="chevron" size={16} />
           </span>
         </span>
-        <span aria-hidden="true" className="mt-2.5 block h-1 overflow-hidden rounded-full bg-surface-2">
-          <motion.span
-            className="block h-full origin-left rounded-full"
-            style={{ background: r.color, width: width(r.pct) }}
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.7, ease: EASE, delay }}
-          />
+        <span aria-hidden="true" className="mt-2 block">
+          <WakeBars fraction={r.pct} color={r.color} active={active} loop />
         </span>
       </motion.button>
       {children}
@@ -146,6 +143,7 @@ function Panel({ id, r, detail, onMore }: { id: string; r: Reading; detail: Deta
  */
 export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const [open, setOpen] = useState<DeepKind | null>(null)
+  const [watch, seen] = useSeen(0.3)
   const panelId = useId()
   const score = d.insights?.sleep?.score
   const night = d.sleep[0]
@@ -207,20 +205,20 @@ export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: 
 
   return (
     <MotionConfig reducedMotion="user">
-      <section aria-label="Sleep, recovery and activity" className="mt-8">
-        <Card className={cn(CARD, 'gap-0')}>
+      <BeamStage label="Sleep, recovery and activity">
+        <Card ref={watch as never} className={cn(CARD, 'gap-0')}>
           <CardContent className="px-4">
             <p className="text-[0.9375rem] text-ink-2">How you are doing</p>
             <h2 className="mt-0.5 text-[1.75rem] font-medium leading-tight tracking-tight text-ink">{headline}</h2>
             <p className="mt-1 text-[0.9375rem] text-ink-2">{caption}</p>
             <ul className="mt-3">
-              {readings.map((r, i) => (
+              {readings.map((r) => (
                 <Row
                   key={r.kind}
                   r={r}
                   open={open === r.kind}
                   controls={`${panelId}-${r.kind}`}
-                  delay={0.1 + i * 0.08}
+                  active={seen}
                   onToggle={() => {
                     haptics.select()
                     setOpen((cur) => (cur === r.kind ? null : r.kind))
@@ -232,7 +230,7 @@ export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: 
             </ul>
           </CardContent>
         </Card>
-      </section>
+      </BeamStage>
     </MotionConfig>
   )
 }

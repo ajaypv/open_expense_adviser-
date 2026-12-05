@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import LightRays from './LightRays'
 
 /** Dark when the page is: forced by the theme setting, or left to the phone's own setting. */
-const pageIsDark = () => {
+export const pageIsDark = () => {
   const forced = document.documentElement.dataset.theme
   if (forced === 'dark') return true
   if (forced === 'light') return false

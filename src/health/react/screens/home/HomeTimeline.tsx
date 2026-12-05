@@ -21,6 +21,7 @@ import { widthFor } from '../../../../ui/river'
 import { DateChip, River, Spine } from '../../../../ui/TimelineSpine'
 import { useLineScroll } from '../../../../ui/useLineScroll'
 import { useVersion } from '../../kit/useVersion'
+import { WakeBars } from '../../kit/WakeBars'
 import { DAYS, STEP, collectDays, colourOf, daysAvailable, shareOf, timelineRows, verdictOf, type HealthDay, type TimelineRow } from './timelineLogic'
 
 interface Props {
@@ -45,7 +46,7 @@ const delayOf = (ms: number): CSSProperties => ({ '--d': `${ms}ms` }) as CSSProp
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** One measurement of a day: its name, the figure written out against what it aims for, and a bar that is drawn from the left when seen. */
-function Measure({ label, icon, value, of, pct, tone, delay }: { label: string; icon: IconName; value: ReactNode; of: string; pct: number; tone: string; delay: number }) {
+function Measure({ label, icon, value, of, pct, tone, active }: { label: string; icon: IconName; value: ReactNode; of: string; pct: number; tone: string; active: boolean }) {
   return (
     <span data-measure={label} className="mt-3 block first:mt-3.5">
       <span className="flex items-center justify-between gap-3 text-sm">
@@ -60,8 +61,8 @@ function Measure({ label, icon, value, of, pct, tone, delay }: { label: string; 
           <span className="text-ink-2">{` ${of}`}</span>
         </span>
       </span>
-      <span aria-hidden="true" className="mt-1 block h-2.5 overflow-hidden rounded-full bg-surface-2">
-        <span className="ai-bar-right block h-full rounded-full" style={{ width: `${Math.max(2, Math.round(Math.min(1, pct) * 100))}%`, background: tone, ...delayOf(delay) }} />
+      <span aria-hidden="true" className="mt-1.5 block">
+        <WakeBars fraction={pct} color={tone} active={active} bars={24} height={16} restHeight={8} />
       </span>
     </span>
   )
@@ -141,10 +142,10 @@ function DayRowBase({ day, goal, kcalGoal, color, next, edge, wFrom, wTo, onPick
                   </span>
                 </span>
               </span>
-              {steps !== null && <Measure label="Steps" icon="steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--h-activity)" delay={250} />}
-              {sleep !== null && <Measure label="Sleep" icon="moon" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--h-sleep)" delay={340} />}
-              {day.kcal > 0 && <Measure label="Meals" icon="food" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--h-nutrition)" delay={430} />}
-              {day.water > 0 && <Measure label="Water" icon="droplet" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--h-water)" delay={520} />}
+              {steps !== null && <Measure label="Steps" icon="steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--h-activity)" active={seen} />}
+              {sleep !== null && <Measure label="Sleep" icon="moon" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--h-sleep)" active={seen} />}
+              {day.kcal > 0 && <Measure label="Meals" icon="food" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--h-nutrition)" active={seen} />}
+              {day.water > 0 && <Measure label="Water" icon="droplet" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--h-water)" active={seen} />}
               {day.resting !== null && (
                 <span data-measure="Resting" className="mt-3 flex items-center justify-between gap-3 text-sm">
                   <span className="flex items-center gap-2 text-ink-2">

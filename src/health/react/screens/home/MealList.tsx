@@ -1,20 +1,29 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { MotionConfig, motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { CARD, BTN } from '@/lib/look'
 import { useToday } from '../../../../data/useToday'
+import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
+import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
-import { totalsOf } from '../../../data/food'
+import { addFood, removeFood, totalsOf, type FoodEntry } from '../../../data/food'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { useHealthUi } from '../../HealthUi'
 import { CountTo } from '../../kit/CountTo'
+import Shredder from '../../kit/Shredder'
 import { useVersion } from '../../kit/useVersion'
 import { mealsOf, useHomeUi } from './homeData'
 import { StreakChip } from './StreakChip'
 
 const r0 = (n: number) => Math.round(n).toLocaleString()
 const EASE = [0.2, 0.8, 0.2, 1] as const
+
+// The shredder's measures: a row is this tall, rows are this far apart, the slot is this thick, and the strips fall this far.
+const ROW = 72
+const GAP = 10
+const SLIT = 5
+const FALL = 120
 
 // The same three colours as the Food and water card, so a macro is one colour wherever it shows.
 const MACROS = [
@@ -78,66 +87,10 @@ export function MealList() {
               </Card>
             </motion.div>
           ) : (
-            <Card className={`${CARD} gap-0 py-0`}>
-              <CardContent className="px-0">
-                <ul>
-                  <AnimatePresence initial>
-                    {meals.map((m, i) => {
-                      const share = total.kcal > 0 ? m.kcal / total.kcal : 0
-                      return (
-                        <motion.li
-                          key={m.id}
-                          layout="position"
-                          initial={{ opacity: 0, height: 0, y: -8 }}
-                          animate={{ opacity: 1, height: 'auto', y: 0, transition: { duration: 0.4, ease: EASE, delay: Math.min(i, 5) * 0.05 } }}
-                          exit={{ opacity: 0, height: 0, x: 28, transition: { duration: 0.3, ease: 'easeIn' } }}
-                          className="overflow-hidden border-t border-line first:border-t-0"
-                        >
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.98 }}
-                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                            onClick={() => {
-                              haptics.tap()
-                              openSheet('meal', { id: m.id })
-                            }}
-                            aria-label={`${m.name}, ${r0(m.kcal)} kilocalories. Open to change it`}
-                            className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-surface-2 active:bg-surface-2"
-                          >
-                            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink">
-                              <HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <b className="block truncate font-semibold text-ink">{m.name}</b>
-                              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <small className="text-sm text-ink-2">{`${new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ·`}</small>
-                                <small className="text-sm text-ink-2">{MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}</small>
-                              </span>
-                              {/* How much of the day's calories this meal was. */}
-                              {meals.length > 1 && (
-                                <span aria-hidden="true" className="mt-2 block h-1 overflow-hidden rounded-full bg-surface-2">
-                                  <motion.span
-                                    className="block h-full origin-left rounded-full bg-[var(--accent)]"
-                                    initial={{ scaleX: 0 }}
-                                    animate={{ scaleX: share }}
-                                    transition={{ duration: 0.6, ease: EASE, delay: 0.15 + Math.min(i, 5) * 0.05 }}
-                                  />
-                                </span>
-                              )}
-                            </span>
-                            <span className="text-right">
-                              <b className="num block text-ink">{r0(m.kcal)}</b>
-                              <small className="block text-xs text-ink-2">kcal</small>
-                            </span>
-                          </motion.button>
-                        </motion.li>
-                      )
-                    })}
-                  </AnimatePresence>
-                </ul>
-
-                {/* The day so far: calories counted up, and how they split between protein, carbs and fat. */}
-                <div className="border-t border-line px-4 pt-3 pb-1">
+            <>
+              {/* The day so far: calories counted up, and how they split between protein, carbs and fat. */}
+              <Card className={`${CARD} gap-0`}>
+                <CardContent className="px-4">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-sm font-medium text-ink-2">{meals.length === 1 ? '1 meal' : `${meals.length} meals`}</span>
                     <span aria-label={`${r0(total.kcal)} kilocalories in total`}>
@@ -157,9 +110,61 @@ export function MealList() {
                       />
                     ))}
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+
+              {/*
+                The meals as a stack above a shredder: tap one to change it, drag it into the slot (or press Delete on it) to remove it, and
+                Undo brings it back. The machine is as tall as its rows plus the fall zone under the slot, where the strips come out.
+              */}
+              <div className="relative mt-3">
+                <Shredder<FoodEntry>
+                  items={meals}
+                  width={4000}
+                  height={meals.length * (ROW + GAP) + FALL + SLIT}
+                  inset={6}
+                  gap={GAP}
+                  slitHeight={SLIT}
+                  fallHeight={FALL}
+                  slitColor="var(--ink)"
+                  color="var(--ink)"
+                  getLabel={(m) => `${m.name}, ${r0(m.kcal)} kilocalories. Open to change it, or press Delete to remove it`}
+                  onSelect={(m) => {
+                    haptics.tap()
+                    openSheet('meal', { id: m.id })
+                  }}
+                  onShred={(m) => {
+                    const { id, ...rest } = m
+                    haptics.success()
+                    removeFood(id)
+                    requestRefresh()
+                    toast(`Deleted ${m.name}`, {
+                      label: 'Undo',
+                      run: () => {
+                        addFood(rest)
+                        requestRefresh()
+                      },
+                    })
+                  }}
+                  renderItem={(m) => (
+                    <div className="flex items-center gap-3 rounded-2xl bg-surface px-3 shadow-[0_0_0_1px_var(--ring)]" style={{ height: ROW }}>
+                      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink">
+                        <HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate font-semibold text-ink">{m.name}</b>
+                        <small className="mt-0.5 block truncate text-sm text-ink-2">{`${new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}`}</small>
+                      </span>
+                      <span className="text-right">
+                        <b className="num block text-ink">{r0(m.kcal)}</b>
+                        <small className="block text-xs text-ink-2">kcal</small>
+                      </span>
+                    </div>
+                  )}
+                />
+                <p className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-ink-2">Drag a meal into the slot to delete it</p>
+              </div>
+            </>
           )}
         </div>
       </section>

@@ -20,7 +20,7 @@ export function BodyMini() {
   }, [data, version])
 
   return (
-    <div className="relative h-14 w-12 shrink-0">
+    <div data-beam-source className="relative h-14 w-12 shrink-0">
       {/* Just the figure: no tile, glow or ring behind it, so it sits in the header like the icons beside it. */}
       <BodyCanvas looks={paint.looks} pins={[]} selected={null} onPick={() => {}} className="body-stage-bare h-14 w-12" />
       {/* The canvas would take the tap as a tap on a part, so a button covers it: it is also what a keyboard or a screen reader reaches. */}

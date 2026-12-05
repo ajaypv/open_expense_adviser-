@@ -153,11 +153,11 @@ describe('Home Timeline: the days', () => {
     // A day does not claim figures it has no reading for.
     expect(row(11, 4)).not.toHaveTextContent('Steps')
     expect(row(11, 4)).not.toHaveTextContent('Sleep')
-    // The bars are drawn as long as the share of the goal.
-    const bar = (li: HTMLElement, name: string) => (li.querySelector(`[data-measure="${name}"] .ai-bar-right`) as HTMLElement).style.width
-    expect(bar(row(11, 6), 'Steps')).toBe('100%')
-    expect(bar(row(11, 5), 'Steps')).toBe('50%')
-    expect(bar(row(11, 4), 'Meals')).toBe('30%')
+    // The bars are filled as far as the share of the goal.
+    const bar = (li: HTMLElement, name: string) => (li.querySelector(`[data-measure="${name}"] .wake-slider`) as HTMLElement).dataset.value
+    expect(bar(row(11, 6), 'Steps')).toBe('100')
+    expect(bar(row(11, 5), 'Steps')).toBe('50')
+    expect(bar(row(11, 4), 'Meals')).toBe('30')
   })
 
   it('folds days with nothing recorded into one line, a day or a run', () => {

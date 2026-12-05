@@ -13,7 +13,9 @@ import { WATER_GOAL, WATER_STEP, addWater, waterOn } from '../../../data/water'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import type { IconName } from '../../../ui/icons'
 import { useHealthUi } from '../../HealthUi'
+import { useSeen } from '../../../../ui/motion'
 import { CountTo } from '../../kit/CountTo'
+import { WakeBars } from '../../kit/WakeBars'
 import { mealsOf, useHomeUi } from './homeData'
 import { OverviewReveal } from './OverviewReveal'
 
@@ -22,10 +24,10 @@ const EASE = [0.2, 0.8, 0.2, 1] as const
 
 /** A thin bar for how far along something is. It says the same thing in words beside it, so it is a meter for a screen reader too. */
 function Thin({ label, fraction, tone, className }: { label: string; fraction: number; tone: string; className?: string }) {
-  const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100)
+  const [watch, seen] = useSeen(0.3)
   return (
-    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className={cn('h-1.5 overflow-hidden rounded-full bg-surface-2', className)}>
-      <motion.div className="h-full rounded-full" style={{ background: tone }} initial={false} animate={{ width: `${Math.max(pct > 0 ? 2 : 0, pct)}%` }} transition={{ duration: 0.6, ease: EASE }} />
+    <div ref={watch} className={className}>
+      <WakeBars label={label} fraction={fraction} color={tone} active={seen} />
     </div>
   )
 }
