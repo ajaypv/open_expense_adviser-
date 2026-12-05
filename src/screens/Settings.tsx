@@ -21,6 +21,7 @@ import { PAYMENT_POPUPS_ENABLED } from '../payments/enabled'
 import { PaymentsSection } from './settings/PaymentsSection'
 import { RemindersSection } from './settings/RemindersSection'
 import { SecuritySection } from './settings/SecuritySection'
+import { GestureSection } from './settings/GestureSection'
 import { SuggestionsSection } from './settings/SuggestionsSection'
 import { WidgetSection } from './settings/WidgetSection'
 
@@ -49,7 +50,7 @@ const PAGES: { id: SettingsPage; title: string; summary: string; icon: IconName 
   { id: 'money', title: 'Money', summary: 'Currency, accounts and balance, people, monthly budget', icon: 'bank' },
   { id: 'auto', title: 'Automatic', summary: 'Regular payments, reminders, widget', icon: 'autopay' },
   { id: 'suggestions', title: 'Suggestions', summary: 'Your regulars, on Home or above the input bar', icon: 'spark' },
-  { id: 'look', title: 'Appearance', summary: 'Colour theme, in light or dark', icon: 'palette' },
+  { id: 'look', title: 'Appearance', summary: 'Colour theme, in light or dark, and how to switch with the phone', icon: 'palette' },
   { id: 'privacy', title: 'Privacy and data', summary: 'App lock, location, export, recently deleted', icon: 'shield' },
 ]
 
@@ -113,7 +114,12 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
           </>
         )}
         {open.id === 'suggestions' && <SuggestionsSection />}
-        {open.id === 'look' && <DisplaySection part="theme" theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />}
+        {open.id === 'look' && (
+          <>
+            <DisplaySection part="theme" theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />
+            <GestureSection />
+          </>
+        )}
         {open.id === 'privacy' && (
           <>
             <DataSection ledger={ledger} />

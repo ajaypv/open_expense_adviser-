@@ -60,6 +60,7 @@ import { ScreenSkeleton } from './ui/ScreenSkeleton'
 import { SuggestionList } from './ui/SuggestionList'
 import { ToastProvider, useToast } from './ui/toast'
 import { AppModeProvider, useAppMode } from './ui/appMode'
+import { useGestureToSwitch } from './ui/gestures'
 import { Intro } from './ui/Intro'
 import { Welcome } from './ui/Welcome'
 import { WhatsNew } from './ui/WhatsNew'
@@ -100,6 +101,8 @@ function Gate({ onReady }: StartupProps) {
     if (lock.locked) onReady?.()
   }, [lock.locked, onReady])
   const { mode } = useAppMode()
+  // Moving the phone in a way chosen in Settings (a shake, a twist...) goes between Money and Health, but not while the app is locked.
+  useGestureToSwitch(!lock.locked)
   if (lock.locked) return <LockScreen />
   // The app lock above covers both sides: nothing of Health is drawn behind it either.
   if (mode === 'health') {

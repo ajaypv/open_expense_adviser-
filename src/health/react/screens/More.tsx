@@ -25,6 +25,7 @@ import { DoseMonth } from './more/DoseMonth'
 import { MedicineFolder } from './more/MedicineFolder'
 import { RemindersCard } from './more/Reminders'
 import { Small, Switch } from './more/common'
+import { GestureControls } from '../../../screens/settings/GestureSection'
 import { ensurePlaces, useMinute } from './more/placesInit'
 
 ensurePlaces()
@@ -135,6 +136,10 @@ export default function MoreScreen() {
             </div>
             <Small>If the allow screen does not appear, Android has stopped asking. Tap Open Health Connect, then App permissions, then this app, and switch the data on.</Small>
           </div>
+        </HCard>
+
+        <HCard>
+          <GestureControls />
         </HCard>
 
         <HCard>
