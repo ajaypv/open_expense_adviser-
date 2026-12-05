@@ -415,11 +415,17 @@ export default function Carousel({
       if (!drag.moved) {
         const dx = event.clientX - drag.x;
         const dy = event.clientY - drag.y;
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        if (Math.abs(dy) > Math.abs(dx)) {
+        // A thumb swings in an arc, so the first few pixels of a swipe often lean up or down. Do not give up on the first lean: keep
+        // watching, take it as a swipe once it goes mostly sideways, and let go of it only when it is plainly going up or down.
+        if (Math.abs(dx) < 5) {
+          if (Math.abs(dy) > 24) state.drag = null;
+          return;
+        }
+        if (Math.abs(dy) > Math.abs(dx) * 1.6 && Math.abs(dy) > 16) {
           state.drag = null;
           return;
         }
+        if (Math.abs(dy) > Math.abs(dx) * 1.1) return;
         drag.moved = true;
         drag.x = event.clientX;
         drag.p = state.p;

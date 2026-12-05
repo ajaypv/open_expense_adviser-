@@ -156,6 +156,7 @@ export function MealList() {
                       drawerColor="var(--surface-2)"
                       actionColor="var(--critical)"
                       commitAt={0.5}
+                      resistance={0.8}
                       actionWidth={88}
                       style={{ marginBottom: GAP }}
                       actions={[{ id: 'delete', label: 'Delete' }]}

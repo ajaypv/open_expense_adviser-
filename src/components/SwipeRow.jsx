@@ -5,7 +5,8 @@ import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 
 
 import './SwipeRow.css';
 
-const HYST = 10;
+// How far a finger goes before it counts as a drag (and so before it is told apart from a tap or a scroll).
+const HYST = 6;
 const FLICK = 110;
 const DECEL = 0.998;
 const VMAX = 1500;
@@ -41,23 +42,6 @@ const onColor = hex => {
   const b = parseInt(h.slice(4, 6), 16);
   return (r * 299 + g * 587 + b * 114) / 1000 >= 150 ? '#111111' : '#ffffff';
 };
-const watchWindow = live => {
-  const onMove = e => {
-    if (e.isTrusted) live.current.move(e);
-  };
-  const onUp = e => {
-    if (e.isTrusted) live.current.up(e);
-  };
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
-  return () => {
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
-  };
-};
-
 export default function SwipeRow({
   children,
   actions = DEFAULT_ACTIONS,
@@ -103,8 +87,6 @@ export default function SwipeRow({
   const surface = useRef(null);
   const w = useRef(360);
   const grip = useRef(null);
-  const unwatch = useRef(null);
-  const live = useRef({});
   const foldTimer = useRef(undefined);
   const heading = useRef(null);
   // A tap on the row itself (not the end of a drag, and not the one that closes an open row) is a press.
@@ -155,7 +137,6 @@ export default function SwipeRow({
   useEffect(
     () => () => {
       clearTimeout(foldTimer.current);
-      unwatch.current?.();
     },
     []
   );
@@ -239,11 +220,6 @@ export default function SwipeRow({
       hist: [],
       touch: e.pointerType === 'touch'
     };
-    try {
-      surface.current?.setPointerCapture(e.pointerId);
-    } catch {}
-    unwatch.current?.();
-    unwatch.current = watchWindow(live);
   };
   const move = e => {
     const g = grip.current;
@@ -255,6 +231,10 @@ export default function SwipeRow({
       g.grab = s * (g.x0 + Math.sign(dx) * HYST) - inv(exposed.get());
       g.moved = true;
       root.current?.setAttribute('data-dragging', '');
+      // Once it is a drag the row keeps the finger (on the row itself, as the carousel does), even if it leaves the row.
+      try {
+        surface.current?.setPointerCapture(e.pointerId);
+      } catch {}
     }
     const ex = map(s * e.clientX - g.grab);
     x.set(s * ex);
@@ -266,8 +246,6 @@ export default function SwipeRow({
     const g = grip.current;
     if (!g || g.id !== e.pointerId) return;
     grip.current = null;
-    unwatch.current?.();
-    unwatch.current = null;
     root.current?.removeAttribute('data-dragging');
     try {
       surface.current?.releasePointerCapture(e.pointerId);
@@ -292,7 +270,6 @@ export default function SwipeRow({
     setOpen(target === D);
     settle(target, v);
   };
-  live.current = { move, up };
 
   const act = (a, e) => {
     if (phase !== 'idle') return;
@@ -417,7 +394,7 @@ export default function SwipeRow({
             </motion.div>
           ) : null}
         </motion.div>
-        <motion.div ref={surface} className="swipe-row__surface" style={{ transform: surfaceXf }} onPointerDown={down} onClick={onPressed}>
+        <motion.div ref={surface} className="swipe-row__surface" style={{ transform: surfaceXf }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={onPressed}>
           {children}
           <button
             type="button"

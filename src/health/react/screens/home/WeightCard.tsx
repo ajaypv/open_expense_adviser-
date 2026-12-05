@@ -278,6 +278,7 @@ export function WeightCard({ data }: { data: AppData | null }) {
                     drawerColor="var(--surface-2)"
                     actionColor="var(--critical)"
                     commitAt={0.5}
+                    resistance={0.8}
                     actionWidth={84}
                     style={{ marginBottom: 6 }}
                     onPress={() => {
