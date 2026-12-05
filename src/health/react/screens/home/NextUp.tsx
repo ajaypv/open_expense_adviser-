@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { ProjectFolder } from '@/components/motion/project-folder'
 import { useToday } from '../../../../data/useToday'
+import { FolderCard } from '../../../../ui/FolderCard'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
@@ -8,8 +10,6 @@ import { HABITS, answersOn, setAnswer } from '../../../data/checkin'
 import { dayPlan, planProgress } from '../../../data/dayPlan'
 import type { PlanItem } from '../../../data/dayPlan'
 import type { AppData } from '../../../data/health'
-import { logIntake } from '../../../data/records'
-import { setSlotDone } from '../../../data/slots'
 import { WATER_STEP, addWater, waterOn } from '../../../data/water'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { bodyState } from '../../body/bodyState'
@@ -17,9 +17,9 @@ import { useHealth } from '../../HealthProvider'
 import { useHealthUi } from '../../HealthUi'
 import { BranchGroup, BranchList, BranchRow, BranchTree } from '../../kit/BranchTree'
 import { RaysBackdrop } from '../../kit/RaysBackdrop'
-import { SpringCheck } from '../../kit/SpringCheck'
 import { HButton, HMeter, HSegmented } from '../../ui'
-import { AddBar, SCENE_KINDS, Scene } from './NextCards'
+import { AddBar, SCENE_KINDS, Scene, type AddKind } from './NextCards'
+import { Deck, type DeckCard } from './NextDeck'
 import { useMinute } from '../more/placesInit'
 import './nextUp.css'
 
@@ -39,6 +39,14 @@ const HUE: Record<PlanItem['kind'], string> = {
   gym: 'var(--h-stress)',
   office: 'var(--h-sleep)',
   commute: 'var(--h-activity)',
+}
+
+/** What a card is called when several lines of the day share it, and which form its "+" opens. */
+const PLUS: Partial<Record<PlanItem['kind'], { kind: AddKind; label: string }>> = {
+  dose: { kind: 'medicine', label: 'Add a medicine' },
+  gym: { kind: 'gym', label: 'Add gym time' },
+  office: { kind: 'office', label: 'Add office hours' },
+  commute: { kind: 'office', label: 'Add office hours' },
 }
 
 const STATE_WORD: Record<PlanItem['state'], string> = { now: 'Now', done: 'Done', missed: 'Missed', later: 'Later' }
@@ -156,15 +164,6 @@ function Entry({
   )
 }
 
-/** Buttons that unfold under the words of what has just become due, rather than being there suddenly. */
-function Reveal({ children }: { children: ReactNode }) {
-  return (
-    <div className="plan-reveal">
-      <div className="-m-1 p-1 pl-[46px]">{children}</div>
-    </div>
-  )
-}
-
 /** A number in a line of words that counts up to its new value ("1,500 of 2,000 ml" to "1,750 of 2,000 ml") instead of switching. */
 const NUMBER = /\d[\d,]*/g
 function Tween({ text }: { text: string }) {
@@ -210,27 +209,6 @@ function Tween({ text }: { text: string }) {
   )
 }
 
-/** Add a glass: the button sinks as it is pressed, and "+250 ml" lifts off it, so the tap is seen to have counted. */
-function WaterAction({ onAdd }: { onAdd: () => void }) {
-  const [n, setN] = useState(0)
-  return (
-    <div className="relative mt-2.5 inline-block">
-      <HButton
-        className="plan-press"
-        onClick={() => {
-          setN((x) => x + 1)
-          onAdd()
-        }}
-      >{`Add ${WATER_STEP} ml`}</HButton>
-      {n > 0 && (
-        <span key={n} aria-hidden="true" className="plan-float rounded-full bg-[var(--pin-good)] px-2.5 py-1 text-xs font-bold tabular-nums text-white">
-          {`+${WATER_STEP} ml`}
-        </span>
-      )}
-    </div>
-  )
-}
-
 /** The three check-in questions, in the line: answered in place, each saved the moment it is answered. */
 function CheckinInline({ onAnswered }: { onAnswered: () => void }) {
   const today = useToday()
@@ -273,16 +251,15 @@ function CheckinInline({ onAnswered }: { onAnswered: () => void }) {
  */
 export function NextUp({ data }: { data: AppData }) {
   const { version } = useHealth()
-  const { openSheet, setTab } = useHealthUi()
+  const { openSheet } = useHealthUi()
   const now = useMinute()
   const [tick, bump] = useReducer((n: number) => n + 1, 0)
-  const [doneOpen, setDoneOpen] = useState(false)
   const [todoOpen, setTodoOpen] = useState(true)
   const groupId = useId()
   const [askEarly, setAskEarly] = useState(false)
-  const root = useRef<HTMLElement>(null)
-  // The line in the middle of the screen as the page is scrolled: its trunk and branch are lit in its own colour and its picture is on show.
-  const [focusId, setFocusId] = useState<string | null>(null)
+  // The card in view at the top, and the form open on the last card: the line of the day that belongs to the card is lit.
+  const [deckAt, setDeckAt] = useState(0)
+  const [adding, setAdding] = useState<AddKind | null>(null)
 
   // What food is short of, as a line for the next meal ("Low omega-3 lately. Try salmon, walnuts or chia").
   const tip = useMemo(() => {
@@ -300,25 +277,17 @@ export function NextUp({ data }: { data: AppData }) {
   const done = items.filter((i) => i.state === 'done')
   const open = items.filter((i) => i.state !== 'done')
   const rows = useRows(open, done)
-  const rowSig = rows.map((r) => r.item.id).join('|')
-  useEffect(() => {
-    const el = root.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setFocusId((e.target as HTMLElement).dataset.planId ?? null)
-      },
-      { rootMargin: '-47% 0px -47% 0px' },
-    )
-    el.querySelectorAll('[data-plan-id]').forEach((n) => io.observe(n))
-    return () => io.disconnect()
-  }, [rowSig, doneOpen, todoOpen])
-  // The first thing still to do of each kind with a picture shows it (three glasses of water do not need three bottles).
-  const sceneIds = new Set<string>()
-  for (const k of SCENE_KINDS) {
-    const first = open.find((x) => x.kind === k)
-    if (first) sceneIds.add(first.id)
+  // One card for each thing still to do. Things of one kind that have a picture share a card, the first one still to do (three glasses of
+  // water do not need three bottles); the rest, with a form or a question of their own, each have theirs. The last card is for adding.
+  const picture = new Set<PlanItem['kind']>(SCENE_KINDS)
+  const stack: { key: string; item: PlanItem; ids: string[] }[] = []
+  for (const x of open) {
+    const same = picture.has(x.kind) ? stack.find((c) => c.item.kind === x.kind) : undefined
+    if (same) same.ids.push(x.id)
+    else stack.push({ key: picture.has(x.kind) ? x.kind : x.id, item: x, ids: [x.id] })
   }
+  const at = Math.max(0, Math.min(deckAt, stack.length)) // stack.length is the card for adding
+  const lit = new Set(stack[at]?.ids ?? [])
   // Today's water, read again whenever something here is logged (`tick`) or the plan is worked out again.
   void tick
   const ml = waterOn(new Date(now))
@@ -373,89 +342,9 @@ export function NextUp({ data }: { data: AppData }) {
     bump()
   }
 
+  /** The buttons of a card that has no picture: breathing, bedtime and the check-in. */
   const actions = (i: PlanItem): ReactNode => {
-    const photo = (
-      <HButton onClick={() => openSheet('chat', { start: 'meal' })} className="plan-press flex items-center gap-2">
-        <HealthIcon name="camera" size={18} />
-        Take a photo
-      </HButton>
-    )
     switch (i.kind) {
-      case 'meal':
-        return (
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {photo}
-            <HButton tone="soft" className="plan-press" onClick={() => openSheet('food', { mode: 'search' })}>
-              Type or search
-            </HButton>
-          </div>
-        )
-      case 'water':
-        return (
-          <WaterAction
-            onAdd={() => {
-              addWater(new Date(now), WATER_STEP)
-              changed()
-            }}
-          />
-        )
-      case 'walk':
-        return (
-          <div className="mt-2.5">
-            <HButton tone="soft" className="plan-press" onClick={() => setTab('activity')}>
-              See activity
-            </HButton>
-          </div>
-        )
-      case 'dose':
-        return (
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-            {/* Ticking it logs the dose; the row then stays a moment so the tick and the strike-through are seen before it closes up. */}
-            <SpringCheck
-              label="Mark as taken"
-              boxSize={24}
-              boxRadius={8}
-              fontSize={15}
-              color="var(--ink)"
-              fillColor="var(--pin-good)"
-              checkColor="#fff"
-              onChange={(c) => {
-                if (!c) return
-                haptics.success()
-                logIntake(i.dose!.medId, i.dose!.at, 'taken')
-                changed()
-              }}
-            />
-            <HButton
-              tone="soft"
-              className="plan-press"
-              onClick={() => {
-                logIntake(i.dose!.medId, i.dose!.at, 'skipped')
-                changed()
-              }}
-            >
-              Skip
-            </HButton>
-          </div>
-        )
-      case 'gym':
-        return (
-          <div className="mt-2.5">
-            <HButton
-              className="plan-press"
-              onClick={() => {
-                haptics.success()
-                setSlotDone(i.slot!, new Date(now), true)
-                changed()
-              }}
-            >
-              Mark done
-            </HButton>
-          </div>
-        )
-      case 'office':
-      case 'commute':
-        return null
       case 'breathe':
         return (
           <div className="mt-2.5">
@@ -482,11 +371,66 @@ export function NextUp({ data }: { data: AppData }) {
         ) : (
           <CheckinInline onAnswered={changed} />
         )
+      default:
+        return null
     }
   }
 
+  /** The card of a thing still to do: the picture and buttons that go with it, or its words and buttons. */
+  const cardOf = (c: { key: string; item: PlanItem }): DeckCard => {
+    const i = c.item
+    const when = i.state === 'now' ? 'Now' : i.state === 'missed' ? `Missed, ${clockOf(i.at)}` : clockOf(i.at)
+    const plus = PLUS[i.kind]
+    return {
+      key: c.key,
+      label: i.title,
+      icon: i.icon,
+      hue: HUE[i.kind],
+      meta: when,
+      plus: plus && {
+        label: plus.label,
+        onClick: () => {
+          haptics.select()
+          setAdding(plus.kind)
+          setDeckAt(stack.length)
+        },
+      },
+      children: picture.has(i.kind) ? (
+        <>
+          {i.kind !== 'water' && <p className="text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>}
+          <Scene
+            item={i}
+            items={items}
+            now={now}
+            data={data}
+            ml={ml}
+            onChange={changed}
+            onWaterAdd={() => {
+              addWater(new Date(now), WATER_STEP)
+              changed()
+            }}
+            onWaterRemove={() => {
+              haptics.select()
+              addWater(new Date(now), -WATER_STEP)
+              changed()
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <p className="text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>
+          {actions(i)}
+        </>
+      ),
+    }
+  }
+  const cards: DeckCard[] = [
+    ...stack.map(cardOf),
+    { key: 'add', label: 'Add to your day', icon: 'plus', hue: 'var(--h-body)', meta: 'A medicine, gym time or office hours', children: <AddBar data={data} open={adding} onOpen={setAdding} onChange={changed} /> },
+  ]
+
   return (
-    <section ref={root} aria-label="What to do next" className="relative isolate pt-4">
+    <section aria-label="What to do next" className="relative isolate pt-4">
       {rays !== 'off' && (
         <div className={`absolute -inset-x-5 -top-6 -z-10 h-80 transition-opacity duration-[1400ms] ${rays === 'on' ? 'opacity-100' : 'opacity-0'}`}>
           <RaysBackdrop color="#1f9d62" darkColor="#3ec486" strength={1} className="size-full" />
@@ -515,31 +459,29 @@ export function NextUp({ data }: { data: AppData }) {
       )}
       {nudges === true && <p className="mt-2 text-xs text-ink-2">Nudges are on, at your usual times. Change them in More.</p>}
 
-      <AddBar data={data} onChange={changed} />
-
       <div className="mt-4">
-        <BranchTree label="Today’s plan, in order">
-          {done.length > 0 && (
-            <BranchGroup
-              id={`${groupId}-done`}
-              label="Done today"
-              count={done.length}
-              open={doneOpen}
-              onToggle={() => {
-                haptics.select()
-                setDoneOpen((o) => !o)
-              }}
-            >
-              <BranchList label="Done today">
-                {done.map((i, k) => (
-                  <Entry key={i.id} id={i.id} focus={focusId === i.id} time={clockOf(i.at)} state="done" kind={i.kind} icon={i.icon} compact last={k === done.length - 1} title={i.title}>
-                    <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>
-                  </Entry>
-                ))}
-              </BranchList>
-            </BranchGroup>
-          )}
+        <Deck cards={cards} index={at} onIndex={setDeckAt} />
+      </div>
 
+      {/* What is done is a folder, newest on top: touch it and the cards fan out, open it and they all show. The line below is what is left. */}
+      {done.length > 0 && (
+        <div className="mt-5 flex justify-center">
+          <ProjectFolder
+            title="Done today"
+            description={`${doneCount} of ${total}`}
+            itemLabel="thing"
+            ariaLabel={`Done today: ${done.length} ${done.length === 1 ? 'thing' : 'things'}. Open to see them.`}
+            className="h-48"
+            previews={[...done].reverse().map((i) => ({
+              id: i.id,
+              content: <FolderCard icon={<HealthIcon name={i.icon} size={20} />} hue={HUE[i.kind]} title={i.title} sub={i.detail} tail={clockOf(i.at)} />,
+            }))}
+          />
+        </div>
+      )}
+
+      <div className="mt-5">
+        <BranchTree label="Today’s plan, in order">
           <BranchGroup
             id={`${groupId}-todo`}
             label="Still to do"
@@ -565,7 +507,7 @@ export function NextUp({ data }: { data: AppData }) {
                     )}
                     <Entry
                       id={i.id}
-                      focus={focusId === i.id && !leaving}
+                      focus={lit.has(i.id) && !leaving}
                       time={look.state === 'now' ? 'Now' : clockOf(i.at)}
                       state={i.state}
                       kind={i.kind}
@@ -583,28 +525,6 @@ export function NextUp({ data }: { data: AppData }) {
                       }
                     >
                       <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.kind === 'water' && !leaving ? <Tween text={i.detail} /> : i.detail}</p>
-                      {/* A dose just ticked keeps its check on show while the row lingers, so the spring finishes. */}
-                      {!leaving && sceneIds.has(i.id) ? (
-                        <Scene
-                          item={i}
-                          items={items}
-                          now={now}
-                          data={data}
-                          ml={ml}
-                          onChange={changed}
-                          onWaterAdd={() => {
-                            addWater(new Date(now), WATER_STEP)
-                            changed()
-                          }}
-                          onWaterRemove={() => {
-                            haptics.select()
-                            addWater(new Date(now), -WATER_STEP)
-                            changed()
-                          }}
-                        />
-                      ) : (
-                        (!leaving || look.kind === 'dose') && (current || i.kind === 'checkin') && <Reveal key={look.state}>{actions(look)}</Reveal>
-                      )}
                     </Entry>
                   </Fragment>
                 )

@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { setDisplay, useDisplay } from '../data/display'
 import { CategoryBars } from '../charts/CategoryBars'
+import { CategoryFolders } from '../ui/CategoryFolders'
 import type { useLedger } from '../data/useLedger'
 import { localDateString } from '../db/money'
 import {
@@ -254,6 +255,7 @@ export const Home = memo(function Home({
                     <CategoryBars totals={categoryTotals} categoryById={categoryById} currency={currency} limit={5} pin="Food & Dining" onPick={onPickCategory} />
                   </div>
                 </section>
+                <CategoryFolders txs={monthTxs} totals={categoryTotals} categoryById={categoryById} currency={currency} />
               </>
             )}
 

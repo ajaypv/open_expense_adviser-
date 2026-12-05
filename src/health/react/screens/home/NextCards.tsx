@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { haptics } from '../../../core/haptics'
 import { syncReminders } from '../../../core/reminders'
 import { calorieGoal } from '../../../data/goals'
@@ -27,10 +27,10 @@ const SOFT = 'bg-surface! shadow-[0_0_0_1px_var(--ring)]'
 /** The kinds of the plan that have a picture of their own. */
 export const SCENE_KINDS: PlanItem['kind'][] = ['water', 'meal', 'dose', 'walk', 'commute', 'gym', 'office']
 
-/** The grey panel a picture and its buttons sit in, under the line of the plan it belongs to. */
-const Panel = ({ children }: { children: ReactNode }) => <div className="mt-2 rounded-2xl bg-surface-2 p-3.5">{children}</div>
+/** What a picture and its buttons sit in: the card they are on is the grey. */
+const Panel = ({ children }: { children: ReactNode }) => <div>{children}</div>
 
-const field = 'h-11 w-full min-w-0 rounded-xl bg-surface px-3 text-[0.9375rem] text-ink outline-none shadow-[0_0_0_1px_var(--ring)] focus-visible:ring-2 focus-visible:ring-[var(--ink)]'
+const field = 'select-text h-11 w-full min-w-0 rounded-xl bg-surface px-3 text-[0.9375rem] text-ink outline-none shadow-[0_0_0_1px_var(--ring)] focus-visible:ring-2 focus-visible:ring-[var(--ink)]'
 
 function Form({ onSave, onCancel, saveLabel, children }: { onSave: () => void; onCancel: () => void; saveLabel: string; children: ReactNode }) {
   return (
@@ -39,7 +39,7 @@ function Form({ onSave, onCancel, saveLabel, children }: { onSave: () => void; o
         e.preventDefault()
         onSave()
       }}
-      className="mt-3 grid gap-2.5 rounded-2xl bg-surface-2 p-3.5"
+      className="mt-3 grid gap-2.5 rounded-2xl bg-surface p-3.5"
     >
       {children}
       <div className="flex gap-2">
@@ -301,8 +301,10 @@ export function Scene({
  * The row of things that can be added to the day: a medicine, gym time, office hours. Each opens its form under the row; what is added
  * shows in the plan at its time. What has been set is listed under, each with a way to take it away.
  */
-export function AddBar({ data, onChange }: { data: AppData; onChange: () => void }) {
-  const [open, setOpen] = useState<'medicine' | SlotKind | null>(null)
+export type AddKind = 'medicine' | SlotKind
+
+export function AddBar({ data, open, onOpen, onChange }: { data: AppData; open: AddKind | null; onOpen: (k: AddKind | null) => void; onChange: () => void }) {
+  const setOpen = onOpen
   const [name, setName] = useState('')
   const [dose, setDose] = useState('')
   const [time, setTime] = useState('08:00')
@@ -313,18 +315,21 @@ export function AddBar({ data, onChange }: { data: AppData; onChange: () => void
   const [days, setDays] = useState<number[]>([1, 3, 5])
   const slots = allSlots()
 
-  const choose = (k: 'medicine' | SlotKind) => {
-    haptics.select()
-    setOpen((cur) => (cur === k ? null : k))
-    if (k === 'gym') {
+  // Whichever way a form is opened (the chips here, or the "+" on a card), it starts with usual times and days for its kind.
+  useEffect(() => {
+    if (open === 'gym') {
       setStart('18:00')
       setDays([1, 3, 5])
     }
-    if (k === 'office') {
+    if (open === 'office') {
       setStart('09:00')
       setEnd('17:30')
       setDays([1, 2, 3, 4, 5])
     }
+  }, [open])
+  const choose = (k: AddKind) => {
+    haptics.select()
+    setOpen(open === k ? null : k)
   }
   const close = () => {
     setOpen(null)
@@ -356,7 +361,7 @@ export function AddBar({ data, onChange }: { data: AppData; onChange: () => void
   ]
 
   return (
-    <div className="mt-4">
+    <div>
       <div role="group" aria-label="Add to your day" className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-ink-2">Add</span>
         {chips.map((c) => (
@@ -365,7 +370,7 @@ export function AddBar({ data, onChange }: { data: AppData; onChange: () => void
             type="button"
             aria-expanded={open === c.id}
             onClick={() => choose(c.id)}
-            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.875rem] font-semibold outline-none transition-colors duration-150 active:scale-95 ${open === c.id ? 'bg-ink text-[var(--btn-ink)]' : 'bg-surface-2 text-ink'}`}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.875rem] font-semibold outline-none transition-colors duration-150 active:scale-95 ${open === c.id ? 'bg-ink text-[var(--btn-ink)]' : 'bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]'}`}
           >
             <span className={`transition-transform duration-200 ${open === c.id ? 'rotate-45' : ''}`}>
               <HealthIcon name="plus" size={14} />

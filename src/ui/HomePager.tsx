@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { onHomeViewRequest, takeWaitingHomeView } from './homeView'
 
 export type HomeView = 'overview' | 'timeline' | 'next'
@@ -131,6 +131,8 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     return asked === 'next' && nextPage === undefined ? 'overview' : asked
   })
   const [built, setBuilt] = useState(view === 'timeline')
+  // The Next page is made after the timeline, in the same way, so the first screen is not held up by pages that are not in view.
+  const [nextBuilt, setNextBuilt] = useState(view === 'next')
   const [dragging, setDragging] = useState(false)
   // True while the slide plays, when both pages must keep their height.
   const [moving, setMoving] = useState(false)
@@ -146,11 +148,17 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
   // The timeline is made while nothing else is happening, so the first time it is opened it is already there.
-  useEffect(() => whenIdle(() => setBuilt(true), WARM_UP_MS), [])
+  // Both are interruptible (a transition): a tap or a drag that comes while one is being made goes first.
+  useEffect(() => whenIdle(() => startTransition(() => setBuilt(true)), WARM_UP_MS), [])
+  useEffect(() => {
+    if (nextPage === undefined || nextBuilt || !built) return
+    return whenIdle(() => startTransition(() => setNextBuilt(true)), WARM_UP_MS)
+  }, [built, nextBuilt, nextPage])
 
   function go(next: HomeView) {
     if (next === view) return
     if (next === 'timeline') setBuilt(true)
+    if (next === 'next') setNextBuilt(true)
     setMoving(true)
     setView(next)
     // The screen scrolls inside the main area, not the window: the other page starts at its top.
@@ -201,7 +209,10 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
         if (trackEl.current) trackEl.current.dataset.dragging = 'true'
         if (pillEl.current) pillEl.current.dataset.dragging = 'true'
         // The other page is drawn and in place before the finger brings it in.
-        if (view === 'overview') setBuilt(true)
+        if (view === 'overview') {
+          setBuilt(true)
+          setNextBuilt(true)
+        }
         setDragging(true)
       } else if (ay > DECIDE && ay >= ax) g.mode = 'scrolling'
       else return
@@ -268,7 +279,7 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     const watch = new ResizeObserver(fit)
     watch.observe(active)
     return () => watch.disconnect()
-  }, [view, rest, built, nextPage !== undefined])
+  }, [view, rest, built, nextBuilt, nextPage !== undefined])
 
   return (
     <div
@@ -320,7 +331,7 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
           </div>
           {nextPage !== undefined && (
             <div ref={(el) => void (panels.current.next = el)} data-page="next" data-rest={rest && view !== 'next'} inert={rest && view !== 'next'} className="pager-panel">
-              {nextPage}
+              {nextBuilt && nextPage}
             </div>
           )}
         </div>

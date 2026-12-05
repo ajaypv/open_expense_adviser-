@@ -1179,6 +1179,11 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
 /* The line between days is a small river. Its coloured part is shown from the top down as far as the page has been scrolled
    (--p, set as the page moves, so it follows the finger and trails it a little), and a bead of light rides the leading edge,
    along it. The grey line under it is always there. */
+.tl-card {
+  content-visibility: auto;
+  /* "auto" remembers the real height once the card has been drawn, so the page does not jump as cards come into view. */
+  contain-intrinsic-size: auto 15rem;
+}
 .tl-fill {
   clip-path: inset(0 0 calc((1 - var(--p, 1)) * 100%) 0);
 }

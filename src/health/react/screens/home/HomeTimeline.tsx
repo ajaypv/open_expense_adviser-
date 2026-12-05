@@ -107,7 +107,9 @@ function DayRowBase({ day, goal, kcalGoal, color, next, edge, wFrom, wTo, onPick
       </Spine>
       {/* The card rises into place the first time it is on screen, and presses in under a thumb. */}
       <motion.div
-        className="pb-4"
+        // A card that is far off screen is not laid out or drawn until it is near (the page has a month of them). The padding is room for the
+        // ring round today's card, which a drawn-inside box would cut off.
+        className="tl-card -mx-1 px-1 pb-4"
         initial={{ opacity: 0, y: 22 }}
         animate={seen ? { opacity: 1, y: 0 } : undefined}
         transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}

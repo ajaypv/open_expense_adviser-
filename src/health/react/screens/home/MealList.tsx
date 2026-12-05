@@ -1,7 +1,9 @@
 import { MotionConfig, motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { ProjectFolder } from '@/components/motion/project-folder'
 import { CARD, BTN } from '@/lib/look'
+import { FolderCard } from '../../../../ui/FolderCard'
 import { useToday } from '../../../../data/useToday'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
@@ -88,6 +90,27 @@ export function MealList() {
             </motion.div>
           ) : (
             <>
+              {/* The meals as a folder: its cards fan out as it is touched, and open to all of them in turn. */}
+              <div className="mb-3 flex justify-center">
+                <ProjectFolder
+                  title={isToday ? 'Today’s meals' : 'Meals'}
+                  description={`${r0(total.kcal)} kcal`}
+                  itemLabel="meal"
+                  ariaLabel={`${title}: ${meals.length === 1 ? '1 meal' : `${meals.length} meals`}, ${r0(total.kcal)} kilocalories. Open to see them.`}
+                  previews={meals.map((m) => ({
+                    id: m.id,
+                    content: (
+                      <FolderCard
+                        icon={<HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />}
+                        hue="var(--h-nutrition, #c97a12)"
+                        title={m.name}
+                        sub={new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                        tail={`${r0(m.kcal)} kcal`}
+                      />
+                    ),
+                  }))}
+                />
+              </div>
               {/* The day so far: calories counted up, and how they split between protein, carbs and fat. */}
               <Card className={`${CARD} gap-0`}>
                 <CardContent className="px-4">
