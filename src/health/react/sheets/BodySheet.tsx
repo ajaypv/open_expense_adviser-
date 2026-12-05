@@ -250,10 +250,10 @@ export default function BodySheet({ onClose }: SheetViewProps) {
               {n.meals > 0 && <Sub>{`A common protein reference for your weight is ${proteinTarget(weight.kg)} g a day (0.8 g per kg).`}</Sub>}
             </>
           ) : (
-            <p className="mt-1.5 text-ink-2">No weight yet. Allow weight in Health Connect, or log it in an app that writes to it.</p>
+            <p className="mt-1.5 text-ink-2">No weight yet. Log it from the Weight card on Home, or allow weight in Health Connect.</p>
           )}
         </HCard>
-        {app.allowed.size === 0 && <p className="text-sm text-ink-2">Connect Health Connect to see your weight here.</p>}
+        {app.allowed.size === 0 && <p className="text-sm text-ink-2">Connect Health Connect to also see weights from other apps here.</p>}
       </div>
 
       <div className="mt-6 flex flex-col gap-2 border-t border-line px-0.5 pb-8 pt-4">

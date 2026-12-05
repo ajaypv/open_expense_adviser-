@@ -145,12 +145,13 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
         />
       </div>
 
+      {/* The dock under the cards: a rounded bar of small icons, the one in view opened out into a pill with its name, in its own colour. */}
       <div
         ref={strip}
         data-no-pager
         role="group"
         aria-label="Pick a card"
-        className="relative mt-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>:first-child]:ml-auto [&>:last-child]:mr-auto"
+        className="relative mx-auto mt-2.5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-surface-2 p-1 shadow-[0_0_0_1px_var(--ring)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {cards.map((c, i) => {
           const on = i === at
@@ -161,10 +162,11 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
               aria-label={`Show ${c.label}`}
               aria-current={on ? 'true' : undefined}
               onClick={() => onIndex(i)}
-              className={`grid size-9 shrink-0 place-items-center rounded-full outline-none transition-[background-color,color,transform] duration-200 active:scale-90 motion-reduce:transition-none ${on ? 'scale-110 text-white' : 'bg-surface-2 text-ink-2'}`}
+              className={`flex h-9 shrink-0 items-center rounded-full outline-none transition-[background-color,color,padding] duration-300 ease-out active:scale-95 motion-reduce:transition-none ${on ? 'gap-1.5 pl-2.5 pr-3.5 text-white' : 'w-9 justify-center text-ink-2'}`}
               style={on ? { background: c.hue } : undefined}
             >
               <HealthIcon name={c.icon} size={16} />
+              {on && <span className="max-w-28 truncate text-[0.8125rem] font-semibold leading-none">{c.label}</span>}
             </button>
           )
         })}

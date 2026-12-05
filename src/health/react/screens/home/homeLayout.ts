@@ -5,13 +5,14 @@
 import { useSyncExternalStore } from 'react'
 
 // Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
-export type HomeKey = 'rings' | 'pager' | 'brief' | 'meals' | 'body'
+export type HomeKey = 'rings' | 'pager' | 'brief' | 'meals' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'rings', label: 'Sleep, recovery and activity rings', sub: 'Three rings that open each section' },
   { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },
   { key: 'brief', label: 'Your day in one line', sub: 'The AI read of today' },
   { key: 'meals', label: 'Recently logged', sub: 'Meals you added, and your streak' },
+  { key: 'weight', label: 'Weight', sub: 'Log your weight, and see the progress to a goal' },
   { key: 'body', label: '3D body', sub: 'A preview at the very top, then a thumbnail beside the tabs' },
 ]
 

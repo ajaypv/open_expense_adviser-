@@ -65,6 +65,11 @@ export function BodyPreview({ onOpen }: { onOpen: () => void }) {
   const focused = pickedFocus ? st.drivers.find((d) => d.region === pickedFocus) : undefined
 
   useEffect(() => registerRecordActions(openSheet), [openSheet])
+  // The opening show counts as today's from the moment it starts, even if the app is closed before it ends.
+  useEffect(() => {
+    if (open && !bodyDock.settled) bodyDock.markShown()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Opened with the app, the preview minimises by itself, once: a few seconds after the tour has finished, or as soon as the page is scrolled
   // (which also ends the tour), whichever is first. If the person has opened or closed it themselves it stays as they left it.

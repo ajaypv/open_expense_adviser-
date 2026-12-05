@@ -3,7 +3,7 @@
  * scores behind the colours, and how each part is painted. The same body is drawn on Home and, full size, on its own page.
  */
 import { useSyncExternalStore } from 'react'
-import { num } from '../../core/util'
+import { DAY, dayKey, num } from '../../core/util'
 import { assess } from '../../data/gaps'
 import type { Assessment } from '../../data/gaps'
 import type { AppData } from '../../data/health'
@@ -14,6 +14,7 @@ import type { Driver } from '../../data/drivers'
 import { REGION } from '../../data/nutrients'
 import type { RegionId } from '../../data/nutrients'
 import { aiTags } from '../../data/summary'
+import { weightPoints } from '../../data/weight'
 import type { BodyPin, RegionLook } from '../../body/bodyViewer'
 
 interface BodyUi {
@@ -113,9 +114,15 @@ export function bodyPaint(st: BodyState, layer: Layer, opts: PaintOptions = {}):
 }
 
 export function latestWeight(d: AppData | null): { kg: number; change: number | null; series: (number | null)[] } | null {
-  const series = d?.insights?.trends.weight ?? []
+  // The weights logged in the app count with the ones from Health Connect: one value for each of the last 30 days, a gap where there is none.
+  const points = weightPoints(d?.insights?.trends.weight)
+  const byDay = new Map(points.map((p) => [p.day, p.kg]))
+  const series = Array.from({ length: 30 }, (_, i) => byDay.get(dayKey(new Date(Date.now() - (29 - i) * DAY))) ?? null)
   const have = series.filter(num)
-  if (!have.length) return null
+  if (!have.length) {
+    const last = points[points.length - 1]
+    return last ? { kg: last.kg, change: null, series } : null
+  }
   return { kg: have[have.length - 1], change: have.length > 1 ? have[have.length - 1] - have[0] : null, series }
 }
 

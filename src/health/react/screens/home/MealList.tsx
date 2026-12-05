@@ -2,6 +2,7 @@ import { MotionConfig, motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ProjectFolder } from '@/components/motion/project-folder'
+import SwipeRow from '@/components/SwipeRow'
 import { CARD, BTN } from '@/lib/look'
 import { FolderCard } from '../../../../ui/FolderCard'
 import { useToday } from '../../../../data/useToday'
@@ -9,11 +10,10 @@ import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
-import { addFood, removeFood, totalsOf, type FoodEntry } from '../../../data/food'
+import { addFood, removeFood, totalsOf } from '../../../data/food'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { useHealthUi } from '../../HealthUi'
 import { CountTo } from '../../kit/CountTo'
-import Shredder from '../../kit/Shredder'
 import { useVersion } from '../../kit/useVersion'
 import { mealsOf, useHomeUi } from './homeData'
 import { StreakChip } from './StreakChip'
@@ -21,11 +21,9 @@ import { StreakChip } from './StreakChip'
 const r0 = (n: number) => Math.round(n).toLocaleString()
 const EASE = [0.2, 0.8, 0.2, 1] as const
 
-// The shredder's measures: a row is this tall, rows are this far apart, the slot is this thick, and the strips fall this far.
+// A meal's row is this tall, and rows are this far apart.
 const ROW = 72
 const GAP = 10
-const SLIT = 5
-const FALL = 120
 
 // The same three colours as the Food and water card, so a macro is one colour wherever it shows.
 const MACROS = [
@@ -137,55 +135,72 @@ export function MealList() {
               </Card>
 
               {/*
-                The meals as a stack above a shredder: tap one to change it, drag it into the slot (or press Delete on it) to remove it, and
-                Undo brings it back. The machine is as tall as its rows plus the fall zone under the slot, where the strips come out.
+                The meals as rows: tap one to change it, swipe it to the left to bring up Delete (swipe all the way and it goes), and Undo
+                brings it back. Rows have their own sideways drag, so they do not turn the Home page.
               */}
-              <div className="relative mt-3">
-                <Shredder<FoodEntry>
-                  items={meals}
-                  width={4000}
-                  height={meals.length * (ROW + GAP) + FALL + SLIT}
-                  inset={6}
-                  gap={GAP}
-                  slitHeight={SLIT}
-                  fallHeight={FALL}
-                  slitColor="var(--ink)"
-                  color="var(--ink)"
-                  getLabel={(m) => `${m.name}, ${r0(m.kcal)} kilocalories. Open to change it, or press Delete to remove it`}
-                  onSelect={(m) => {
+              <div data-no-pager className="mt-3">
+                {meals.map((m) => {
+                  const clock = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                  const change = () => {
                     haptics.tap()
                     openSheet('meal', { id: m.id })
-                  }}
-                  onShred={(m) => {
-                    const { id, ...rest } = m
-                    haptics.success()
-                    removeFood(id)
-                    requestRefresh()
-                    toast(`Deleted ${m.name}`, {
-                      label: 'Undo',
-                      run: () => {
-                        addFood(rest)
+                  }
+                  return (
+                    <SwipeRow
+                      key={m.id}
+                      label={m.name}
+                      height={ROW}
+                      radius={16}
+                      rowColor="var(--surface)"
+                      textColor="var(--ink)"
+                      drawerColor="var(--surface-2)"
+                      actionColor="var(--critical)"
+                      commitAt={0.5}
+                      actionWidth={88}
+                      style={{ marginBottom: GAP }}
+                      actions={[{ id: 'delete', label: 'Delete' }]}
+                      onPress={change}
+                      onCommit={() => {
+                        const { id, ...rest } = m
+                        haptics.success()
+                        removeFood(id)
                         requestRefresh()
-                      },
-                    })
-                  }}
-                  renderItem={(m) => (
-                    <div className="flex items-center gap-3 rounded-2xl bg-surface px-3 shadow-[0_0_0_1px_var(--ring)]" style={{ height: ROW }}>
-                      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink">
-                        <HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate font-semibold text-ink">{m.name}</b>
-                        <small className="mt-0.5 block truncate text-sm text-ink-2">{`${new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}`}</small>
-                      </span>
-                      <span className="text-right">
-                        <b className="num block text-ink">{r0(m.kcal)}</b>
-                        <small className="block text-xs text-ink-2">kcal</small>
-                      </span>
-                    </div>
-                  )}
-                />
-                <p className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-ink-2">Drag a meal into the slot to delete it</p>
+                        toast(`Deleted ${m.name}`, {
+                          label: 'Undo',
+                          run: () => {
+                            addFood(rest)
+                            requestRefresh()
+                          },
+                        })
+                      }}
+                    >
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${m.name}, ${r0(m.kcal)} kilocalories. Open to change it`}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            change()
+                          }
+                        }}
+                        className="flex w-full min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                      >
+                        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink">
+                          <HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate font-semibold text-ink">{m.name}</b>
+                          <small className="mt-0.5 block truncate text-sm text-ink-2">{`${clock} · ${MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}`}</small>
+                        </span>
+                        <span className="text-right">
+                          <b className="num block text-ink">{r0(m.kcal)}</b>
+                          <small className="block text-xs text-ink-2">kcal</small>
+                        </span>
+                      </div>
+                    </SwipeRow>
+                  )
+                })}
               </div>
             </>
           )}

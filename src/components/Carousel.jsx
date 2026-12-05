@@ -71,8 +71,8 @@ const THEMES = {
 };
 
 const EFFECTS = ['tilt', 'slide', 'scale', 'fade', 'cube'];
-const STIFFNESS = 150;
-const DAMPING = 24;
+const STIFFNESS = 230;
+const DAMPING = 29;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const wrap = (value, count) => ((value % count) + count) % count;
@@ -455,14 +455,13 @@ export default function Carousel({
       const elapsed = Math.max(16, event.timeStamp - sample[0]);
       const velocity = clamp(((sample[1] - event.clientX) / elapsed) * (1000 / unit(s)), -12, 12);
       const travelled = state.p - drag.from;
-      let target = Math.round(state.p + velocity * 0.2);
-      if (target === drag.from) {
-        if (Math.abs(velocity) > 0.8) target += Math.sign(velocity);
-        else if (Math.abs(travelled) > 0.18) target += Math.sign(travelled);
-      }
+      // One card for each swipe, like a pager: a short drag or a light flick is enough to turn it, and a hard flick never runs past the next one.
+      let target = drag.from;
+      if (Math.abs(velocity) > 0.35) target += Math.sign(velocity);
+      else if (Math.abs(travelled) > 0.12) target += Math.sign(travelled);
       if (!s.loop) target = clamp(target, 0, s.count - 1);
       const inside = s.loop || (state.p >= 0 && state.p <= s.count - 1);
-      state.v = inside ? velocity : 0;
+      state.v = inside ? clamp(velocity, -3, 3) : 0;
       moveTo(target);
     };
 

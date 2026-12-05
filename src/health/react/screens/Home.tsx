@@ -23,6 +23,7 @@ import { HomeHero } from './home/HomeHero'
 import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { MealList } from './home/MealList'
+import { WeightCard } from './home/WeightCard'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
 import { OverviewReveal } from './home/OverviewReveal'
@@ -102,6 +103,7 @@ export default function HomeScreen() {
     pager: <FoodAndWater />,
     brief: <DayBrief data={data} onArea={showBodyPart} />,
     meals: <MealList />,
+    weight: <WeightCard data={data} />,
     // The body is not in the list: it is at the very top, above the tabs, when it has not been hidden.
     body: null,
   }
