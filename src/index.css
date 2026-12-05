@@ -1160,6 +1160,9 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
    overview sheet, with its handle. */
 .pager-panel[data-rest='true'] > * {
   visibility: hidden;
+  /* Not drawn, not laid out, and (the reason it is here) not "on screen" to an IntersectionObserver: the beam, the bars and the little
+     pictures on a page out of view stop running, though a slice of its edge shows beside the page in view. The page keeps its state. */
+  content-visibility: hidden;
 }
 /* The slice is the same on both: on the overview it is the timeline's edge on the left; on the timeline it is the overview's edge on the
    right, as if the overview had been pushed aside with the timeline under it. */

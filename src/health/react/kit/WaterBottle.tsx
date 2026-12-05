@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { useLive } from "../../../ui/liveContext";
 import { useSway } from "../../../ui/useSway";
 import {
   COLUMNS,
@@ -68,10 +69,12 @@ export function WaterBottle({
   const now = useRef({ ml, goal });
   now.current = { ml, goal };
   const id = useId().replace(/:/g, "");
+  // On a card that is not in view the water just stands at its level.
+  const live = useLive();
 
   // With no motion (or no animation frames) the water is just a level, drawn once and again whenever it changes.
   useEffect(() => {
-    if (motionAllowed()) return;
+    if (live && motionAllowed()) return;
     const d = depthOf(ml, goal);
     const y = Y0 + H - d;
     water.current?.setAttribute(
@@ -79,9 +82,10 @@ export function WaterBottle({
       `${X0},${y} ${X0 + W},${y} ${X0 + W},${Y0 + H} ${X0},${Y0 + H}`,
     );
     foam.current?.setAttribute("points", `${X0},${y} ${X0 + W},${y}`);
-  }, [ml, goal]);
+  }, [ml, goal, live]);
 
   useSway(box, {
+    active: live,
     idle: false,
     setup: () => {
       let level = 0;

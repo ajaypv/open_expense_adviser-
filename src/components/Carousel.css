@@ -57,6 +57,7 @@
 
 .carousel-viewport {
   position: relative;
+  transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   align-self: stretch;
   touch-action: pan-y;
   user-select: none;
@@ -74,8 +75,12 @@
 .carousel-slide {
   position: absolute;
   top: 0;
+  transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
+/* A layer of its own only while a card is being moved (seven standing layers, each with a picture moving in it, are a lot for a phone). */
+.carousel-viewport[data-dragging='true'] .carousel-slide {
   will-change: transform, opacity;
 }
 

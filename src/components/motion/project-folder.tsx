@@ -223,7 +223,7 @@ export function ProjectFolder({
             exit={{ opacity: 0 }}
             transition={reduce ? { duration: 0 } : { duration: 0.18 }}
             className={cn(
-              "fixed inset-0 z-50 cursor-default bg-bg/80 backdrop-blur-xl",
+              "fixed inset-0 z-50 cursor-default bg-bg/95",
               isClosing && "pointer-events-none",
             )}
           />
@@ -270,7 +270,7 @@ export function ProjectFolder({
                   type="button"
                   onClick={closeOverlay}
                   aria-label={t("close", { title })}
-                  className="flex size-10 items-center justify-center rounded-full border border-ink/10 bg-bg/50 text-ink-2 backdrop-blur-xl transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]"
+                  className="flex size-10 items-center justify-center rounded-full border border-ink/10 bg-surface text-ink-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)]"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -285,7 +285,7 @@ export function ProjectFolder({
                     key={preview.id}
                     layoutId={`file-${preview.id}`}
                     transition={transition}
-                    className="aspect-[3/4] w-full max-w-40 overflow-hidden rounded-xl border border-ink/10 bg-bg/50 backdrop-blur-xl"
+                    className="aspect-[3/4] w-full max-w-40 overflow-hidden rounded-xl border border-ink/10 bg-surface"
                   >
                     {preview.content}
                   </motion.div>
@@ -344,7 +344,7 @@ export function ProjectFolder({
           aria-hidden="true"
           animate={{ rotateX: isOpen && !reduce ? 15 : 0 }}
           transition={transition}
-          className="absolute inset-0 rounded-2xl border border-ink/10 bg-bg/25 backdrop-blur-xl [transform-origin:center_bottom]"
+          className="absolute inset-0 rounded-2xl border border-ink/10 bg-surface-2 [transform-origin:center_bottom]"
         />
 
         <span
@@ -385,7 +385,7 @@ export function ProjectFolder({
                         onLayoutAnimationComplete={() => {
                           if (isClosing && index === 0) finishClose();
                         }}
-                        className="absolute left-0 top-0 -ml-12 block h-40 w-24 overflow-hidden rounded-lg border border-ink/10 bg-bg/45 backdrop-blur-lg"
+                        className="absolute left-0 top-0 -ml-12 block h-40 w-24 overflow-hidden rounded-lg border border-ink/10 bg-surface"
                         style={{ zIndex: opened.zIndex }}
                       >
                         {preview.content}
@@ -401,7 +401,7 @@ export function ProjectFolder({
           initial={false}
           animate={{ rotateX: isOpen && !reduce ? -25 : 0 }}
           transition={transition}
-          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-2xl border border-ink/10 bg-bg/60 backdrop-blur-2xl [backface-visibility:hidden] [transform-origin:center_bottom]"
+          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-2xl border border-ink/10 bg-surface [backface-visibility:hidden] [transform-origin:center_bottom]"
         >
           <span className="flex h-16 items-center px-4">
             <span className="line-clamp-2 text-xl font-medium leading-tight text-ink">

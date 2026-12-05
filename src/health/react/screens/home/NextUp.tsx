@@ -1,7 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { ProjectFolder } from '@/components/motion/project-folder'
 import { useToday } from '../../../../data/useToday'
-import { FolderCard } from '../../../../ui/FolderCard'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
@@ -21,6 +19,7 @@ import { HButton, HMeter, HSegmented } from '../../ui'
 import { AddBar, SCENE_KINDS, Scene, type AddKind } from './NextCards'
 import { Deck, type DeckCard } from './NextDeck'
 import { useMinute } from '../more/placesInit'
+import { SlotsMonth } from './SlotsMonth'
 import './nextUp.css'
 
 const clockOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -254,6 +253,7 @@ export function NextUp({ data }: { data: AppData }) {
   const { openSheet } = useHealthUi()
   const now = useMinute()
   const [tick, bump] = useReducer((n: number) => n + 1, 0)
+  const [doneOpen, setDoneOpen] = useState(false)
   const [todoOpen, setTodoOpen] = useState(true)
   const groupId = useId()
   const [askEarly, setAskEarly] = useState(false)
@@ -463,25 +463,29 @@ export function NextUp({ data }: { data: AppData }) {
         <Deck cards={cards} index={at} onIndex={setDeckAt} />
       </div>
 
-      {/* What is done is a folder, newest on top: touch it and the cards fan out, open it and they all show. The line below is what is left. */}
-      {done.length > 0 && (
-        <div className="mt-5 flex justify-center">
-          <ProjectFolder
-            title="Done today"
-            description={`${doneCount} of ${total}`}
-            itemLabel="thing"
-            ariaLabel={`Done today: ${done.length} ${done.length === 1 ? 'thing' : 'things'}. Open to see them.`}
-            className="h-48"
-            previews={[...done].reverse().map((i) => ({
-              id: i.id,
-              content: <FolderCard icon={<HealthIcon name={i.icon} size={20} />} hue={HUE[i.kind]} title={i.title} sub={i.detail} tail={clockOf(i.at)} />,
-            }))}
-          />
-        </div>
-      )}
-
       <div className="mt-5">
         <BranchTree label="Today’s plan, in order">
+          {done.length > 0 && (
+            <BranchGroup
+              id={`${groupId}-done`}
+              label="Done today"
+              count={done.length}
+              open={doneOpen}
+              onToggle={() => {
+                haptics.select()
+                setDoneOpen((o) => !o)
+              }}
+            >
+              <BranchList label="Done today">
+                {done.map((i, k) => (
+                  <Entry key={i.id} id={i.id} focus={lit.has(i.id)} time={clockOf(i.at)} state="done" kind={i.kind} icon={i.icon} compact last={k === done.length - 1} title={i.title}>
+                    <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>
+                  </Entry>
+                ))}
+              </BranchList>
+            </BranchGroup>
+          )}
+
           <BranchGroup
             id={`${groupId}-todo`}
             label="Still to do"
@@ -536,6 +540,8 @@ export function NextUp({ data }: { data: AppData }) {
           </BranchGroup>
         </BranchTree>
       </div>
+
+      <SlotsMonth today={new Date(now)} />
     </section>
   )
 }

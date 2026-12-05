@@ -201,6 +201,8 @@ export default function Carousel({
   /** What the region is called to a screen reader. */
   label = 'Carousel',
   theme = 'dark',
+  /** Whether the cards at the edges fade out (a mask over the whole row, which costs on a phone while anything inside moves). */
+  fade = true,
   onChange,
   className = '',
   style
@@ -632,7 +634,7 @@ export default function Carousel({
   const atStart = !settings.loop && active === 0;
   const atEnd = !settings.loop && active === count - 1;
   const perspective = mode === 'cube' ? `${Math.round(cardWidth * 2.6)}px` : mode === 'tilt' ? '1000px' : undefined;
-  const mask = clipped ? edgeMask(inset) : undefined;
+  const mask = clipped && fade ? edgeMask(inset) : undefined;
 
   const controlsNode = controls ? (
     <div className="carousel-controls" style={{ width: cardWidth }}>

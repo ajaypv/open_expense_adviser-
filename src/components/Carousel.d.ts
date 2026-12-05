@@ -31,6 +31,7 @@ export interface CarouselProps {
   height?: number
   label?: string
   theme?: 'dark' | 'light'
+  fade?: boolean
   onChange?: (index: number) => void
   className?: string
   style?: CSSProperties

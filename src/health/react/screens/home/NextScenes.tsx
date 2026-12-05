@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useLive } from '../../../../ui/liveContext'
 
 /**
  * The little moving pictures on the Next page, one for each thing in the day: a bowl that food drops into and stacks in, a capsule that is
@@ -16,10 +17,12 @@ const num = (n: number) => n.toFixed(1)
 function useFrame(ref: RefObject<Element | null>, draw: (seconds: number, dt: number) => void) {
   const fn = useRef(draw)
   fn.current = draw
+  const live = useLive()
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (!motionAllowed()) {
+    // Still, and drawn once, with reduced motion or when the card it is on is not the one in view.
+    if (!motionAllowed() || !live) {
       fn.current(0, 0)
       return
     }
@@ -58,7 +61,7 @@ function useFrame(ref: RefObject<Element | null>, draw: (seconds: number, dt: nu
       stop()
       io?.disconnect()
     }
-  }, [ref])
+  }, [ref, live])
 }
 
 const INK = 'var(--ink)'

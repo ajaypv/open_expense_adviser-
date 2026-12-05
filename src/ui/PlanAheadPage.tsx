@@ -10,6 +10,7 @@ import { BillsCalendar } from './BillsCalendar'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { DateLeaf, paymentColour, SetAsideCard, toneOf } from './planAheadCards'
+import { PlanMonth } from './PlanMonth'
 import { PlanPager } from './PlanPager'
 import { paymentName, shortDay, shortfallPhrase, signedAmount } from './upcomingText'
 
@@ -217,6 +218,7 @@ function WhenItGoes({ items, currency }: { items: UpcomingPayment[]; currency: s
 export function PlanAheadPage({ open, onClose, ledger, today, onAdd, onEdit, onManage }: Props) {
   const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>(30)
   const todayKey = localDateString(today)
+  const [calMonth, setCalMonth] = useState(todayKey.slice(0, 7))
   const { recurring, currency, rates, categoryById, balanceSet, estimatedBalanceMinor, expenses, income } = ledger
 
   const items = useMemo(() => upcomingPayments(recurring, todayKey, horizon, { currency, rates }), [recurring, todayKey, horizon, currency, rates])
@@ -363,6 +365,10 @@ export function PlanAheadPage({ open, onClose, ledger, today, onAdd, onEdit, onM
                 )
               })
             )}
+
+            <div className="mt-8">
+              <PlanMonth ledger={ledger} today={today} onEdit={onEdit} month={calMonth} onMonth={setCalMonth} />
+            </div>
 
             <button type="button" onClick={onManage} className={`${card} mt-8 flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left font-semibold`}>
               All regular payments, and the paused ones

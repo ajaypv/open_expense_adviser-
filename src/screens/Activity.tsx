@@ -36,6 +36,7 @@ import { Icon } from '../ui/Icon'
 import { PickerField } from '../ui/PickerField'
 import { ScreenBar } from '../ui/ScreenBar'
 import { ScreenSkeleton } from '../ui/ScreenSkeleton'
+import { ActivityCalendar } from '../ui/ActivityCalendar'
 import { TxList } from '../ui/TxList'
 import { useToast } from '../ui/toast'
 
@@ -565,6 +566,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
       )}
 
       {view === 'month' && monthView && txs.length > 0 && (
+        <>
         <div className="mt-4 rounded-3xl bg-surface p-5 shadow-[0_0_0_1px_var(--ring)]">
           <MonthMoney
             breakdown={monthView}
@@ -580,6 +582,21 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
             canNext={viewMonth < currentMonth}
           />
         </div>
+        <ActivityCalendar
+          txs={filtered}
+          month={viewMonth}
+          onMonth={(m) => {
+            setViewMonth(m)
+            setLimit(PAGE)
+          }}
+          minMonth={firstMonth}
+          maxMonth={currentMonth}
+          today={today}
+          currency={currency}
+          categoryById={categoryById}
+          onOpen={onEdit}
+        />
+        </>
       )}
 
       {filtered.length > 0 && (

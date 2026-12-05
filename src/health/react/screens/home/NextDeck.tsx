@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Carousel from '@/components/Carousel'
 import { HealthIcon } from '../../../ui/HealthIcon'
+import { LiveContext } from '../../../../ui/liveContext'
 import type { IconName } from '../../../ui/icons'
 
 /** One card of the row at the top of Next: what it is, in its own colour, and what can be done about it. */
@@ -17,14 +18,17 @@ export interface DeckCard {
   children: ReactNode
 }
 
-/** How tall the cards are. The tallest of them (the water bottle, a meal with its buttons) fits; one with a form scrolls inside itself. */
-const CARD_HEIGHT = 372
+/** The cards are as tall as the one in view needs, between these (a form taller than the most scrolls inside its card). */
+const MIN_HEIGHT = 250
+const MAX_HEIGHT = 440
+/** What a card has round its content: its padding, top and bottom. */
+const PAD = 32
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The React Bits carousel wears the app's own grey and ink rather than its own dark frame and tiles. */
 const LOOK = {
-  '--carousel-tile': 'var(--surface-2)',
+  '--carousel-tile': 'transparent',
   '--carousel-tile-edge': 'transparent',
   '--carousel-tile-highlight': 'transparent',
   '--carousel-tile-shadow': 'none',
@@ -35,9 +39,14 @@ const LOOK = {
 } as CSSProperties
 
 /** What is on one card: its colour and name at the top, the "+" if it has one, then what goes with it. */
-function Slide({ card: c }: { card: DeckCard }) {
+function Slide({ card: c, live }: { card: DeckCard; live: boolean }) {
   return (
-    <div className="h-full overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <LiveContext.Provider value={live}>
+    <div
+      className="h-full overflow-y-auto overscroll-contain p-4 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.25)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={{ background: `linear-gradient(180deg, color-mix(in oklab, ${c.hue} 16%, var(--surface-2)) 0%, var(--surface-2) 46%)` }}
+    >
+      <div data-deck-body>
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full text-white" style={{ background: c.hue }}>
           <HealthIcon name={c.icon} size={20} />
@@ -58,7 +67,9 @@ function Slide({ card: c }: { card: DeckCard }) {
         )}
       </div>
       <div className="mt-3">{c.children}</div>
+      </div>
     </div>
+    </LiveContext.Provider>
   )
 }
 
@@ -70,7 +81,10 @@ function Slide({ card: c }: { card: DeckCard }) {
  */
 export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: number; onIndex: (i: number) => void }) {
   const strip = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const at = Math.max(0, Math.min(index, cards.length - 1))
+  // The height of the cards follows the one in view, so a short card has no empty space under it.
+  const [height, setHeight] = useState(MAX_HEIGHT)
 
   // A card comes or goes (something was added, or done): the one in view stays in view, wherever it has moved to.
   const sig = cards.map((c) => c.key).join('|')
@@ -89,6 +103,17 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, at])
 
+  useEffect(() => {
+    const body = stage.current?.querySelectorAll<HTMLElement>('[data-deck-body]')[at]
+    if (!body) return
+    const fit = () => setHeight(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(body.offsetHeight) + PAD)))
+    fit()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(fit)
+    watch.observe(body)
+    return () => watch.disconnect()
+  }, [at, sig])
+
   // The icon of the card in view stays in view on the strip.
   useEffect(() => {
     const el = strip.current
@@ -98,19 +123,21 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
 
   return (
     <div>
-      <div data-no-pager className="-mx-5">
+      {/* Straight on the page: the cards run out to the screen's edges, and the neighbours of the one in view show a slice at each side. */}
+      <div ref={stage} data-no-pager className="-mx-5">
         <Carousel
           label="Cards for today"
-          items={cards.map((c) => (
-            <Slide key={c.key} card={c} />
+          items={cards.map((c, i) => (
+            <Slide key={c.key} card={c} live={i === at} />
           ))}
           baseWidth="100%"
-          height={CARD_HEIGHT}
+          height={height}
           peek={26}
           gap={10}
           radius={24}
           frame={false}
           effect="scale"
+          fade={false}
           indicator="none"
           index={at}
           onChange={onIndex}

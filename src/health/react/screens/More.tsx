@@ -21,6 +21,7 @@ import { useHealthUi, type SheetId } from '../HealthUi'
 import { HButton, HCard, HSection } from '../ui'
 import { GatewaySettings } from './more/GatewaySettings'
 import { GeminiSettings } from './more/GeminiSettings'
+import { DoseMonth } from './more/DoseMonth'
 import { MedicineFolder } from './more/MedicineFolder'
 import { RemindersCard } from './more/Reminders'
 import { Small, Switch } from './more/common'
@@ -91,6 +92,7 @@ export default function MoreScreen() {
     <div className="pb-24">
       <HSection title="Your records">
         <MedicineFolder now={now} />
+        <DoseMonth now={now} />
         <MoreRow
           icon="pulse"
           title="Medicines and notes"
