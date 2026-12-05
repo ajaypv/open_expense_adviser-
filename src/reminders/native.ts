@@ -1,5 +1,6 @@
 import { LocalNotifications, type PermissionStatus } from '@capacitor/local-notifications'
 import type { Permission } from './notify'
+import { SOUND_FIELDS, ensureChannel } from './channel'
 
 /** The small white shape in the status bar (android/.../drawable/ic_stat_notify.xml). */
 const SMALL_ICON = 'ic_stat_notify'
@@ -41,7 +42,8 @@ export function idFor(tag: string): number {
 /** Shows a notification now. Returns whether it was handed to the phone. */
 export async function showNow(title: string, body: string, tag: string): Promise<boolean> {
   try {
-    await LocalNotifications.schedule({ notifications: [{ id: idFor(tag), title, body, smallIcon: SMALL_ICON, extra: { tag } }] })
+    await ensureChannel()
+    await LocalNotifications.schedule({ notifications: [{ id: idFor(tag), title, body, smallIcon: SMALL_ICON, extra: { tag }, ...SOUND_FIELDS }] })
     return true
   } catch {
     return false
@@ -76,8 +78,9 @@ export async function setLogReminders(planned: PlannedReminder[]): Promise<boole
   try {
     await LocalNotifications.cancel({ notifications: Array.from({ length: REMINDER_DAYS }, (_, i) => ({ id: i + 1 })) })
     if (planned.length === 0) return false
+    await ensureChannel()
     await LocalNotifications.schedule({
-      notifications: planned.map(({ id, at }) => ({ id, title: LOG_TITLE, body: LOG_BODY, smallIcon: SMALL_ICON, schedule: { at, allowWhileIdle: true } })),
+      notifications: planned.map(({ id, at }) => ({ id, title: LOG_TITLE, body: LOG_BODY, smallIcon: SMALL_ICON, schedule: { at, allowWhileIdle: true }, ...SOUND_FIELDS })),
     })
     return true
   } catch {

@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import Carousel from '@/components/Carousel'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { LiveContext } from '../../../../ui/liveContext'
 import type { IconName } from '../../../ui/icons'
@@ -26,24 +26,12 @@ const PAD = 32
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The React Bits carousel wears the app's own grey and ink rather than its own dark frame and tiles. */
-const LOOK = {
-  '--carousel-tile': 'transparent',
-  '--carousel-tile-edge': 'transparent',
-  '--carousel-tile-highlight': 'transparent',
-  '--carousel-tile-shadow': 'none',
-  '--carousel-ink': 'var(--ink)',
-  '--carousel-muted': 'var(--ink-2)',
-  '--carousel-hover': 'none',
-  '--carousel-press': 'none',
-} as CSSProperties
-
 /** What is on one card: its colour and name at the top, the "+" if it has one, then what goes with it. */
 function Slide({ card: c, live }: { card: DeckCard; live: boolean }) {
   return (
     <LiveContext.Provider value={live}>
     <div
-      className="h-full overflow-y-auto overscroll-contain p-4 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.25)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="h-full overflow-y-auto overscroll-contain rounded-3xl p-4 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.25)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       style={{ background: `linear-gradient(180deg, color-mix(in oklab, ${c.hue} 16%, var(--surface-2)) 0%, var(--surface-2) 46%)` }}
     >
       <div data-deck-body>
@@ -74,7 +62,7 @@ function Slide({ card: c, live }: { card: DeckCard; live: boolean }) {
 }
 
 /**
- * Every card of the day in one row at the top, in the React Bits carousel: drag them sideways and they glide into place with a slice of the
+ * Every card of the day in one row at the top, in the shadcn carousel (Embla): drag them sideways, left or right, and they glide into place with a slice of the
  * neighbours showing at the edges. Under the row is a strip with one small icon for each card; the icon of the card in view is filled in its
  * colour and the others are grey, and tapping one brings that card in. Which card is in view is told to the page (`onIndex`), which lights the
  * same thing on the line of the day below. The pager that holds Home leaves a sideways drag on the row alone.
@@ -83,6 +71,7 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
   const strip = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const at = Math.max(0, Math.min(index, cards.length - 1))
+  const [api, setApi] = useState<CarouselApi>()
   // The height of the cards follows the one in view, so a short card has no empty space under it.
   const [height, setHeight] = useState(MAX_HEIGHT)
 
@@ -114,6 +103,19 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
     return () => watch.disconnect()
   }, [at, sig])
 
+  // The carousel tells the page which card is in view when it settles, and moves when the page (the strip, a card added) picks another.
+  useEffect(() => {
+    if (!api) return
+    const pick = () => onIndex(api.selectedScrollSnap())
+    api.on('select', pick)
+    return () => {
+      api.off('select', pick)
+    }
+  }, [api, onIndex])
+  useEffect(() => {
+    if (api && api.selectedScrollSnap() !== at) api.scrollTo(at, reduced())
+  }, [api, at, sig])
+
   // The icon of the card in view stays in view on the strip.
   useEffect(() => {
     const el = strip.current
@@ -125,24 +127,18 @@ export function Deck({ cards, index, onIndex }: { cards: DeckCard[]; index: numb
     <div>
       {/* Straight on the page: the cards run out to the screen's edges, and the neighbours of the one in view show a slice at each side. */}
       <div ref={stage} data-no-pager className="-mx-5">
-        <Carousel
-          label="Cards for today"
-          items={cards.map((c, i) => (
-            <Slide key={c.key} card={c} live={i === at} />
-          ))}
-          baseWidth="100%"
-          height={height}
-          peek={26}
-          gap={10}
-          radius={24}
-          frame={false}
-          effect="scale"
-          fade={false}
-          indicator="none"
-          index={at}
-          onChange={onIndex}
-          style={LOOK}
-        />
+        <Carousel setApi={setApi} opts={{ startIndex: at, align: 'center', containScroll: false, skipSnaps: false }} aria-label="Cards for today">
+          {/* A card is the width of the screen less a slice for each neighbour, with 10 px between them. */}
+          <CarouselContent className="ml-0 touch-pan-y transition-[height] duration-300 ease-out motion-reduce:transition-none" style={{ height, touchAction: 'pan-y pinch-zoom' }}>
+            {cards.map((c, i) => (
+              <CarouselItem key={c.key} className="basis-[calc(100%-42px)] px-[5px] pl-[5px]" aria-label={`${i + 1} of ${cards.length}: ${c.label}`}>
+                <div className={`h-full origin-center transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none ${i === at ? '' : 'scale-[0.94] opacity-80'}`}>
+                  <Slide card={c} live={i === at} />
+                </div>
+              </CarouselItem>
+            ))}
+          </CarouselContent>
+        </Carousel>
       </div>
 
       {/* The dock under the cards: a rounded bar of small icons, the one in view opened out into a pill with its name, in its own colour. */}

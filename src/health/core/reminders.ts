@@ -11,6 +11,7 @@ import { reminderMoments } from '../data/dayPlan';
 import * as Food from '../data/food';
 import type { AppData } from '../data/health';
 import { activeMedications, logIntake } from '../data/records';
+import { SOUND_FIELDS, ensureChannel } from '../../reminders/channel';
 import { requestRefresh } from './events';
 import { DAY, NATIVE } from './util';
 
@@ -165,7 +166,10 @@ export async function syncReminders(data?: AppData | null): Promise<void> {
         });
       }
     }
-    if (list.length) await LocalNotifications.schedule({ notifications: list });
+    if (list.length) {
+      await ensureChannel();
+      await LocalNotifications.schedule({ notifications: list.map((n) => ({ ...n, ...SOUND_FIELDS })) });
+    }
   } catch { /* reminders are a convenience: never break the app over them */ }
 }
 
@@ -182,8 +186,10 @@ export async function initReminders() {
       if (ev.actionId === 'taken') logIntake(x.medId, when, 'taken');
       else if (ev.actionId === 'skip') logIntake(x.medId, when, 'skipped');
       else if (ev.actionId === 'snooze') {
+        await ensureChannel();
         await LocalNotifications.schedule({
           notifications: [{
+            ...SOUND_FIELDS,
             id: SNOOZE_BASE + (hash(x.medId) % 1000), title: ev.notification.title, body: ev.notification.body, actionTypeId: 'dose',
             extra: { kind: 'dose', medId: x.medId, at: when },
             schedule: { at: new Date(Date.now() + 15 * 60_000), allowWhileIdle: true },
