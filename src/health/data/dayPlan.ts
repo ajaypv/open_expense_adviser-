@@ -18,10 +18,11 @@ import type { MealId } from './routine';
 import { clock, sleepNeed } from './sleepNeed';
 import { LEVELS, levelOf } from './stress';
 import type { IconName } from '../ui/icons';
+import { slotDone, slotsOn } from './slots';
 import { stepGoal } from './walking';
 import { WATER_GOAL, waterOn } from './water';
 
-export type PlanKind = 'meal' | 'water' | 'walk' | 'dose' | 'checkin' | 'bed' | 'breathe';
+export type PlanKind = 'meal' | 'water' | 'walk' | 'dose' | 'checkin' | 'bed' | 'breathe' | 'gym' | 'office' | 'commute';
 export type PlanState = 'done' | 'now' | 'missed' | 'later';
 
 export interface PlanItem {
@@ -37,6 +38,8 @@ export interface PlanItem {
   meal?: MealId;
   /** For a dose: which, and its scheduled time (to answer it). */
   dose?: { medId: string; at: number };
+  /** For gym time and office hours: which one the person set. */
+  slot?: string;
 }
 
 /** An item is "now" from this long before its time, and until this long after it; after that, if it was not done, it was missed. */
@@ -137,6 +140,26 @@ export function dayPlan(d: AppData, now = Date.now(), tip?: string): PlanItem[] 
     });
   }
 
+  // The person's own gym times and office hours for today. Gym time is ticked off; office hours run from their start to their end.
+  for (const slot of slotsOn(new Date(now))) {
+    const when = at(slot.start);
+    if (slot.kind === 'gym') {
+      const isDone = slotDone(slot.id, new Date(now));
+      items.push({ id: `slot-${slot.id}`, kind: 'gym', at: when, state: stateOf(when, now, isDone), icon: 'dumbbell', title: slot.title, detail: isDone ? 'Done.' : `At ${clockOf(when)}.`, slot: slot.id });
+    } else {
+      const until = at(slot.end ?? slot.start + 8 * 60);
+      const state: PlanState = now > until ? 'done' : now >= when - LEAD ? 'now' : 'later';
+      const detail = now > until ? 'Finished for today.' : now >= when ? `At work until ${clockOf(until)}.` : `${clockOf(when)} to ${clockOf(until)}.`;
+      items.push({ id: `slot-${slot.id}`, kind: 'office', at: when, state, icon: 'briefcase', title: slot.title, detail, slot: slot.id });
+      // The walk there, when the person walks to work: it starts that many minutes before the day does, and is over when the day starts.
+      if (slot.commute && slot.commute > 0) {
+        const leave = when - slot.commute * 60_000;
+        const cState: PlanState = now >= when ? 'done' : now >= leave - LEAD ? 'now' : 'later';
+        items.push({ id: `commute-${slot.id}`, kind: 'commute', at: leave, state: cState, icon: 'steps', title: `Walk to ${slot.title.toLowerCase()}`, detail: now >= when ? 'You are there.' : `${slot.commute} min on foot. Leave by ${clockOf(leave)}.`, slot: slot.id });
+      }
+    }
+  }
+
   // The daily check-in, in the evening (an hour and a half before bed when that is earlier than nine), and bed.
   const bed = bedAt(d, start);
   const checkAt = bed !== null ? Math.min(at(21 * 60), bed - 90 * 60_000) : at(21 * 60);
@@ -178,7 +201,7 @@ export function dayPlan(d: AppData, now = Date.now(), tip?: string): PlanItem[] 
 
 /** How many of the day's things are done, out of how many (the bed time and the breathing break are not counted: they cannot be ticked). */
 export function planProgress(items: PlanItem[]): { done: number; total: number } {
-  const counted = items.filter((i) => i.kind !== 'bed' && i.kind !== 'breathe');
+  const counted = items.filter((i) => i.kind !== 'bed' && i.kind !== 'breathe' && i.kind !== 'office' && i.kind !== 'commute');
   return { done: counted.filter((i) => i.state === 'done').length, total: counted.length };
 }
 
@@ -211,7 +234,7 @@ export function reminderMoments(d: AppData | null, now = Date.now()): Moment[] {
   if (d) {
     for (const i of dayPlan(d, now)) {
       if (i.state !== 'later' || i.at <= now + 60_000) continue;
-      if (i.kind === 'dose' || i.kind === 'breathe') continue;
+      if (i.kind === 'dose' || i.kind === 'breathe' || i.kind === 'gym' || i.kind === 'office' || i.kind === 'commute') continue;
       out.push({ id: i.id, kind: i.kind, at: i.at, title: momentTitle(i.kind, i.title, i.meal), body: BODY[i.kind] });
     }
   }

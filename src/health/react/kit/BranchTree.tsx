@@ -62,9 +62,9 @@ export function BranchList({ label, children }: { label: string; children: React
  * One entry of a group. `tone` colours its branch and icon (green for done, amber for missed); `live` draws the branch over. The elbow meets
  * the first line (36px tall) at its middle, whatever is under it.
  */
-export function BranchRow({ live, last, tone, hue, children }: { live?: boolean; last?: boolean; tone?: 'good' | 'watch'; hue?: string; children: ReactNode }) {
+export function BranchRow({ live, focus, last, tone, hue, children }: { live?: boolean; /** The entry that is in the middle of the screen as the page is scrolled: its line is lit in its own colour. */ focus?: boolean; last?: boolean; tone?: 'good' | 'watch'; hue?: string; children: ReactNode }) {
   return (
-    <div className="bt-row" data-live={live ? '' : undefined} data-last={last ? '' : undefined} data-tone={tone} style={hue ? ({ '--bt-hue': hue } as CSSProperties) : undefined}>
+    <div className="bt-row" data-live={live || focus ? '' : undefined} data-focus={focus ? '' : undefined} data-last={last ? '' : undefined} data-tone={tone} style={hue ? ({ '--bt-hue': hue } as CSSProperties) : undefined}>
       <span aria-hidden="true" className="bt-trunk" />
       <svg aria-hidden="true" className="bt-branch" width={40} height={20}>
         <path className="bt-base" d="M 14 8 A 10 10 0 0 0 24 18 H 32" />

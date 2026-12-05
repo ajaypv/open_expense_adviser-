@@ -7,7 +7,7 @@
 .bt {
   --bt-ink: var(--ink);
   --bt-muted: var(--ink-2);
-  --bt-line: var(--line);
+  --bt-line: color-mix(in srgb, var(--ink) 38%, transparent);
   --bt-accent: var(--ink);
   --bt-trunk: 14px;
   --bt-indent: 40px;
@@ -21,7 +21,7 @@
 .bt::before {
   content: '';
   position: absolute;
-  top: 8px;
+  top: -40px;
   bottom: 0;
   left: 0;
   width: 2px;
@@ -158,6 +158,25 @@
 }
 .bt-row[data-live] .bt-reach {
   stroke-dashoffset: 0;
+}
+.bt-trunk {
+  transition: background-color 300ms ease, width 300ms ease, left 300ms ease;
+}
+/* The entry in the middle of the screen, as the page is scrolled: its trunk and branch are lit in its own colour and its icon glows. */
+.bt-row[data-focus] .bt-trunk {
+  left: calc(var(--bt-trunk) - 1.25px);
+  width: 2.5px;
+  background: var(--bt-hue, var(--bt-accent));
+}
+.bt-row[data-focus] .bt-reach {
+  stroke: var(--bt-hue, var(--bt-accent));
+  stroke-width: 2.5;
+}
+.bt-row[data-focus] .bt-line {
+  color: var(--bt-ink);
+}
+.bt-row[data-focus] .bt-line > .bt-icon {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bt-hue, var(--bt-muted)) 22%, transparent);
 }
 .bt-row[data-tone='good'] .bt-reach {
   stroke: var(--pin-good);

@@ -9,7 +9,8 @@ import { dayPlan, planProgress } from '../../../data/dayPlan'
 import type { PlanItem } from '../../../data/dayPlan'
 import type { AppData } from '../../../data/health'
 import { logIntake } from '../../../data/records'
-import { WATER_STEP, addWater } from '../../../data/water'
+import { setSlotDone } from '../../../data/slots'
+import { WATER_STEP, addWater, waterOn } from '../../../data/water'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { bodyState } from '../../body/bodyState'
 import { useHealth } from '../../HealthProvider'
@@ -18,6 +19,7 @@ import { BranchGroup, BranchList, BranchRow, BranchTree } from '../../kit/Branch
 import { RaysBackdrop } from '../../kit/RaysBackdrop'
 import { SpringCheck } from '../../kit/SpringCheck'
 import { HButton, HMeter, HSegmented } from '../../ui'
+import { AddBar, SCENE_KINDS, Scene } from './NextCards'
 import { useMinute } from '../more/placesInit'
 import './nextUp.css'
 
@@ -34,6 +36,9 @@ const HUE: Record<PlanItem['kind'], string> = {
   checkin: 'var(--h-body)',
   bed: 'var(--h-sleep)',
   breathe: 'var(--h-stress)',
+  gym: 'var(--h-stress)',
+  office: 'var(--h-sleep)',
+  commute: 'var(--h-activity)',
 }
 
 const STATE_WORD: Record<PlanItem['state'], string> = { now: 'Now', done: 'Done', missed: 'Missed', later: 'Later' }
@@ -98,6 +103,8 @@ function useRows(open: PlanItem[], done: PlanItem[]): Row[] {
  * that matter. No box round it: the tree is what holds the day together.
  */
 function Entry({
+  id,
+  focus,
   time,
   state,
   kind,
@@ -110,6 +117,10 @@ function Entry({
   tick,
   children,
 }: {
+  /** The plan item it is, so the page can tell which one is in the middle of the screen. */
+  id?: string
+  /** It is in the middle of the screen: its line is lit. */
+  focus?: boolean
   time: string
   state: PlanItem['state'] | 'marker'
   /** What it is, for its colour. A marker has none. */
@@ -127,9 +138,9 @@ function Entry({
   const live = state === 'now' || state === 'missed' || state === 'done'
   const tone = state === 'done' ? 'good' : state === 'missed' ? 'watch' : undefined
   return (
-    <li className="plan-row" data-phase={phase}>
+    <li className="plan-row" data-phase={phase} data-plan-id={id}>
       <div className="plan-clip">
-        <BranchRow live={live} last={last} tone={tone} hue={state === 'done' ? 'var(--pin-good)' : state === 'missed' ? 'var(--pin-watch)' : kind ? HUE[kind] : undefined}>
+        <BranchRow live={live} focus={focus} last={last} tone={tone} hue={state === 'done' ? 'var(--pin-good)' : state === 'missed' ? 'var(--pin-watch)' : kind ? HUE[kind] : undefined}>
           <div className="bt-line">
             <span aria-hidden="true" className={`bt-icon ${tick ? 'plan-tick' : ''}`}>
               <HealthIcon name={state === 'done' ? 'check' : icon} size={state === 'now' || state === 'missed' ? 20 : 18} />
@@ -269,6 +280,9 @@ export function NextUp({ data }: { data: AppData }) {
   const [todoOpen, setTodoOpen] = useState(true)
   const groupId = useId()
   const [askEarly, setAskEarly] = useState(false)
+  const root = useRef<HTMLElement>(null)
+  // The line in the middle of the screen as the page is scrolled: its trunk and branch are lit in its own colour and its picture is on show.
+  const [focusId, setFocusId] = useState<string | null>(null)
 
   // What food is short of, as a line for the next meal ("Low omega-3 lately. Try salmon, walnuts or chia").
   const tip = useMemo(() => {
@@ -286,6 +300,28 @@ export function NextUp({ data }: { data: AppData }) {
   const done = items.filter((i) => i.state === 'done')
   const open = items.filter((i) => i.state !== 'done')
   const rows = useRows(open, done)
+  const rowSig = rows.map((r) => r.item.id).join('|')
+  useEffect(() => {
+    const el = root.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setFocusId((e.target as HTMLElement).dataset.planId ?? null)
+      },
+      { rootMargin: '-47% 0px -47% 0px' },
+    )
+    el.querySelectorAll('[data-plan-id]').forEach((n) => io.observe(n))
+    return () => io.disconnect()
+  }, [rowSig, doneOpen, todoOpen])
+  // The first thing still to do of each kind with a picture shows it (three glasses of water do not need three bottles).
+  const sceneIds = new Set<string>()
+  for (const k of SCENE_KINDS) {
+    const first = open.find((x) => x.kind === k)
+    if (first) sceneIds.add(first.id)
+  }
+  // Today's water, read again whenever something here is logged (`tick`) or the plan is worked out again.
+  void tick
+  const ml = waterOn(new Date(now))
   const firstLater = open.findIndex((i) => i.state === 'later')
   const firstLaterId = open[firstLater]?.id
   const anyNow = open.some((i) => i.state === 'now')
@@ -402,6 +438,24 @@ export function NextUp({ data }: { data: AppData }) {
             </HButton>
           </div>
         )
+      case 'gym':
+        return (
+          <div className="mt-2.5">
+            <HButton
+              className="plan-press"
+              onClick={() => {
+                haptics.success()
+                setSlotDone(i.slot!, new Date(now), true)
+                changed()
+              }}
+            >
+              Mark done
+            </HButton>
+          </div>
+        )
+      case 'office':
+      case 'commute':
+        return null
       case 'breathe':
         return (
           <div className="mt-2.5">
@@ -432,7 +486,7 @@ export function NextUp({ data }: { data: AppData }) {
   }
 
   return (
-    <section aria-label="What to do next" className="relative isolate pt-4">
+    <section ref={root} aria-label="What to do next" className="relative isolate pt-4">
       {rays !== 'off' && (
         <div className={`absolute -inset-x-5 -top-6 -z-10 h-80 transition-opacity duration-[1400ms] ${rays === 'on' ? 'opacity-100' : 'opacity-0'}`}>
           <RaysBackdrop color="#1f9d62" darkColor="#3ec486" strength={1} className="size-full" />
@@ -461,6 +515,8 @@ export function NextUp({ data }: { data: AppData }) {
       )}
       {nudges === true && <p className="mt-2 text-xs text-ink-2">Nudges are on, at your usual times. Change them in More.</p>}
 
+      <AddBar data={data} onChange={changed} />
+
       <div className="mt-4">
         <BranchTree label="Today’s plan, in order">
           {done.length > 0 && (
@@ -476,7 +532,7 @@ export function NextUp({ data }: { data: AppData }) {
             >
               <BranchList label="Done today">
                 {done.map((i, k) => (
-                  <Entry key={i.id} time={clockOf(i.at)} state="done" kind={i.kind} icon={i.icon} compact last={k === done.length - 1} title={i.title}>
+                  <Entry key={i.id} id={i.id} focus={focusId === i.id} time={clockOf(i.at)} state="done" kind={i.kind} icon={i.icon} compact last={k === done.length - 1} title={i.title}>
                     <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>
                   </Entry>
                 ))}
@@ -508,6 +564,8 @@ export function NextUp({ data }: { data: AppData }) {
                       <Entry time="Now" state="marker" icon="timer" compact title={`${clockOf(now)}. Nothing is due right now.`} />
                     )}
                     <Entry
+                      id={i.id}
+                      focus={focusId === i.id && !leaving}
                       time={look.state === 'now' ? 'Now' : clockOf(i.at)}
                       state={i.state}
                       kind={i.kind}
@@ -526,7 +584,27 @@ export function NextUp({ data }: { data: AppData }) {
                     >
                       <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.kind === 'water' && !leaving ? <Tween text={i.detail} /> : i.detail}</p>
                       {/* A dose just ticked keeps its check on show while the row lingers, so the spring finishes. */}
-                      {(!leaving || look.kind === 'dose') && (current || i.kind === 'checkin') && <Reveal key={look.state}>{actions(look)}</Reveal>}
+                      {!leaving && sceneIds.has(i.id) ? (
+                        <Scene
+                          item={i}
+                          items={items}
+                          now={now}
+                          data={data}
+                          ml={ml}
+                          onChange={changed}
+                          onWaterAdd={() => {
+                            addWater(new Date(now), WATER_STEP)
+                            changed()
+                          }}
+                          onWaterRemove={() => {
+                            haptics.select()
+                            addWater(new Date(now), -WATER_STEP)
+                            changed()
+                          }}
+                        />
+                      ) : (
+                        (!leaving || look.kind === 'dose') && (current || i.kind === 'checkin') && <Reveal key={look.state}>{actions(look)}</Reveal>
+                      )}
                     </Entry>
                   </Fragment>
                 )
