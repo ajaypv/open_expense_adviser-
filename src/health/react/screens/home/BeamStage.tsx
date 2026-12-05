@@ -12,7 +12,7 @@ const FADE = (() => {
 })()
 
 /** Whether the page is dark right now, following the theme set in Settings (or the phone's, when it is left on automatic) as it changes. */
-function useDark() {
+export function useDark() {
   const [dark, setDark] = useState(pageIsDark)
   useEffect(() => {
     const read = () => setDark(pageIsDark())

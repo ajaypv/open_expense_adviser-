@@ -24,6 +24,7 @@ import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { MealList } from './home/MealList'
 import { WeightCard } from './home/WeightCard'
+import { VitalityCard } from './home/VitalityCard'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
 import { OverviewReveal } from './home/OverviewReveal'
@@ -100,6 +101,7 @@ export default function HomeScreen() {
 
   const shown: Record<HomeKey, ReactNode> = {
     rings: isToday ? <OverviewRings data={data} onOpen={setDeep} /> : null,
+    vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
     brief: <DayBrief data={data} onArea={showBodyPart} />,
     meals: <MealList />,

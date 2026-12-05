@@ -9,6 +9,7 @@ import { useHealth } from '../HealthProvider'
 import { GROUPS_HERE, activityDenied } from './sections/activityGroups'
 import { ScreenFrame, Stack } from './sections/ScreenFrame'
 import { ActivityDetail } from './vitals/ActivityDetail'
+import { MonthCubes } from './vitals/MonthCubes'
 
 const metricById = new Map(METRICS.map((m) => [m.id, m]))
 
@@ -43,6 +44,11 @@ export default function ActivityScreen() {
         <SectionHero kind="activity" data={d} />
       </Stack>
       <ActivityDetail data={d} />
+      {(hasHero || walking) && (
+        <Section slug="activity" title="This month">
+          <MonthCubes data={d} />
+        </Section>
+      )}
       {walking && (
         <Section slug="activity" title="Walking">
           <WalkingCard />

@@ -5,10 +5,11 @@
 import { useSyncExternalStore } from 'react'
 
 // Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
-export type HomeKey = 'rings' | 'pager' | 'brief' | 'meals' | 'weight' | 'body'
+export type HomeKey = 'rings' | 'vitality' | 'pager' | 'brief' | 'meals' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'rings', label: 'Sleep, recovery and activity rings', sub: 'Three rings that open each section' },
+  { key: 'vitality', label: 'Overall score and body age', sub: 'A glowing ball with your score, and an estimate of your body age' },
   { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },
   { key: 'brief', label: 'Your day in one line', sub: 'The AI read of today' },
   { key: 'meals', label: 'Recently logged', sub: 'Meals you added, and your streak' },
@@ -31,7 +32,12 @@ export function readLayout(): HomeLayout {
   try {
     const o = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY) ?? 'null') as Partial<HomeLayout> | null
     const order = (o?.order ?? []).filter(isKey).filter((k, i, a) => a.indexOf(k) === i)
-    for (const k of ALL) if (!order.includes(k)) order.push(k)
+    // A section added since the layout was saved goes right after the one before it in the list (the end, if that one is not there either).
+    for (const [i, k] of ALL.entries()) {
+      if (order.includes(k)) continue
+      const prev = i ? order.indexOf(ALL[i - 1]) : -1
+      order.splice(prev + 1, 0, k)
+    }
     return { order, hidden: (o?.hidden ?? []).filter(isKey) }
   } catch {
     return { order: [...ALL], hidden: [] }
