@@ -7,7 +7,7 @@ import { useHealthUi } from '../HealthUi'
  * What `openSheet('info', props)` is given. The usual way is `{ info: 'sleepScore' }`, one of the keys of `data/info.ts`, which has the
  * words written by hand. A screen can also pass its own words: `{ title, what, usual?, moves? }`.
  */
-export type InfoSheetProps = { info: InfoKey } | { title: string; what: string; usual?: string; moves?: string[] }
+export type InfoSheetProps = { info: InfoKey } | { title: string; what: string; usual?: string; moves?: string[] } | { title: string; parts: { title: string; text: string }[] }
 
 /**
  * The small "i" next to a number; it opens the sheet that says what the number is, what is usual and what moves it. Put it in the head of a

@@ -25,6 +25,8 @@ export interface SleepSession {
   totalMinutes: number;
   asleepMinutes: number;
   stages: Record<string, number>;
+  /** The stretches of the night in the order they happened (milliseconds), when the source gives them: what the stage chart is drawn from. */
+  segments?: { stage: string; start: number; end: number }[];
   source?: string;
 }
 

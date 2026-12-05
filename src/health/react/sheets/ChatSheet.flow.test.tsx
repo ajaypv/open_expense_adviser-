@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../../../test/dom'
-import { render, screen, within, configure } from '@testing-library/react'
+import { render, screen, within, configure, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -132,7 +132,8 @@ describe('Ask or log', () => {
     await user.type(screen.getByLabelText('Message'), 'hello')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(toasts).toContain('Add your AI Gateway or Gemini key first.')
-    await user.type(screen.getByLabelText('AI Gateway or Gemini API key'), 'abc')
+    // set in one go: typing it letter by letter lost a letter now and then while the page was still loading under a busy test run
+    fireEvent.change(screen.getByLabelText('AI Gateway or Gemini API key'), { target: { value: 'abc' } })
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(localStorage.getItem('h2ai.gemini.key')).toBe('abc')
     expect(screen.queryByLabelText('AI Gateway or Gemini API key')).not.toBeInTheDocument()
@@ -148,7 +149,7 @@ describe('Ask or log', () => {
       }),
     )
     const user = await open()
-    await user.type(screen.getByLabelText('AI Gateway or Gemini API key'), 'vck_test123')
+    fireEvent.change(screen.getByLabelText('AI Gateway or Gemini API key'), { target: { value: 'vck_test123' } })
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(localStorage.getItem('h2ai.gateway.key')).toBe('vck_test123')
     expect(localStorage.getItem('h2ai.gemini.key')).toBeNull()

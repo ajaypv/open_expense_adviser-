@@ -78,8 +78,8 @@ export function CardGrid({ children, className = '' }: { children: ReactNode; cl
 /** A titled block with a dot in its colour, as the old app's groups. */
 export function Section({ slug, title, children, grid = true }: { slug?: Slug; title: string; children: ReactNode; grid?: boolean }) {
   return (
-    <section aria-label={title} className="mt-6 first:mt-4">
-      <h3 className="mb-2 flex items-center gap-2 text-lg font-semibold text-ink">
+    <section aria-label={title} className="mt-9 first:mt-4">
+      <h3 className="mb-3 flex items-center gap-2 text-[1.375rem] font-medium leading-tight text-ink">
         {slug && <span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: toneOf(slug) }} />}
         {title}
       </h3>

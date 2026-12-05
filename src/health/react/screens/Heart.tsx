@@ -6,6 +6,7 @@ import { METRICS } from '../../data/metrics'
 import { AccessNote, HealthMonitorCard, MetricCard, Note, Section, SectionHero, Spo2Card, StressCard } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { ScreenFrame, Stack } from './sections/ScreenFrame'
+import { HeartDetail } from './vitals/HeartDetail'
 
 const metricById = new Map(METRICS.map((m) => [m.id, m]))
 const HEART = METRICS.filter((m) => m.group === 'Heart & stress')
@@ -38,6 +39,7 @@ export default function HeartScreen() {
         <SectionHero kind="heart" data={d} />
         <HealthMonitorCard data={d} />
       </Stack>
+      <HeartDetail data={d} />
       <Section slug="heart" title="Details">
         <StressCard data={d} />
         <Spo2Card data={d} />

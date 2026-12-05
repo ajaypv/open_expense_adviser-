@@ -1,0 +1,198 @@
+/*
+ * A tree that folds, drawn after React Bits' Branched Menu: a thin rail down the left, a trunk inside each open group, and a curved branch
+ * to every entry. The entry that is "live" has its branch drawn over in the accent colour, and a small bar on the rail beside its group.
+ * Rows are as tall as their content (an entry can open out into buttons), so the trunk is a plain line the full height of each row and the
+ * branch is a small curve at the first line, rather than one drawing of the whole tree.
+ */
+.bt {
+  --bt-ink: var(--ink);
+  --bt-muted: var(--ink-2);
+  --bt-line: var(--line);
+  --bt-accent: var(--ink);
+  --bt-trunk: 14px;
+  --bt-indent: 40px;
+  --bt-fold: 320ms;
+  --bt-draw: 420ms;
+  --bt-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  position: relative;
+  padding-left: 14px;
+}
+.bt::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, var(--bt-line) 0%, var(--bt-line) 60%, transparent 100%);
+}
+
+.bt-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bt-muted);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 200ms ease;
+}
+.bt-section[data-open] > .bt-head,
+.bt-head:focus-visible {
+  color: var(--bt-ink);
+}
+.bt-head:focus-visible {
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--bt-line);
+}
+/* The bar on the rail beside the group that holds the live entry. */
+.bt-head::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 2px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 1px;
+  background: var(--bt-accent);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.bt-head[data-live]::before {
+  opacity: 1;
+}
+.bt-count {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--bt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.bt-chev {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--bt-muted);
+  transition: transform 220ms var(--bt-ease);
+}
+.bt-section[data-open] .bt-chev {
+  transform: rotate(90deg);
+}
+
+.bt-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--bt-fold) var(--bt-ease),
+    opacity 200ms ease;
+}
+.bt-section[data-open] > .bt-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.bt-fold {
+  min-height: 0;
+  overflow: hidden;
+}
+.bt-list {
+  padding: 2px 0 8px;
+}
+
+/* One entry: the trunk and its branch on the left, the words and buttons from the indent on. */
+.bt-row {
+  position: relative;
+  padding-left: var(--bt-indent);
+  padding-bottom: 12px;
+}
+.bt-trunk {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--bt-trunk) - 0.75px);
+  width: 1.5px;
+  background: var(--bt-line);
+}
+.bt-row[data-last] .bt-trunk {
+  bottom: auto;
+  height: 8px;
+}
+.bt-branch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.bt-branch path {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bt-base {
+  stroke: var(--bt-line);
+}
+.bt-reach {
+  stroke: var(--bt-accent);
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  transition: stroke-dashoffset var(--bt-draw) var(--bt-ease);
+}
+.bt-row[data-live] .bt-reach {
+  stroke-dashoffset: 0;
+}
+.bt-row[data-tone='good'] .bt-reach {
+  stroke: var(--pin-good);
+}
+.bt-row[data-tone='watch'] .bt-reach {
+  stroke: var(--pin-watch);
+}
+
+/* The first line: a small icon, the name, and its time at the right. It is always 36px so the branch meets it at the same height. */
+.bt-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--bt-muted);
+}
+.bt-line > .bt-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--bt-hue, var(--bt-muted));
+  background: color-mix(in srgb, var(--bt-hue, var(--bt-muted)) 14%, transparent);
+  transition: color 200ms ease, background-color 200ms ease;
+}
+.bt-row[data-live] .bt-line {
+  color: var(--bt-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-body,
+  .bt-chev,
+  .bt-reach {
+    transition: none;
+  }
+}

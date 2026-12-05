@@ -108,10 +108,11 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
         const dur = Math.round(between(n + 3, 380, 510));
         const begin = +wake - dur * 60_000;
         if (begin < start - 12 * HOUR) continue;
-        const parts: [string, number][] = [['light', 0.5], ['deep', 0.17], ['rem', 0.22], ['awake', 0.11]];
+        // Cycles through the night: deep sleep early, more REM towards the morning, a few short wakings.
+        const parts: [string, number][] = [['light', 0.12], ['deep', 0.1], ['light', 0.08], ['rem', 0.06], ['awake', 0.01], ['light', 0.1], ['deep', 0.06], ['light', 0.07], ['rem', 0.1], ['awake', 0.01], ['light', 0.08], ['rem', 0.09], ['awake', 0.02], ['light', 0.06], ['rem', 0.04]];
         let t = begin;
         const stages = parts.map(([stage, share]) => {
-          const m = Math.round(dur * share);
+          const m = Math.max(1, Math.round(dur * share));
           const st = { startDate: iso(t), endDate: iso(t + m * 60_000), stage: stage as 'light', durationMinutes: m };
           t += m * 60_000;
           return st;

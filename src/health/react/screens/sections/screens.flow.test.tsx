@@ -195,7 +195,7 @@ describe('Sleep screen', () => {
     expect(screen.getByRole('region', { name: 'Slept last night' })).toHaveTextContent('Sleep score 72')
     const detail = region('Last night in detail')
     expect(detail.getByText('Last sleep')).toBeInTheDocument()
-    expect(detail.getByText('Galaxy Watch', { exact: false, selector: 'p' })).toBeInTheDocument()
+    expect(detail.getByText(/Galaxy Watch/)).toBeInTheDocument()
     expect(detail.getByText('Time asleep')).toBeInTheDocument()
   })
 

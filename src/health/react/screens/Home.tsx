@@ -117,9 +117,8 @@ export default function HomeScreen() {
   const overview = (
     <div className="health-overview">
       <header className="mt-5">
-        <p className="text-xs font-semibold tracking-widest text-ink-2 uppercase">Health snapshot</p>
-        <h1 className="mt-1 text-[1.65rem] font-bold leading-tight tracking-tight text-ink">{isToday ? 'Today at a glance' : 'Day at a glance'}</h1>
-        <time dateTime={dayKey(day)} className="mt-1 block text-sm text-ink-2">{overviewDate.format(day)}</time>
+        <h1 className="text-[1.75rem] font-medium leading-tight tracking-tight text-ink">{isToday ? 'Today at a glance' : 'Day at a glance'}</h1>
+        <time dateTime={dayKey(day)} className="mt-1 block text-[0.9375rem] text-ink-2">{overviewDate.format(day)}</time>
       </header>
       {parts.map((k) => (
         k === 'pager' ? <div key={k}>{shown[k]}</div> : <OverviewReveal key={k} stagger={k === 'rings'}>{shown[k]}</OverviewReveal>

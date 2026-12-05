@@ -92,7 +92,11 @@ async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
     const asleep = s.hasStageData
       ? Object.entries(stages).filter(([k]) => k !== 'awake' && k !== 'inBed').reduce((a, [, v]) => a + v, 0)
       : s.value;
-    return { start: s.startDate, end: s.endDate, totalMinutes: s.value, asleepMinutes: asleep, stages, source: s.sourceName };
+    const segments = ((s.stages ?? []) as SleepStage[])
+      .map((st) => ({ stage: st.stage as string, start: new Date(st.startDate).getTime(), end: new Date(st.endDate).getTime() }))
+      .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && x.end > x.start)
+      .sort((a, b) => a.start - b.start);
+    return { start: s.startDate, end: s.endDate, totalMinutes: s.value, asleepMinutes: asleep, stages, ...(segments.length ? { segments } : {}), source: s.sourceName };
   });
 }
 

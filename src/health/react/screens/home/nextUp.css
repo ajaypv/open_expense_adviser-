@@ -53,24 +53,6 @@
   overflow: hidden;
 }
 
-/* The done-today list opens and shuts rather than appearing. */
-.plan-fold {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.25s ease;
-}
-.plan-fold[data-open='true'] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.plan-fold > div {
-  min-height: 0;
-  overflow: hidden;
-}
-
 /* The tick on the dot of what has just been done. */
 @keyframes plan-tick {
   0% {
@@ -149,7 +131,6 @@
   .plan-float {
     animation: none;
   }
-  .plan-fold,
   .plan-press,
   .plan-meter .meter__fill {
     transition: none !important;

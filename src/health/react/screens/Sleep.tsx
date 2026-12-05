@@ -3,9 +3,10 @@
  * detail: the stages, the score, and the earlier nights. With no sleep it says what to do.
  */
 import { fmtMinutes } from '../../data/metrics'
-import { AccessNote, ImpactsCard, LastSleepCard, Note, Section, SectionHero, SleepInsightCard, SleepList, SleepNeedCard, Sub } from '../kit'
+import { AccessNote, ImpactsCard, Note, Section, SectionHero, SleepInsightCard, SleepList, SleepNeedCard, Sub } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { ScreenFrame, Stack } from './sections/ScreenFrame'
+import { NightDetail } from './sleep/NightDetail'
 
 export default function SleepScreen() {
   const { data: d } = useHealth()
@@ -34,7 +35,9 @@ export default function SleepScreen() {
         <ImpactsCard data={d} />
       </Stack>
       <Section slug="sleep" title="Last night in detail">
-        <LastSleepCard sessions={d.sleep} />
+        <div className="col-span-2">
+          <NightDetail sessions={d.sleep} />
+        </div>
         <SleepInsightCard data={d} />
         {d.sleep.length > 1 && (
           <>

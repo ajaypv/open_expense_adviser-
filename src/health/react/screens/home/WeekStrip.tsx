@@ -30,7 +30,7 @@ export function WeekStrip({ data }: { data: AppData }) {
         const has = (steps ?? 0) > 0 || kcal > 0
         const on = dayKey(date) === dayKey(picked)
         const name = date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
-        const detail = has ? `${steps ? `, ${steps.toLocaleString()} steps` : ''}${kcal > 0 ? `, ${Math.round(kcal).toLocaleString()} calories` : ''}` : ', nothing recorded'
+        const detail = has ? `${steps ? `, ${Math.round(steps).toLocaleString()} steps` : ''}${kcal > 0 ? `, ${Math.round(kcal).toLocaleString()} calories` : ''}` : ', nothing recorded'
         return (
           <button
             key={dayKey(date)}

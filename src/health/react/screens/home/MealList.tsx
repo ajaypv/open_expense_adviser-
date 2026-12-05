@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, MotionConfig, animate, motion } from 'motion/react'
-import { Badge } from '@/components/ui/badge'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { CARD, BTN } from '@/lib/look'
@@ -10,6 +8,7 @@ import { dayKey } from '../../../core/util'
 import { totalsOf } from '../../../data/food'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { useHealthUi } from '../../HealthUi'
+import { CountTo } from '../../kit/CountTo'
 import { useVersion } from '../../kit/useVersion'
 import { mealsOf, useHomeUi } from './homeData'
 import { StreakChip } from './StreakChip'
@@ -23,27 +22,6 @@ const MACROS = [
   { key: 'carbs', letter: 'C', name: 'Carbs', tone: '#d9730d', kcalPerG: 4 },
   { key: 'fat', letter: 'F', name: 'Fat', tone: '#3b82c4', kcalPerG: 9 },
 ] as const
-
-/** A number that counts from the old value to the new one when it changes, and just shows itself the first time. */
-function CountTo({ value, className }: { value: number; className?: string }) {
-  const [shown, setShown] = useState(value)
-  const from = useRef(value)
-  useEffect(() => {
-    const controls = animate(from.current, value, {
-      duration: 0.6,
-      ease: EASE,
-      onUpdate: (v) => setShown(v),
-      onComplete: () => {
-        from.current = value
-      },
-    })
-    return () => {
-      from.current = value
-      controls.stop()
-    }
-  }, [value])
-  return <span className={className}>{r0(shown)}</span>
-}
 
 /** The meals logged on the selected day, newest first, or a plain line when there are none. */
 export function MealList() {
@@ -61,10 +39,10 @@ export function MealList() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <section aria-label={title} className="mt-6">
+      <section aria-label={title} className="mt-8">
         {/* The streak is here, beside the meals it counts (days in a row with a meal logged), not up in the header. */}
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate text-lg font-semibold text-ink">{title}</h2>
+          <h2 className="min-w-0 truncate text-[1.375rem] font-medium leading-tight text-ink">{title}</h2>
           <StreakChip />
         </div>
         {/* A new day is a new list: the meals of the day left are not animated out one by one. */}
@@ -132,13 +110,8 @@ export function MealList() {
                             <span className="min-w-0 flex-1">
                               <b className="block truncate font-semibold text-ink">{m.name}</b>
                               <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <small className="text-sm text-ink-2">{new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>
-                                {MACROS.map((x) => (
-                                  <Badge key={x.key} variant="secondary" className="gap-1 bg-surface-2! px-2 text-xs font-medium text-ink-2!">
-                                    <span aria-hidden="true" className="size-1.5 rounded-full" style={{ background: x.tone }} />
-                                    <span>{`${x.letter} ${r0(m[x.key])}g`}</span>
-                                  </Badge>
-                                ))}
+                                <small className="text-sm text-ink-2">{`${new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ·`}</small>
+                                <small className="text-sm text-ink-2">{MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}</small>
                               </span>
                               {/* How much of the day's calories this meal was. */}
                               {meals.length > 1 && (
@@ -172,12 +145,12 @@ export function MealList() {
                       <span className="ml-1 text-sm text-ink-2">kcal</span>
                     </span>
                   </div>
-                  <div role="img" aria-label={`Calories from protein ${Math.round((kcalOf[0] / split) * 100)} percent, carbs ${Math.round((kcalOf[1] / split) * 100)} percent, fat ${Math.round((kcalOf[2] / split) * 100)} percent`} className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-surface-2">
+                  <div role="img" aria-label={`Calories from protein ${Math.round((kcalOf[0] / split) * 100)} percent, carbs ${Math.round((kcalOf[1] / split) * 100)} percent, fat ${Math.round((kcalOf[2] / split) * 100)} percent`} className="mt-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-surface-2">
                     {MACROS.map((x, i) => (
                       <motion.span
                         key={x.key}
                         className="h-full first:rounded-l-full last:rounded-r-full"
-                        style={{ background: x.tone }}
+                        style={{ background: x.tone, opacity: 0.8 }}
                         initial={false}
                         animate={{ width: `${(kcalOf[i] / split) * 100}%` }}
                         transition={{ duration: 0.6, ease: EASE }}

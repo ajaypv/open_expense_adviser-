@@ -8,6 +8,7 @@ import { AccessNote, GROUP_SLUG, MetricCard, Note, Section, SectionHero, Walking
 import { useHealth } from '../HealthProvider'
 import { GROUPS_HERE, activityDenied } from './sections/activityGroups'
 import { ScreenFrame, Stack } from './sections/ScreenFrame'
+import { ActivityDetail } from './vitals/ActivityDetail'
 
 const metricById = new Map(METRICS.map((m) => [m.id, m]))
 
@@ -41,6 +42,7 @@ export default function ActivityScreen() {
       <Stack>
         <SectionHero kind="activity" data={d} />
       </Stack>
+      <ActivityDetail data={d} />
       {walking && (
         <Section slug="activity" title="Walking">
           <WalkingCard />

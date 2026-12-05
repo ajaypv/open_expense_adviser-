@@ -78,7 +78,7 @@ function HealthShell({ onReady }: Props) {
   const syncing = health.status === 'syncing'
 
   return (
-    <div className="health-root mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
+    <div className="health-root font-gsans mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
       <main
         ref={main}
         className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-6 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"

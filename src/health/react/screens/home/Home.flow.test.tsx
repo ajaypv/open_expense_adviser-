@@ -140,7 +140,18 @@ describe('Home: the three rings', () => {
     expect(rings.getByRole('button', { name: 'Recovery: 64, Moderate. See what is behind it.' })).toBeInTheDocument()
     expect(rings.getByRole('button', { name: /^Activity: 6\.2k, 78% of goal\./ })).toBeInTheDocument()
 
-    fireEvent.click(rings.getByRole('button', { name: /^Sleep: 72/ }))
+    // A tap opens it in place, under the row, with what it is made of...
+    const tile = rings.getByRole('button', { name: /^Sleep: 72/ })
+    expect(tile).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(tile)
+    expect(tile).toHaveAttribute('aria-expanded', 'true')
+    expect(rings.getByRole('region', { name: 'Sleep in detail' })).toBeInTheDocument()
+    // ...and a second tap closes it again.
+    fireEvent.click(tile)
+    expect(tile).toHaveAttribute('aria-expanded', 'false')
+    // The button in the panel opens the full page behind it.
+    fireEvent.click(tile)
+    fireEvent.click(rings.getByRole('button', { name: 'All about sleep' }))
     const page = screen.getByRole('dialog', { name: 'Sleep' })
     expect(within(page).getByText('72')).toBeInTheDocument()
     expect(within(page).getByText('Fair')).toBeInTheDocument()
@@ -164,6 +175,7 @@ describe('Home: the three rings', () => {
   it('opens the recovery page with its own words', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Recovery: 64/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'All about recovery' }))
     const page = screen.getByRole('dialog', { name: 'Recovery' })
     expect(within(page).getByText(/Moderate\. Steady day: normal activity is fine\./)).toBeInTheDocument()
     expect(within(page).getByText('60 bpm, usual 58')).toBeInTheDocument()
@@ -224,6 +236,7 @@ describe('Home: food and water', () => {
   it('opens the activity tab from the activity ring', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Activity: 6\.2k/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'All about activity' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Activity' })).getByRole('button', { name: 'Open Activity' }))
     expect(probe()).toMatch(/^activity\|/)
   })

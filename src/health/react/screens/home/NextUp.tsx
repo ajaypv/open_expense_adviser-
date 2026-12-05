@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { useToday } from '../../../../data/useToday'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
@@ -14,6 +14,9 @@ import { HealthIcon } from '../../../ui/HealthIcon'
 import { bodyState } from '../../body/bodyState'
 import { useHealth } from '../../HealthProvider'
 import { useHealthUi } from '../../HealthUi'
+import { BranchGroup, BranchList, BranchRow, BranchTree } from '../../kit/BranchTree'
+import { RaysBackdrop } from '../../kit/RaysBackdrop'
+import { SpringCheck } from '../../kit/SpringCheck'
 import { HButton, HMeter, HSegmented } from '../../ui'
 import { useMinute } from '../more/placesInit'
 import './nextUp.css'
@@ -22,13 +25,17 @@ const clockOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'num
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The dot on the line for each state: now is the app's dark button, done is green, missed is amber, and what is still to come is quiet. */
-const DOT: Record<PlanItem['state'], string> = {
-  now: 'bg-btn text-btn-ink',
-  done: 'bg-[color-mix(in_srgb,var(--pin-good)_16%,transparent)] text-[var(--pin-good)]',
-  missed: 'bg-[color-mix(in_srgb,var(--pin-watch)_16%,transparent)] text-[var(--pin-watch)]',
-  later: 'bg-surface-2 text-ink-2',
+/** Each kind of thing has its own colour, as it does elsewhere in the app: food amber, water blue, walking green, medicine red, sleep indigo, the check-in teal, breathing purple. */
+const HUE: Record<PlanItem['kind'], string> = {
+  meal: 'var(--h-nutrition)',
+  water: 'var(--h-water)',
+  walk: 'var(--h-activity)',
+  dose: 'var(--h-heart)',
+  checkin: 'var(--h-body)',
+  bed: 'var(--h-sleep)',
+  breathe: 'var(--h-stress)',
 }
+
 const STATE_WORD: Record<PlanItem['state'], string> = { now: 'Now', done: 'Done', missed: 'Missed', later: 'Later' }
 
 /** How long a thing that has just been done stays on the line (turned green) before it closes up. */
@@ -86,13 +93,17 @@ function useRows(open: PlanItem[], done: PlanItem[]): Row[] {
 }
 
 /**
- * One entry on the line: its time on the left, its dot on the line in the middle (a line runs down from it to the next entry), and what
- * it is and what can be done about it on the right. No box round it: the line is what holds the day together.
+ * One entry on the tree: a small icon and its name on the first line with its time at the right, then what it is and what can be done about
+ * it. The branch to it comes from the trunk; it is drawn over (green when done, amber when missed, dark when it is due now) for the ones
+ * that matter. No box round it: the tree is what holds the day together.
  */
 function Entry({
   time,
-  dot,
+  state,
+  kind,
   icon,
+  title,
+  note,
   last,
   compact,
   phase,
@@ -100,30 +111,35 @@ function Entry({
   children,
 }: {
   time: string
-  dot: PlanItem['state'] | 'marker'
+  state: PlanItem['state'] | 'marker'
+  /** What it is, for its colour. A marker has none. */
+  kind?: PlanItem['kind']
   icon: PlanItem['icon']
+  title: ReactNode
+  /** The word a screen reader hears before the title ("Now", "Done"...). */
+  note?: string
   last?: boolean
   compact?: boolean
   phase?: Phase
   tick?: boolean
-  children: ReactNode
+  children?: ReactNode
 }) {
+  const live = state === 'now' || state === 'missed' || state === 'done'
+  const tone = state === 'done' ? 'good' : state === 'missed' ? 'watch' : undefined
   return (
     <li className="plan-row" data-phase={phase}>
       <div className="plan-clip">
-        <div className="grid grid-cols-[3.25rem_2.25rem_minmax(0,1fr)] gap-x-2">
-          <span className={`pt-2.5 text-right text-xs tabular-nums ${dot === 'now' ? 'font-bold text-ink' : 'text-ink-2'}`}>{time}</span>
-          <div className="relative flex justify-center">
-            <span
-              aria-hidden="true"
-              className={`relative z-10 flex shrink-0 items-center justify-center rounded-full transition-colors duration-300 motion-reduce:transition-none ${compact ? 'size-7 self-start mt-1.5' : 'size-9'} ${dot === 'marker' ? 'bg-ink/10 text-ink' : DOT[dot]} ${tick ? 'plan-tick' : ''}`}
-            >
-              <HealthIcon name={dot === 'done' ? 'check' : icon} size={compact ? 14 : 18} />
+        <BranchRow live={live} last={last} tone={tone} hue={state === 'done' ? 'var(--pin-good)' : state === 'missed' ? 'var(--pin-watch)' : kind ? HUE[kind] : undefined}>
+          <div className="bt-line">
+            <span aria-hidden="true" className={`bt-icon ${tick ? 'plan-tick' : ''}`}>
+              <HealthIcon name={state === 'done' ? 'check' : icon} size={state === 'now' || state === 'missed' ? 20 : 18} />
             </span>
-            {!last && <span aria-hidden="true" className="absolute bottom-[-0.25rem] top-8 w-0.5 rounded-full bg-line" />}
+            {note && <span className="sr-only">{note}</span>}
+            <span className={`min-w-0 flex-1 text-ink ${compact ? 'text-base font-medium' : 'text-[1.125rem] font-semibold leading-snug'}`}>{title}</span>
+            <span className={`shrink-0 text-[0.8125rem] tabular-nums ${state === 'now' ? 'font-bold text-ink' : ''}`}>{time}</span>
           </div>
-          <div className={`min-w-0 ${last ? '' : compact ? 'pb-3' : 'pb-5'}`}>{children}</div>
-        </div>
+          {children}
+        </BranchRow>
       </div>
     </li>
   )
@@ -133,7 +149,7 @@ function Entry({
 function Reveal({ children }: { children: ReactNode }) {
   return (
     <div className="plan-reveal">
-      <div className="-m-1 p-1">{children}</div>
+      <div className="-m-1 p-1 pl-[46px]">{children}</div>
     </div>
   )
 }
@@ -250,6 +266,8 @@ export function NextUp({ data }: { data: AppData }) {
   const now = useMinute()
   const [tick, bump] = useReducer((n: number) => n + 1, 0)
   const [doneOpen, setDoneOpen] = useState(false)
+  const [todoOpen, setTodoOpen] = useState(true)
+  const groupId = useId()
   const [askEarly, setAskEarly] = useState(false)
 
   // What food is short of, as a line for the next meal ("Low omega-3 lately. Try salmon, walnuts or chia").
@@ -283,6 +301,28 @@ export function NextUp({ data }: { data: AppData }) {
     if (doneCount > prevDone.current) haptics.success()
     prevDone.current = doneCount
   }, [doneCount])
+
+  // The last thing of the day done: light comes down from the top for a few seconds, then fades. Only when it happens here, not on every visit.
+  const allDone = total > 0 && open.length === 0
+  const wasAllDone = useRef(allDone)
+  const [rays, setRays] = useState<'off' | 'on' | 'fading'>('off')
+  useEffect(() => {
+    const before = wasAllDone.current
+    const finished = allDone && !before
+    wasAllDone.current = allDone
+    if (!finished) {
+      // Something was added or undone after the day was complete: the light goes.
+      if (before && !allDone) setRays('off')
+      return
+    }
+    setRays('on')
+    const fade = window.setTimeout(() => setRays('fading'), 6000)
+    const gone = window.setTimeout(() => setRays('off'), 7500)
+    return () => {
+      window.clearTimeout(fade)
+      window.clearTimeout(gone)
+    }
+  }, [allDone])
 
   const nudges = remindersAvailable() ? prefs().coach : null
   const turnOnNudges = async () => {
@@ -333,16 +373,23 @@ export function NextUp({ data }: { data: AppData }) {
         )
       case 'dose':
         return (
-          <div className="mt-2.5 flex gap-2">
-            <HButton
-              className="plan-press"
-              onClick={() => {
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {/* Ticking it logs the dose; the row then stays a moment so the tick and the strike-through are seen before it closes up. */}
+            <SpringCheck
+              label="Mark as taken"
+              boxSize={24}
+              boxRadius={8}
+              fontSize={15}
+              color="var(--ink)"
+              fillColor="var(--pin-good)"
+              checkColor="#fff"
+              onChange={(c) => {
+                if (!c) return
+                haptics.success()
                 logIntake(i.dose!.medId, i.dose!.at, 'taken')
                 changed()
               }}
-            >
-              Taken
-            </HButton>
+            />
             <HButton
               tone="soft"
               className="plan-press"
@@ -385,9 +432,14 @@ export function NextUp({ data }: { data: AppData }) {
   }
 
   return (
-    <section aria-label="What to do next" className="pt-4">
+    <section aria-label="What to do next" className="relative isolate pt-4">
+      {rays !== 'off' && (
+        <div className={`absolute -inset-x-5 -top-6 -z-10 h-80 transition-opacity duration-[1400ms] ${rays === 'on' ? 'opacity-100' : 'opacity-0'}`}>
+          <RaysBackdrop color="#1f9d62" darkColor="#3ec486" strength={1} className="size-full" />
+        </div>
+      )}
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold text-ink">Today’s plan</h2>
+        <h2 className="text-[1.375rem] font-medium leading-tight text-ink">Today’s plan</h2>
         <span className="text-sm text-ink-2">
           <span key={doneCount} className={`tabular-nums ${up ? 'plan-bump' : 'inline-block'}`}>
             {doneCount}
@@ -409,90 +461,83 @@ export function NextUp({ data }: { data: AppData }) {
       )}
       {nudges === true && <p className="mt-2 text-xs text-ink-2">Nudges are on, at your usual times. Change them in More.</p>}
 
-      {done.length > 0 && (
-        <div className="mt-4">
-          <button
-            type="button"
-            aria-expanded={doneOpen}
-            onClick={() => {
-              haptics.select()
-              setDoneOpen((o) => !o)
-            }}
-            className="plan-press flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 text-left active:opacity-80"
-          >
-            <span className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span aria-hidden="true" className="text-[var(--pin-good)]">
-                <HealthIcon name="check" size={16} />
-              </span>
-              <span key={done.length} className={up ? 'plan-bump' : undefined}>
-                {`${done.length} done today`}
-              </span>
-            </span>
-            <HealthIcon name="chevron" size={16} className={`text-ink-2 transition-transform duration-300 motion-reduce:transition-none ${doneOpen ? 'rotate-90' : ''}`} />
-          </button>
-          <div className="plan-fold" data-open={doneOpen} inert={!doneOpen}>
-            <div>
-              <ol aria-label="Done today" className="mt-3">
+      <div className="mt-4">
+        <BranchTree label="Today’s plan, in order">
+          {done.length > 0 && (
+            <BranchGroup
+              id={`${groupId}-done`}
+              label="Done today"
+              count={done.length}
+              open={doneOpen}
+              onToggle={() => {
+                haptics.select()
+                setDoneOpen((o) => !o)
+              }}
+            >
+              <BranchList label="Done today">
                 {done.map((i, k) => (
-                  <Entry key={i.id} time={clockOf(i.at)} dot="done" icon={i.icon} compact last={k === done.length - 1}>
-                    <p className="text-sm font-semibold text-ink">{i.title}</p>
-                    <p className="text-xs text-ink-2">{i.detail}</p>
+                  <Entry key={i.id} time={clockOf(i.at)} state="done" kind={i.kind} icon={i.icon} compact last={k === done.length - 1} title={i.title}>
+                    <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.detail}</p>
                   </Entry>
                 ))}
-              </ol>
-            </div>
-          </div>
-        </div>
-      )}
+              </BranchList>
+            </BranchGroup>
+          )}
 
-      <ol aria-label="Still to do" className="mt-5">
-        {rows.map(({ item: i, phase, was }, k) => {
-          const leaving = phase === 'out'
-          // A row on its way out keeps the size it had; only its dot turns green.
-          const look = was ?? i
-          const current = look.state === 'now' || look.state === 'missed'
-          return (
-            <Fragment key={i.id}>
-              {/* Where the day has got to, when nothing is due this minute: between what has gone by and what is still to come. */}
-              {!anyNow && !leaving && i.id === firstLaterId && (
-                <Entry time="Now" dot="marker" icon="timer" compact>
-                  <p className="pt-2 text-sm font-semibold text-ink">{`${clockOf(now)}. Nothing is due right now.`}</p>
-                </Entry>
-              )}
-              <Entry
-                time={look.state === 'now' ? 'Now' : clockOf(i.at)}
-                dot={i.state}
-                icon={i.icon}
-                compact={!current}
-                phase={phase}
-                tick={leaving}
-                last={k === rows.length - 1 && !(!anyNow && firstLater === -1)}
-              >
-                <span className="sr-only">{`${STATE_WORD[i.state]}. `}</span>
-                <p className={`flex flex-wrap items-center gap-x-2 ${current ? 'pt-1.5 text-base font-semibold text-ink' : 'pt-2 text-sm font-semibold text-ink'}`}>
-                  {i.title}
-                  {i.state === 'missed' && <span className="text-xs font-semibold text-[var(--pin-watch)]">{`Missed, ${clockOf(i.at)}`}</span>}
-                </p>
-                <p className={`${current ? 'mt-0.5 text-sm text-ink-2' : 'text-xs text-ink-2'}`}>
-                  {i.kind === 'water' && !leaving ? <Tween text={i.detail} /> : i.detail}
-                </p>
-                {!leaving && (current || i.kind === 'checkin') && <Reveal key={i.state}>{actions(i)}</Reveal>}
-              </Entry>
-            </Fragment>
-          )
-        })}
-        {/* The day ahead is done: say so at the foot of the line, not with a gap. */}
-        {open.length === 0 && (
-          <Entry time="Now" dot="marker" icon="check" compact last phase={rows.length ? 'in' : undefined}>
-            <p className="pt-2 text-sm font-semibold text-ink">Everything is done for today. Nicely done.</p>
-          </Entry>
-        )}
-        {open.length > 0 && !anyNow && firstLater === -1 && (
-          <Entry time="Now" dot="marker" icon="timer" compact last>
-            <p className="pt-2 text-sm font-semibold text-ink">{`${clockOf(now)}. Nothing else is due today.`}</p>
-          </Entry>
-        )}
-      </ol>
+          <BranchGroup
+            id={`${groupId}-todo`}
+            label="Still to do"
+            count={open.length}
+            open={todoOpen}
+            live={anyNow || open.some((i) => i.state === 'missed')}
+            onToggle={() => {
+              haptics.select()
+              setTodoOpen((o) => !o)
+            }}
+          >
+            <BranchList label="Still to do">
+              {rows.map(({ item: i, phase, was }, k) => {
+                const leaving = phase === 'out'
+                // A row on its way out keeps the size it had; only its branch and icon turn green.
+                const look = was ?? i
+                const current = look.state === 'now' || look.state === 'missed'
+                return (
+                  <Fragment key={i.id}>
+                    {/* Where the day has got to, when nothing is due this minute: between what has gone by and what is still to come. */}
+                    {!anyNow && !leaving && i.id === firstLaterId && (
+                      <Entry time="Now" state="marker" icon="timer" compact title={`${clockOf(now)}. Nothing is due right now.`} />
+                    )}
+                    <Entry
+                      time={look.state === 'now' ? 'Now' : clockOf(i.at)}
+                      state={i.state}
+                      kind={i.kind}
+                      icon={i.icon}
+                      compact={!current}
+                      phase={phase}
+                      tick={leaving}
+                      note={`${STATE_WORD[i.state]}. `}
+                      last={k === rows.length - 1 && !(!anyNow && firstLater === -1)}
+                      title={
+                        <>
+                          {i.title}
+                          {i.state === 'missed' && <span className="ml-2 text-xs font-semibold text-[var(--pin-watch)]">{`Missed, ${clockOf(i.at)}`}</span>}
+                        </>
+                      }
+                    >
+                      <p className="-mt-0.5 pl-[42px] text-[0.9375rem] leading-snug text-ink-2">{i.kind === 'water' && !leaving ? <Tween text={i.detail} /> : i.detail}</p>
+                      {/* A dose just ticked keeps its check on show while the row lingers, so the spring finishes. */}
+                      {(!leaving || look.kind === 'dose') && (current || i.kind === 'checkin') && <Reveal key={look.state}>{actions(look)}</Reveal>}
+                    </Entry>
+                  </Fragment>
+                )
+              })}
+              {/* The day ahead is done: say so at the foot of the tree, not with a gap. */}
+              {open.length === 0 && <Entry time="Now" state="marker" icon="check" compact last phase={rows.length ? 'in' : undefined} title="Everything is done for today. Nicely done." />}
+              {open.length > 0 && !anyNow && firstLater === -1 && <Entry time="Now" state="marker" icon="timer" compact last title={`${clockOf(now)}. Nothing else is due today.`} />}
+            </BranchList>
+          </BranchGroup>
+        </BranchTree>
+      </div>
     </section>
   )
 }
