@@ -38,7 +38,7 @@ const stepButton = 'size-11 rounded-full border-0 bg-surface! text-lg font-semib
  * The result of a meal photo (or search): one row per ingredient with an amount that can be changed. The totals follow as the amounts
  * move, and nothing is saved until Save meal is tapped. Used in the chat and in the meal sheet.
  */
-export function MealEditor({ estimate, onSaved, onSkip }: { estimate: FoodEstimate; onSaved?: () => void; onSkip?: () => void }) {
+export function MealEditor({ estimate, onSaved, onSkip, onViewFood }: { estimate: FoodEstimate; onSaved?: () => void; onSkip?: () => void; onViewFood?: () => void }) {
   const [rows, setRows] = useState(() => rowsOf(estimate))
   const [saved, setSaved] = useState(false)
 
@@ -78,6 +78,11 @@ export function MealEditor({ estimate, onSaved, onSkip }: { estimate: FoodEstima
       <Alert role="status" className={cn(SOFT_CARD, 'px-4')}>
         <CheckIcon />
         <AlertDescription className="text-base text-ink">Saved.</AlertDescription>
+        {onViewFood && (
+          <Button type="button" variant="outline" className={cn(BTN, 'col-start-2 mt-2 w-fit border-0 bg-surface! text-ink shadow-[0_0_0_1px_var(--ring)]')} onClick={onViewFood}>
+            View food log
+          </Button>
+        )}
       </Alert>
     )
   }

@@ -38,6 +38,8 @@ export function fakeGemini(answers: Answer[]) {
   const sent: { url: string; body: unknown }[] = []
   const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const u = String(url)
+    // The message box reads an attached photo back through its own blob: address; that is not a request to Gemini.
+    if (u.startsWith('blob:') || u.startsWith('data:')) return new Response(new Blob(['x']))
     if (u.includes('/models?')) {
       return new Response(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }), { status: 200 })
     }

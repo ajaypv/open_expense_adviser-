@@ -18,7 +18,18 @@ import { HEADING, fieldsFor, initialValues } from './chatActions'
  * One thing the chat found, as boxes to change before saving: a meal, a medicine, a dose taken, or a health note. Save keeps it
  * (and says "Saved."), "Not this" drops it. Nothing is saved until Save is tapped.
  */
-export function ActionCard({ action, onSave, onDismiss }: { action: Action; onSave: (type: Action['type'], values: Record<string, string>) => Promise<void>; onDismiss: () => void }) {
+export function ActionCard({
+  action,
+  onSave,
+  onDismiss,
+  onViewFood,
+}: {
+  action: Action
+  onSave: (type: Action['type'], values: Record<string, string>) => Promise<void>
+  onDismiss: () => void
+  /** Once a meal is saved, "View food log" is offered next to "Saved." */
+  onViewFood?: () => void
+}) {
   const [values, setValues] = useState(() => initialValues(action))
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -30,6 +41,11 @@ export function ActionCard({ action, onSave, onDismiss }: { action: Action; onSa
         <CheckIcon />
         <AlertTitle className="text-sm font-semibold text-ink-2">{heading}</AlertTitle>
         <AlertDescription className="text-base text-ink">Saved.</AlertDescription>
+        {action.type === 'log_meal' && onViewFood && (
+          <Button type="button" variant="outline" className={cn(BTN, 'col-start-2 mt-2 w-fit border-0 bg-surface! text-ink shadow-[0_0_0_1px_var(--ring)]')} onClick={onViewFood}>
+            View food log
+          </Button>
+        )}
       </Alert>
     )
   }

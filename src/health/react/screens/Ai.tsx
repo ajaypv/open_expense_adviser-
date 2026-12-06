@@ -1,17 +1,15 @@
 /**
- * The AI page: everything that uses the person's own Gemini key in one place. Ask or log in plain words, photograph a meal, read a
- * prescription or report, try a suggested question, read the day's summary in full, and choose what the AI may see. Nothing is sent
- * until the person taps. Built from the shadcn parts (Card, Button, Badge, Alert) in the app's look.
+ * The AI page: ask a health question, add a meal from a photo, read a report, and choose what data can be included.
+ * The key and privacy notes stay close to the actions they describe.
  */
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { BTN, CARD } from '@/lib/look'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { CARD } from '@/lib/look'
 import { cn } from '@/lib/utils'
-import { KeyRoundIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { haptics } from '../../core/haptics'
-import { chatKey, gatewayKey } from '../../data/gemini'
+import { DEMO } from '../../core/util'
+import { apiKey, chatKey, gatewayKey, gatewayModel, modelOverride } from '../../data/gemini'
 import { HealthIcon } from '../../ui/HealthIcon'
 import type { IconName } from '../../ui/icons'
 import { bodyUi } from '../body/bodyState'
@@ -19,11 +17,17 @@ import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
 import { AiSummaryPanel } from '../kit'
 import { HSection } from '../ui'
+import { AiStrands } from './ai/AiStrands'
+import { ConnectionCheck } from './ai/ConnectionCheck'
 import { ContextCard } from './ai/ContextCard'
 
-const ASKS = ['What should I eat for dinner tonight?', 'Why might my sleep be short?', 'How can I get my steps up today?', 'What does my resting heart rate say?']
+const ASKS = [
+  { topic: 'Food', question: 'What should I eat for dinner tonight?' },
+  { topic: 'Sleep', question: 'Why might my sleep be short?' },
+  { topic: 'Movement', question: 'How can I get my steps up today?' },
+  { topic: 'Heart', question: 'What does my resting heart rate say?' },
+]
 
-/** A big button with an icon, a title and a line under it. */
 function Tile({ icon, title, sub, onClick }: { icon: IconName; title: string; sub: string; onClick: () => void }) {
   return (
     <Button
@@ -32,13 +36,16 @@ function Tile({ icon, title, sub, onClick }: { icon: IconName; title: string; su
         haptics.tap()
         onClick()
       }}
-      className="ai-scope h-auto min-h-28 flex-col items-start justify-start gap-1 whitespace-normal rounded-3xl border-0 bg-surface! p-4 text-left text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2"
+      className="ai-scope group h-auto min-h-[4.75rem] w-full justify-start gap-3 whitespace-normal rounded-2xl border-0 bg-surface! p-3.5 text-left text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2"
     >
-      <span aria-hidden="true" className="mb-1 flex size-10 items-center justify-center rounded-full bg-surface-2 text-ink">
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink">
         <HealthIcon name={icon} size={20} />
       </span>
-      <b className="font-semibold text-ink">{title}</b>
-      <span className="text-sm font-normal text-ink-2">{sub}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 block text-sm font-normal text-ink-2">{sub}</span>
+      </span>
+      <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-ink-2 transition-transform group-hover:translate-x-0.5" />
     </Button>
   )
 }
@@ -46,81 +53,99 @@ function Tile({ icon, title, sub, onClick }: { icon: IconName; title: string; su
 export default function AiScreen() {
   const { data, version } = useHealth()
   const { openSheet, setTab } = useHealthUi()
-  void version // the key line below is read again when the key was changed elsewhere
+  void version
   const gateway = !!gatewayKey.get()
   const hasKey = !!chatKey()
+  const hasGeminiKey = !!apiKey.get()
+  const demoPreview = DEMO && !hasKey
+  const model = gateway ? gatewayModel.get() : modelOverride.get() || 'Automatic'
+
+  const status = demoPreview ? 'Demo preview' : hasKey ? (gateway ? 'AI Gateway key saved' : 'Gemini key saved') : 'Setup needed'
+  const statusCopy = demoPreview
+    ? 'You’re looking at sample data. No key is needed for this preview.'
+    : hasKey
+      ? gateway
+        ? 'Chat and meal photos use your Vercel AI Gateway key.'
+        : 'Using your Gemini key for chat and meal photos.'
+      : 'Chat and photo tools need your own Gemini or Vercel AI Gateway key. It is saved only on this phone.'
 
   return (
     <div className="ai-scope">
-      <Card className={CARD}>
-        <CardHeader className="gap-1">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-            <h2 className="type-title text-ink">Your health assistant</h2>
-            <Badge variant={hasKey ? 'secondary' : 'outline'} className="shrink-0 rounded-full px-2.5 py-1 text-xs">
-              {hasKey ? (gateway ? 'AI Gateway key saved' : 'Gemini key saved') : 'Key needed'}
-            </Badge>
+      <Card className={cn(CARD, 'overflow-hidden')}>
+        <CardHeader className="gap-4">
+          <AiStrands className="-mx-2 h-36" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-2">Your health, in context</p>
+            <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-2">{status}</span>
           </div>
-          <CardDescription className="text-base text-ink-2">Log meals, read reports and get a plain read of your day.</CardDescription>
+          <div className="grid gap-2">
+            <h2 className="type-title text-3xl leading-tight tracking-tight text-ink">A clearer read on your health.</h2>
+            <p className="max-w-prose text-base leading-relaxed text-ink-2">Ask about a number, add a meal, or make sense of a report.</p>
+          </div>
         </CardHeader>
         <CardContent className="grid gap-3">
           <Button
-            variant="secondary"
             onClick={() => {
               haptics.tap()
               openSheet('chat', { start: 'type' })
             }}
-            className="h-12 w-full min-w-0 justify-start gap-3 rounded-full px-4 text-base font-normal text-ink-2 shadow-[inset_0_0_0_1px_var(--edge)]"
+            className="h-12 w-full justify-between rounded-2xl px-4 text-base font-semibold"
           >
-            <span aria-hidden="true" className="flex text-ink">
-              <HealthIcon name="sparkles" size={18} />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-left">Ask or log anything…</span>
-            <span aria-hidden="true" className="flex text-ink">
-              <HealthIcon name="send" size={18} />
-            </span>
+            <span>{!hasKey && !DEMO ? 'Set up your AI key' : 'Ask a question'}</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
           </Button>
-          {hasKey ? (
-            <p className="text-sm text-ink-2">{gateway ? 'The chat uses your Vercel AI Gateway key.' : 'Using your Gemini key.'} Photos are made small on your phone before they are sent.</p>
-          ) : (
-            <Alert className="rounded-2xl border-0 bg-surface-2! text-ink">
-              <KeyRoundIcon />
-              <AlertDescription className="text-sm text-ink-2">You need an AI Gateway or free Gemini key to use these. The chat will ask for it once and keep it on this phone.</AlertDescription>
-            </Alert>
+          <p className="text-sm leading-relaxed text-ink-2">{statusCopy}</p>
+          {hasKey && (
+            <div className="grid gap-3 border-t border-line pt-3">
+              <p className="text-sm text-ink-2">
+                Model: <b className="font-semibold text-ink">{model}</b>. If it is busy or fails, up to two others are tried before you see an error.
+              </p>
+              <ConnectionCheck />
+            </div>
           )}
         </CardContent>
       </Card>
 
-      <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
-        <Tile icon="camera" title="Photo of a meal" sub="Take a picture, get calories" onClick={() => openSheet('chat', { start: 'meal' })} />
-        <Tile icon="file" title="Prescription or report" sub="Read a photo or PDF" onClick={() => openSheet('chat', { start: 'doc' })} />
-      </div>
+      <HSection title="Start with something concrete">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Tile icon="camera" title="Photo of a meal" sub="Estimate what’s on your plate" onClick={() => openSheet('chat', { start: 'meal' })} />
+          <Tile icon="file" title="Prescription or report" sub="Read a photo of it" onClick={() => openSheet('chat', { start: 'doc' })} />
+        </div>
+      </HSection>
 
-      <HSection title="Try asking">
-        <div className="flex flex-wrap gap-2">
-          {ASKS.map((q) => (
+      <HSection title="A few good starting points" intro="Tapping a question sends it straight to the assistant.">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ASKS.map(({ topic, question }) => (
             <Button
-              key={q}
+              key={question}
+              aria-label={question}
               variant="outline"
               onClick={() => {
                 haptics.select()
-                openSheet('chat', { start: 'type', question: q })
+                openSheet('chat', { start: 'type', question })
               }}
-              className={cn(BTN, 'ai-scope h-auto whitespace-normal border-0 bg-surface! py-2.5 text-left text-[0.9375rem] font-medium text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2')}
+              className="ai-scope group h-auto min-h-[5.25rem] w-full justify-between whitespace-normal rounded-2xl border-0 bg-surface! p-3.5 text-left text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2"
             >
-              {q}
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold uppercase tracking-[0.1em] text-ink-2">{topic}</span>
+                <span className="mt-1 block text-[0.9375rem] font-medium leading-snug">{question}</span>
+              </span>
+              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-ink-2 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Button>
           ))}
         </div>
       </HSection>
 
       {data && (
-        <HSection title="Today’s read">
+        <HSection
+          title="Today’s read"
+          intro={gateway && !hasGeminiKey ? 'Your AI Gateway key works for chat, but this summary needs a Gemini key.' : undefined}
+        >
           <Card className={CARD}>
             <CardContent>
               <AiSummaryPanel
                 data={data}
                 onArea={(id) => {
-                  // The body picture is on Home: go there with that part picked.
                   bodyUi.select(id)
                   setTab('today')
                 }}
@@ -130,7 +155,7 @@ export default function AiScreen() {
         </HSection>
       )}
 
-      <HSection title="What the AI can see">
+      <HSection title="Your data controls" intro="Choose which health details can be included in new questions or summaries.">
         <ContextCard />
       </HSection>
     </div>

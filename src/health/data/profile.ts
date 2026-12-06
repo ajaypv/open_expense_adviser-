@@ -1,8 +1,8 @@
 import { DEMO, EMPTY } from '../core/util';
 
 /**
- * The one thing the app has to ask about the person: how old they are (in years). It is only used for the body-age estimate, kept on this
- * phone like the food and weight logs, and never sent anywhere.
+ * The one thing the app has to ask about the person: how old they are (in years). It is used for the body-age estimate and kept on this phone
+ * like the food and weight logs. It goes to the AI only with the questions you ask it, and only while "Body measurements" is on in the AI page.
  */
 const KEY = 'h2ai.age.v1';
 let age: number | null = null;

@@ -21,7 +21,7 @@ import { KitCard } from './primitives'
 import { Ring } from './Ring'
 import { STATUS_TONE } from './tones'
 
-const NOTICE = 'Sends today’s numbers (steps, sleep, heart, oxygen, stress, meals and medicine names, no location) to Google Gemini with your own key. On the free tier Google may use them to improve its products.'
+const NOTICE = 'When you ask for a summary, today’s numbers (steps, sleep, heart, oxygen, stress, meals and medicine names, not your location) are sent to Google Gemini with your own key. On the free tier Google may use them to improve its products.'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -172,7 +172,7 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
   if (!view.stored) {
     return (
       <div>
-        <p className="mt-2 text-ink">A plain-language read of today: what is going well, what to watch and three things to do next. It looks at your steps, food, sleep, heart, blood oxygen and stress together.</p>
+        <p className="mt-2 text-ink">A short look at what went well, what may need attention, and a few practical next steps, based on your health data.</p>
         {view.error && (
           <p role="alert" className="mt-2 text-critical">
             {view.error}
@@ -193,7 +193,11 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
                 </span>
               </HButton>
             </div>
-            <p className="mt-3 text-sm text-ink-2">{NOTICE}</p>
+            <p className="mt-3 text-sm text-ink-2">
+              {DEMO && !apiKey.get()
+                ? 'Demo preview: this sample summary is created locally; no health information is sent to Google.'
+                : NOTICE}
+            </p>
           </>
         )}
       </div>

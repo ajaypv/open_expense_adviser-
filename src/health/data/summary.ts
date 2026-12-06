@@ -18,6 +18,12 @@ import { REGIONS } from './nutrients';
 import type { RegionId } from './nutrients';
 import { activeMedications, activeNotes, dosesOn, intakeFor } from './records';
 import { currentWalking, stepGoal } from './walking';
+import { myAge } from './profile';
+import { calorieGoal, macroTargets } from './goals';
+import { WATER_GOAL, waterOn } from './water';
+import { weightEntries, weightGoal } from './weight';
+import { HABITS, answersOn } from './checkin';
+import { bodyAge, vitality } from './vitality';
 
 export interface AreaTag { region: RegionId; level: 'good' | 'watch'; note: string; tip: string; /** 2 to 4 words, shown beside the part on the body. */ short: string }
 /** One food or one kind of movement from today: what the body uses it for and how it is affecting you now. */
@@ -63,6 +69,41 @@ export function clearSummary() {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/**
+ * What the person has told the app, and the app's own figures: age, goals, water, the check-in, the overall score and the body age. Each part
+ * follows the same switches as the rest (body, food, records), so nothing is added that was switched off. Without these the model only has
+ * the watch's numbers and cannot say whether 1,700 steps or 800 kcal is a lot for this person.
+ */
+export function aboutMe(d: AppData): string[] {
+  const lines: string[] = [];
+  const body = ctxOn('body');
+  const age = body ? myAge() : null;
+  if (age !== null) lines.push(`- Age: ${age} years (I told the app; the watch does not know it).`);
+  const goal = body ? weightGoal() : null;
+  if (goal !== null) lines.push(`- Weight goal: ${goal} kg.`);
+  const logged = body ? weightEntries().slice(-5) : [];
+  if (logged.length) lines.push(`- Weights I typed in: ${logged.map((e) => `${e.day} ${e.kg} kg`).join(', ')}.`);
+  if (ctxOn('food')) {
+    const kcal = calorieGoal();
+    const m = macroTargets(kcal);
+    lines.push(`- Daily food goal: ${kcal} kcal (about ${m.protein} g protein, ${m.carbs} g carbs, ${m.fat} g fat).`);
+    lines.push(`- Water logged in the app today: ${waterOn(new Date())} ml (goal ${WATER_GOAL} ml).`);
+  }
+  if (ctxOn('records')) {
+    const today = answersOn(d.now);
+    const said = HABITS.flatMap((h) => (today[h.key] === undefined ? [] : [`${h.ask} ${today[h.key] ? 'yes' : 'no'}`]));
+    if (said.length) lines.push(`- Check-in today: ${said.join('; ')}.`);
+  }
+  if (ctxOn('sleep') && ctxOn('heart') && ctxOn('activity')) {
+    const v = vitality(d);
+    if (v.score !== null) lines.push(`- The app's overall score for today: ${v.score}/100 (${v.word}), from ${v.parts.map((p) => `${p.name.toLowerCase()} ${p.text}`).join(', ')}.`);
+    const ba = age !== null ? bodyAge(d, age) : null;
+    if (ba) lines.push(`- The app's body-age estimate: ${ba.years} (${ba.younger >= 0 ? `${ba.younger} years younger` : `${-ba.younger} years older`} than my age), moved by ${ba.factors.map((f) => `${f.name.toLowerCase()} ${f.text}`).join(', ')}. It is a rough estimate, not a medical result.`);
+  }
+  lines.push('- Not known to the app: my sex, diet (vegetarian or not), medical history and allergies. Do not guess them.');
+  return ['', '## About me and my goals (what I told the app, and the app\'s own figures)', ...lines];
+}
+
 /** Everything the model is shown, as plain text. No name, no coordinates, no place names. */
 export function summaryContext(d: AppData): string {
   const out: string[] = [];
@@ -86,6 +127,8 @@ export function summaryContext(d: AppData): string {
   }
   const notes = records ? activeNotes() : [];
   if (notes.length) out.push('', '## Health notes the user added', ...notes.map((n) => `- ${n.kind}: ${n.title}${n.region ? ` (body part: ${n.region})` : ''}${n.date ? `, since ${new Date(n.date).toISOString().slice(0, 10)}` : ''}${n.notes ? `, ${n.notes}` : ''}`));
+
+  out.push(...aboutMe(d));
 
   const sc = computeScores(d, assess(d));
   const allOn = ctxOn('food') && ctxOn('sleep') && ctxOn('activity');

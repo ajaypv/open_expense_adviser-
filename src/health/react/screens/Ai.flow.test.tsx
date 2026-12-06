@@ -25,19 +25,27 @@ function mount() {
 describe('The AI page', () => {
   it('says what the assistant does and whether a key is saved', () => {
     mount()
-    expect(screen.getByRole('heading', { name: 'Your health assistant' })).toBeInTheDocument()
-    expect(screen.getByText(/You need an AI Gateway or free Gemini key to use these/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A clearer read on your health.' })).toBeInTheDocument()
+    expect(screen.getByText(/Chat and photo tools need your own Gemini or Vercel AI Gateway key/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set up your AI key' })).toBeInTheDocument()
   })
 
   it('says a key is in use once one is saved', () => {
     localStorage.setItem('h2ai.gemini.key', 'k')
     mount()
-    expect(screen.getByText(/Using your Gemini key/)).toBeInTheDocument()
+    expect(screen.getByText(/Using your Gemini key for chat and meal photos/)).toBeInTheDocument()
   })
 
-  it('opens the chat from the ask box, the two tiles and each suggested question', async () => {
+  it('explains that an AI Gateway key does not power the daily summary', () => {
+    localStorage.setItem('h2ai.gateway.key', 'vck_test')
+    mount()
+    expect(screen.getByText(/Chat and meal photos use your Vercel AI Gateway key/)).toBeInTheDocument()
+    expect(screen.getByText('Your AI Gateway key works for chat, but this summary needs a Gemini key.')).toBeInTheDocument()
+  })
+
+  it('opens the chat from the main action, the two tiles and each suggested question', async () => {
     const user = mount()
-    await user.click(screen.getByRole('button', { name: /Ask or log anything/ }))
+    await user.click(screen.getByRole('button', { name: 'Set up your AI key' }))
     expect(screen.getByTestId('where')).toHaveTextContent('sheet:chat start:type')
     await user.click(screen.getByRole('button', { name: /^Photo of a meal/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('start:meal')

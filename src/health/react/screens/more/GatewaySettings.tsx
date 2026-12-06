@@ -3,6 +3,7 @@ import { requestRefresh } from '../../../core/events'
 import { toast } from '../../../core/notify'
 import { gatewayKey, gatewayModel } from '../../../data/gemini'
 import { HButton, HCard, HCardHead } from '../../ui'
+import { ConnectionCheck } from '../ai/ConnectionCheck'
 import { Field, Small } from './common'
 import { inputClass } from './formUtil'
 
@@ -33,7 +34,8 @@ export function GatewaySettings() {
     <HCard>
       <HCardHead icon="assistant" label="AI Gateway key (chat)" />
       <p className="mt-1.5 font-semibold text-ink">{has ? 'A gateway key is saved on this phone' : 'No gateway key'}</p>
-      {has && <Small>{`Chat model: ${gatewayModel.get()}. Change it from the model button in the chat.`}</Small>}
+      {has && <Small>{`Chat model: ${gatewayModel.get()}. Change it from the model button in the chat. If it fails, other models are tried.`}</Small>}
+      {has && <ConnectionCheck className="mt-2" />}
       <div className="mt-2">
         <Small>
           The chat can use Vercel AI Gateway instead of Gemini. Paste a key that starts with vck_ and the chat sends your messages, and any photo or PDF you choose, to the gateway and the model provider behind it. Photos of meals and the day&rsquo;s summary still use your Gemini key.

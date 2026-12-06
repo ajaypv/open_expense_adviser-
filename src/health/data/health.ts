@@ -84,6 +84,12 @@ async function readMetric(m: Metric, from: Date, to: Date): Promise<MetricResult
   return r;
 }
 
+/** A nap: under 3 hours asleep, started in the daytime (9 am to 8 pm). Naps are not counted as a night in the sleep score, the average, sleep debt or bedtime. */
+export const isNap = (s: Pick<SleepSession, 'start' | 'asleepMinutes'>) => {
+  const hour = new Date(s.start).getHours();
+  return s.asleepMinutes < 180 && hour >= 9 && hour < 20;
+};
+
 async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
   const { samples } = await Health.readSamples({ dataType: 'sleep', startDate: iso(from), endDate: iso(to), limit: 100, ascending: false });
   return [...samples].sort(newest).map((s) => {
@@ -97,7 +103,7 @@ async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
       .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && x.end > x.start)
       .sort((a, b) => a.start - b.start);
     return { start: s.startDate, end: s.endDate, totalMinutes: s.value, asleepMinutes: asleep, stages, ...(segments.length ? { segments } : {}), source: s.sourceName };
-  });
+  }).filter((s) => !isNap(s));
 }
 
 async function readWorkouts(from: Date, to: Date): Promise<Workout[]> {

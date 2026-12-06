@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('AiSummaryPanel', () => {
   it('offers the button and says what is sent, before anything is sent', () => {
     render(<AiSummaryPanel data={data} />)
-    expect(screen.getByText(/A plain-language read of today/)).toBeInTheDocument()
+    expect(screen.getByText(/A short look at what went well/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Summarise my day' })).toBeInTheDocument()
     expect(screen.getByText(/to Google Gemini with your own key/)).toBeInTheDocument()
     expect(summary.make).not.toHaveBeenCalled()

@@ -19,12 +19,38 @@ const dayIndex = (d: Date) => Math.floor(new Date(d.getFullYear(), d.getMonth(),
 const between = (seed: number, lo: number, hi: number) => lo + rand(seed) * (hi - lo);
 const SRC = 'Demo Watch';
 
+/** One day's steps hour by hour: a quiet night and a busier daytime, scaled so the whole day adds up to that day's total. */
+function stepsByHour(day: number): number[] {
+  const raw = Array.from({ length: 24 }, (_, h) => {
+    const k = day * 24 + h;
+    return h >= 8 && h <= 20 && rand(k + 3) > 0.45 ? between(k, 300, 1400) : between(k, 0, 120);
+  });
+  const total = between(day * 7 + 'steps'.length, 4500, 12500);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((v) => (v * total) / sum);
+}
+
+/** The steps in one hour. An hour still going counts for the whole minutes gone and one not started for nothing, so a day in progress adds up to what its hours show. */
+function stepsInHour(day: number, hour: number, hourStart: number, now: number): number {
+  const share = Math.min(1, Math.max(0, Math.floor((now - hourStart) / 60_000) / 60));
+  return Math.round(stepsByHour(day)[hour] * share);
+}
+
+/** A day's steps so far: the same hours the hourly chart is drawn from, added up (the whole day when "now" is null). */
+function stepsSoFar(day: number, now: Date | null): number {
+  const midnight = now ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : 0;
+  let sum = 0;
+  for (let h = 0; h < 24; h++) sum += now ? stepsInHour(day, h, midnight + h * HOUR, +now) : Math.round(stepsByHour(day)[h]);
+  return sum;
+}
+
 /** Per-day totals, shrunk for today so the day looks partly done. */
 function dayTotal(id: string, day: number, isToday: boolean, now: Date) {
+  if (id === 'steps') return stepsSoFar(day, isToday ? now : null);
   const f = isToday ? Math.max(0.1, (now.getHours() * 60 + now.getMinutes()) / 1440) : 1;
   const s = day * 7 + id.length;
   const v: Record<string, number> = {
-    steps: between(s, 4500, 12500),
+    totalCalories: between(s, 1800, 2600),
     distance: between(s, 3200, 9500),
     calories: between(s, 220, 620),
     dietaryEnergyConsumed: between(s, 1500, 2600),
@@ -62,8 +88,7 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
       if (o.dataType === 'steps') {
         let s = new Date(start.getFullYear(), start.getMonth(), start.getDate(), start.getHours());
         for (; s < end; s = new Date(+s + HOUR)) {
-          const h = s.getHours();
-          const n = h >= 8 && h <= 20 && rand(+s / HOUR + 3) > 0.45 ? Math.round(between(+s / HOUR, 300, 1400)) : Math.round(between(+s / HOUR, 0, 120));
+          const n = stepsInHour(dayIndex(s), s.getHours(), +s, +now);
           out.push({ startDate: iso(s), endDate: iso(+s + HOUR), value: n, values: { sum: n }, unit: 'count' });
         }
         return { samples: out };
@@ -127,7 +152,7 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
       oxygenSaturation: [94, 99, 'percent'], respiratoryRate: [13, 17, 'bpm'], vo2Max: [41, 44, 'mL/min/kg'],
       weight: [71.5, 72.4, 'kilogram'], height: [178, 178, 'centimeter'], bodyFat: [17, 19, 'percent'],
       bodyTemperature: [36.4, 36.9, 'celsius'], basalCalories: [1650, 1700, 'kilocalorie'], flightsClimbed: [1, 6, 'count'],
-      totalCalories: [1800, 2600, 'kilocalorie'], mindfulness: [5, 20, 'minute'],
+      mindfulness: [5, 20, 'minute'],
     };
 
     if (o.dataType === 'bloodPressure') {
@@ -157,6 +182,15 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
       }
       return { samples };
     }
+    if (o.dataType === 'totalCalories') {
+      // One total for each day (today's cut down to the part gone), as a single reading: the app adds a day's readings together, so a dozen full-day figures would pile up.
+      const first = new Date(start);
+      for (let t = new Date(first.getFullYear(), first.getMonth(), first.getDate()); +t <= now.getTime(); t = new Date(+t + DAY)) {
+        const d = dayIndex(t);
+        samples.push({ ...base, dataType: 'totalCalories', value: dayTotal('totalCalories', d, d === dayIndex(now), now), unit: 'kilocalorie', startDate: iso(t), endDate: iso(Math.min(+t + DAY, now.getTime())), deviceType: 'watch' });
+      }
+      return { samples };
+    }
     const u = units[o.dataType];
     if (!u) return { samples }; // e.g. cycling, glucose, basal temperature: "no data"
 
@@ -170,19 +204,21 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
     return { samples };
   },
 
-  async queryWorkouts() {
+  async queryWorkouts(o) {
     if (EMPTY) return { workouts: [] };
     const now = Date.now();
     const mk = (hoursAgo: number, mins: number, type: 'running', km: number, kcal: number) => ({
       workoutType: type, duration: mins * 60, totalDistance: km * 1000, totalEnergyBurned: kcal,
       startDate: iso(now - hoursAgo * HOUR), endDate: iso(now - hoursAgo * HOUR + mins * 60_000), sourceName: SRC,
     });
-    return {
-      workouts: [
-        mk(20, 38, 'running', 5.4, 410),
-        { ...mk(70, 55, 'running', 0, 280), workoutType: 'strengthTraining' as 'running', totalDistance: 0 },
-        { ...mk(120, 62, 'running', 18.2, 520), workoutType: 'cycling' as 'running' },
-      ],
-    };
+    // Only the ones inside the dates asked for, newest first, as Health Connect answers.
+    const from = o?.startDate ? +new Date(o.startDate) : -Infinity;
+    const to = o?.endDate ? +new Date(o.endDate) : Infinity;
+    const all = [
+      mk(20, 38, 'running', 5.4, 410),
+      { ...mk(70, 55, 'running', 0, 280), workoutType: 'strengthTraining' as 'running', totalDistance: 0 },
+      { ...mk(120, 62, 'running', 18.2, 520), workoutType: 'cycling' as 'running' },
+    ];
+    return { workouts: all.filter((w) => +new Date(w.startDate) >= from && +new Date(w.startDate) <= to).slice(0, o?.limit ?? 100) };
   },
 };

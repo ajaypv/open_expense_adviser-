@@ -6,12 +6,19 @@ import { requestRefresh } from '../../../core/events'
 import { syncReminders } from '../../../core/reminders'
 import type { Action } from '../../../data/assistant'
 import * as Food from '../../../data/food'
+import { gatewayKey } from '../../../data/gemini'
 import { REGIONS } from '../../../data/nutrients'
 import type { RegionId } from '../../../data/nutrients'
 import * as R from '../../../data/records'
 
 export const FREE_TIER_NOTICE =
   'What you type and any file you add is sent to Google Gemini using your own API key. On the free tier, Google may use it to improve its products. Add only what you are comfortable sharing.'
+
+/** What the person is told about where their words and files go: with a gateway key it is the gateway, and a failing model may be replaced by one from another company. */
+export const aiNotice = () =>
+  gatewayKey.get()
+    ? 'What you type and any file you add is sent to the Vercel AI Gateway and the model company behind it, using your own key. If a model fails, another one (Google, OpenAI or Anthropic) may be tried with the same message. Add only what you are comfortable sharing.'
+    : FREE_TIER_NOTICE
 
 export const MAX_FILE = 10 * 1024 * 1024
 

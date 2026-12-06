@@ -11,9 +11,9 @@ export const CTX: { key: CtxKey; label: string; sub: string; icon: IconName }[] 
   { key: 'heart', label: 'Heart and stress', sub: 'Heart rate, HRV, blood oxygen, breathing, stress estimate', icon: 'pulse' },
   { key: 'sleep', label: 'Sleep', sub: 'Nights, stages and the sleep score', icon: 'moon' },
   { key: 'activity', label: 'Activity', sub: 'Steps, distance, calories burned and workouts', icon: 'steps' },
-  { key: 'food', label: 'Food and water', sub: 'Meals you logged and nutrition totals', icon: 'food' },
-  { key: 'body', label: 'Body measurements', sub: 'Weight, height, body fat, temperature', icon: 'scale' },
-  { key: 'records', label: 'Medicines and health notes', sub: 'Names of medicines and notes you added', icon: 'shield' },
+  { key: 'food', label: 'Food and water', sub: 'Meals you logged, nutrition totals, your calorie goal and water', icon: 'food' },
+  { key: 'body', label: 'Body measurements', sub: 'Your age, weight and weight goal, height, body fat, temperature', icon: 'scale' },
+  { key: 'records', label: 'Medicines, notes and check-ins', sub: 'Names of medicines, notes you added and your daily check-in answers', icon: 'shield' },
 ];
 
 const KEY = 'h2ai.ai.context';

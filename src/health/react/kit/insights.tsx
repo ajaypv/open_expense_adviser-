@@ -56,14 +56,18 @@ export function SleepInsightCard({ data }: InsightProps) {
   const s = data.insights?.sleep
   if (!s) return null
   const label = sleepLabel(s.score)
+  // The score is always for the latest night, whichever night is picked in the detail above it, so the card says which one.
+  const latest = data.sleep[0]
+  const when = latest ? new Date(latest.end).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : null
   const lines: string[] = []
   if (s.avg7 !== null) lines.push(`Last 7 nights: average ${hm(s.avg7)}${s.debt7 > 30 ? `, ${hm(s.debt7)} short of the ${SLEEP_TARGET / 60}h target in total` : ', on target'}.`)
   if (s.bedtime) lines.push(`Usual bedtime ${s.bedtime.avg}, varying by about ${Math.round(s.bedtime.spread)} min over ${s.bedtime.nights} nights.`)
   if (s.heart) lines.push(`Heart rate while asleep: lowest ${Math.round(s.heart.min)}, average ${Math.round(s.heart.avg)} bpm${s.heart.belowDay !== null ? `, ${s.heart.belowDay}% below your daytime average` : ''}.`)
   return (
     <KitCard slug="sleep">
-      <CardHead icon="moon" label="Sleep score · estimated" slug="sleep" info="sleepScore" />
+      <CardHead icon="moon" label="Sleep score · latest night · estimated" slug="sleep" info="sleepScore" />
       <Value text={label} unit={`${s.score} / 100`} tone={toneOfScore(label === 'Good' ? 'good' : label === 'Fair' ? 'mid' : 'low')} />
+      {when && <Sub>{`For the night that ended ${when}. It does not change when you pick another night above.`}</Sub>}
       <Parts rows={s.parts.map((p) => ({ name: p.name, text: p.text, pct: (p.points / p.of) * 100 }))} />
       {lines.map((l) => (
         <Sub key={l}>{l}</Sub>

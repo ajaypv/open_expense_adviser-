@@ -74,7 +74,7 @@ export function HealthMonitorCard({ data }: { data: AppData }) {
     <KitCard slug="heart">
       <CardHead icon="pulse" label="Health monitor" slug="heart" />
       <p className="mt-2 type-greeting text-ink">{head}</p>
-      <Sub>{ranged.length ? 'Latest readings against your own usual range over the last 30 days.' : 'Needs about a week of readings to learn what is usual for you.'}</Sub>
+      <Sub>{ranged.length ? 'Each figure is the latest day (a daily average) against your own usual range over the last 30 days. The single latest reading at the top of the page can differ.' : 'Needs about a week of readings to learn what is usual for you.'}</Sub>
       <ul className="mt-4 grid gap-5">
         {vs.map((v) => (
           <Row key={v.id} v={v} />

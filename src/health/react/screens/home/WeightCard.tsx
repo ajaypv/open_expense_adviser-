@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import SwipeRow from '@/components/SwipeRow'
@@ -30,46 +30,126 @@ const dateOf = (key: string) => {
 const short = (key: string) => dateOf(key).toLocaleDateString([], { month: 'short', day: 'numeric' })
 const long = (key: string) => dateOf(key).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 
-/** The readings as a line over time (days are spaced as they fall), with a dot for each and a dashed line at the goal. */
+const DAY_MS = 86_400_000
+/** Gaps between the day labels, in days, from which the first that gives about five labels or fewer is used. */
+const DAY_STEPS = [1, 2, 3, 7, 14, 30, 60, 90, 180]
+
+/** Round kg values for the gridlines: a step of 0.5, 1, 2, 5 or 10 kg that gives about four lines. */
+function kgTicks(lo: number, hi: number): number[] {
+  const step = [0.5, 1, 2, 5, 10].find((v) => (hi - lo) / v <= 4) ?? 10
+  const out: number[] = []
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(r1(v))
+  return out
+}
+
+/**
+ * The readings as a line over time (days are spaced as they fall). The kg are labelled down the left with a faint line for each, the days
+ * along the bottom, and the dashed goal line is named. Touch or move across it to read any day: the day and its weight, and how it changed
+ * from the reading before, are written above. It rests on the latest reading.
+ */
 function Chart({ points, goal }: { points: WeightPoint[]; goal: number | null }) {
   const gid = useId()
+  const svg = useRef<SVGSVGElement>(null)
+  const [active, setActive] = useState<number | null>(null)
   const W = 320
-  const H = 132
-  const padX = 8
+  const H = 188
+  const padL = 30
+  const padR = 10
   const padTop = 12
-  const padBottom = 22
+  const padBottom = 30
   if (points.length < 2) return null
   const t0 = dateOf(points[0].day).getTime()
   const t1 = dateOf(points[points.length - 1].day).getTime()
   const values = points.map((p) => p.kg).concat(goal !== null ? [goal] : [])
   const lo = Math.min(...values) - 0.4
   const hi = Math.max(...values) + 0.4
-  const x = (key: string) => padX + ((dateOf(key).getTime() - t0) / Math.max(1, t1 - t0)) * (W - padX * 2)
+  const plotW = W - padL - padR
+  const x = (key: string) => padL + ((dateOf(key).getTime() - t0) / Math.max(1, t1 - t0)) * plotW
   const y = (v: number) => padTop + (1 - (v - lo) / (hi - lo)) * (H - padTop - padBottom)
+  const base = H - padBottom
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.day).toFixed(1)} ${y(p.kg).toFixed(1)}`).join(' ')
   const last = points[points.length - 1]
-  const area = `${line} L${x(last.day).toFixed(1)} ${H - padBottom} L${x(points[0].day).toFixed(1)} ${H - padBottom} Z`
+  const area = `${line} L${x(last.day).toFixed(1)} ${base} L${x(points[0].day).toFixed(1)} ${base} Z`
+
+  // The day labels: every few days, always the first, and the last when it is not crowded against the one before.
+  const spanDays = Math.max(1, Math.round((t1 - t0) / DAY_MS))
+  const gap = DAY_STEPS.find((g) => spanDays / g <= 5) ?? 365
+  const first = dateOf(points[0].day)
+  const ticks: Date[] = []
+  for (let d = 0; d <= spanDays; d += gap) ticks.push(new Date(first.getFullYear(), first.getMonth(), first.getDate() + d))
+  const tickX = (d: Date) => padL + ((d.getTime() - t0) / Math.max(1, t1 - t0)) * plotW
+  if (tickX(dateOf(last.day)) - tickX(ticks[ticks.length - 1]) > plotW * 0.2) ticks.push(dateOf(last.day))
+  const anchor = (px: number) => (px < padL + 20 ? 'start' : px > W - padR - 20 ? 'end' : 'middle')
+
+  const at = active ?? points.length - 1
+  const cur = points[at]
+  const prev = points[at - 1]
+  const pick = (clientX: number) => {
+    const box = svg.current?.getBoundingClientRect()
+    if (!box || !box.width) return
+    const px = ((clientX - box.left) / box.width) * W
+    let best = 0
+    points.forEach((p, i) => {
+      if (Math.abs(x(p.day) - px) < Math.abs(x(points[best].day) - px)) best = i
+    })
+    setActive(best)
+  }
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Weight from ${kgText(points[0].kg)} kg on ${short(points[0].day)} to ${kgText(last.kg)} kg on ${short(last.day)}`} className="h-auto w-full overflow-visible">
-      <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={TONE} stopOpacity="0.22" />
-          <stop offset="1" stopColor={TONE} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {goal !== null && (
-        <g>
-          <line x1={padX} x2={W - padX} y1={y(goal)} y2={y(goal)} stroke="var(--ink-2)" strokeOpacity="0.55" strokeWidth="1" strokeDasharray="4 4" />
-          <text x={W - padX} y={y(goal) - 4} textAnchor="end" fontSize="10" fill="var(--ink-2)">{`Goal ${kgText(goal)}`}</text>
-        </g>
-      )}
-      <path d={area} fill={`url(#${gid})`} />
-      <path d={line} fill="none" stroke={TONE} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-      {points.length <= 45 && points.slice(0, -1).map((p) => <circle key={p.day} cx={x(p.day)} cy={y(p.kg)} r="2.2" fill="var(--surface)" stroke={TONE} strokeWidth="1.5" />)}
-      <circle cx={x(last.day)} cy={y(last.kg)} r="4.5" fill={TONE} stroke="var(--surface)" strokeWidth="2" />
-      <text x={padX} y={H - 5} fontSize="10" fill="var(--ink-2)">{short(points[0].day)}</text>
-      <text x={W - padX} y={H - 5} textAnchor="end" fontSize="10" fill="var(--ink-2)">{short(last.day)}</text>
-    </svg>
+    <div data-no-pager>
+      <p className="mb-1 flex items-baseline justify-between gap-3 text-sm" aria-live="polite">
+        <span className="font-semibold text-ink">{long(cur.day)}</span>
+        <span className="text-right">
+          <b className="num font-semibold text-ink">{`${kgText(cur.kg)} kg`}</b>
+          {prev && <span className="ml-1.5 text-ink-2">{`${signed(cur.kg - prev.kg)} from ${short(prev.day)}`}</span>}
+        </span>
+      </p>
+      <svg
+        ref={svg}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Weight from ${kgText(points[0].kg)} kg on ${short(points[0].day)} to ${kgText(last.kg)} kg on ${short(last.day)}. Touch the chart to read a day.`}
+        className="h-auto w-full touch-pan-y overflow-visible"
+        onPointerMove={(e) => pick(e.clientX)}
+        onPointerDown={(e) => pick(e.clientX)}
+        onPointerLeave={() => setActive(null)}
+        onPointerCancel={() => setActive(null)}
+      >
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={TONE} stopOpacity="0.22" />
+            <stop offset="1" stopColor={TONE} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {kgTicks(lo, hi).map((v) => (
+          <g key={v}>
+            <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth="1" />
+            <text x={padL - 6} y={y(v) + 4} textAnchor="end" fontSize="11.5" fill="var(--ink-2)" className="tabular-nums">{kgText(v).replace(/\.0$/, '')}</text>
+          </g>
+        ))}
+        <line x1={padL} x2={W - padR} y1={base} y2={base} stroke="var(--ink-2)" strokeOpacity="0.4" strokeWidth="1" />
+        {ticks.map((d) => {
+          const px = tickX(d)
+          return (
+            <g key={d.getTime()}>
+              <line x1={px} x2={px} y1={base} y2={base + 4} stroke="var(--ink-2)" strokeOpacity="0.5" strokeWidth="1" />
+              <text x={px} y={H - 10} textAnchor={anchor(px)} fontSize="11.5" fill="var(--ink-2)">{d.toLocaleDateString([], { month: 'short', day: 'numeric' })}</text>
+            </g>
+          )
+        })}
+        {goal !== null && (
+          <g>
+            <line x1={padL} x2={W - padR} y1={y(goal)} y2={y(goal)} stroke="var(--ink)" strokeOpacity="0.6" strokeWidth="1.25" strokeDasharray="5 4" />
+            <text x={W - padR} y={y(goal) - 5} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--ink)">{`Goal ${kgText(goal)}`}</text>
+          </g>
+        )}
+        <path d={area} fill={`url(#${gid})`} />
+        <line x1={x(cur.day)} x2={x(cur.day)} y1={padTop} y2={base} stroke={TONE} strokeOpacity="0.45" strokeWidth="1.5" />
+        <path d={line} fill="none" stroke={TONE} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {points.length <= 45 && points.map((p, i) => (i === at ? null : <circle key={p.day} cx={x(p.day)} cy={y(p.kg)} r="2.6" fill="var(--surface)" stroke={TONE} strokeWidth="1.5" />))}
+        <circle cx={x(cur.day)} cy={y(cur.kg)} r="5.5" fill={TONE} stroke="var(--surface)" strokeWidth="2.25" />
+      </svg>
+    </div>
   )
 }
 

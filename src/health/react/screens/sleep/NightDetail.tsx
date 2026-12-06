@@ -45,7 +45,7 @@ export function NightDetail({ sessions }: { sessions: SleepSession[] }) {
     <MotionConfig reducedMotion="user">
       <div className="ai-scope font-gsans relative isolate">
         {/* Moonlight from the top, brighter and wider the nearer the night came to what you need. Redrawn for the night picked. */}
-        <RaysBackdrop key={s.start} color="#6c66e0" darkColor="#8b86f0" strength={Math.min(1, s.asleepMinutes / SLEEP_TARGET)} className="absolute -inset-x-5 -top-2 -z-10 h-80" />
+        <RaysBackdrop key={`rays-${s.start}`} color="#6c66e0" darkColor="#8b86f0" strength={Math.min(1, s.asleepMinutes / SLEEP_TARGET)} className="absolute -inset-x-5 -top-2 -z-10 h-80" />
         <h4 className="text-[1.375rem] font-medium leading-tight text-ink">{pick === 0 ? 'Last sleep' : `Sleep on ${whenOf(s.end)}`}</h4>
         <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-ink-2">
           <HealthIcon name="moon" size={16} />
@@ -75,7 +75,7 @@ export function NightDetail({ sessions }: { sessions: SleepSession[] }) {
         )}
 
         {/* The night, drawn again when another is picked. */}
-        <motion.div key={s.start} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }} className="mt-6">
+        <motion.div key={`night-${s.start}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE }} className="mt-6">
           <SleepDial session={s} />
 
           <Block title="Duration">

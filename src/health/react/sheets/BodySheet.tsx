@@ -10,6 +10,7 @@ import { prefersReducedMotion, r0 } from '../../core/util'
 import { activityReasons } from '../../data/activityMap'
 import { fmtAmount, levelOf, proteinTarget, topSources } from '../../data/coverage'
 import type { RegionCover } from '../../data/coverage'
+import { FOOD_DAYS_NEEDED } from '../../data/gaps'
 import type { ActionId } from '../../data/gaps'
 import { LAYERS, NOTE_COLOR, STATUS_COLOR, statusOf } from '../../data/layers'
 import type { Status } from '../../data/layers'
@@ -125,7 +126,7 @@ export default function BodySheet({ onClose }: SheetViewProps) {
   // What the header strip says once the body is a thumbnail: the picked part and its standing; else, on the overview, how many drivers
   // are worth a look and the first figures; else the layer and what to look at in it.
   const strip = (() => {
-    if (selected) return { head: REGION[selected].label, sub: noted(selected) ? 'Health note' : sc === null ? 'No data yet' : `${pct(sc)} · ${WORD[statusOf(sc)]}` }
+    if (selected) return { head: REGION[selected].label, sub: noted(selected) ? 'Health note' : sc === null ? noScore(st, layer) : `${pct(sc)} · ${WORD[statusOf(sc)]}` }
     if (layer === 'overview' && st.drivers.length) {
       const watch = st.drivers.filter((x) => x.tone === 'watch').length
       const lead = [...st.drivers].sort((a, b) => Number(b.tone === 'watch') - Number(a.tone === 'watch')).slice(0, 2)
@@ -154,7 +155,7 @@ export default function BodySheet({ onClose }: SheetViewProps) {
               style={{ '--lv': colorFor(selected) } as CSSProperties}
               className="body-fade-out absolute bottom-2.5 left-1/2 z-10 min-h-11 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border-[1.5px] border-[var(--lv)] bg-surface/90 px-4 text-[0.9375rem] font-semibold text-ink backdrop-blur group-data-[compact=true]/body:pointer-events-none"
             >
-              {`${REGION[selected].label} · ${noted(selected) ? 'health note' : sc === null ? 'no data yet' : `${pct(sc)} ${WORD[statusOf(sc)].toLowerCase()}`} · details ↓`}
+              {`${REGION[selected].label} · ${noted(selected) ? 'health note' : sc === null ? noScore(st, layer).toLowerCase() : `${pct(sc)} ${WORD[statusOf(sc)].toLowerCase()}`} · details ↓`}
             </button>
           ) : (
             <p className="body-fade-out pointer-events-none absolute inset-x-0 bottom-2.5 m-0 text-center text-xs font-semibold text-muted">Drag sideways to turn · tap a part</p>
@@ -198,7 +199,7 @@ export default function BodySheet({ onClose }: SheetViewProps) {
               key={r.id}
               type="button"
               aria-pressed={selected === r.id}
-              aria-label={`${r.label}, ${isNoted ? 'has a health note' : score === null ? 'no data yet' : `${WORD[statusOf(score)]}, ${pct(score)}`}${st.view.focus.includes(r.id) ? ', focus area' : ''}`}
+              aria-label={`${r.label}, ${isNoted ? 'has a health note' : score === null ? noScore(st, layer).toLowerCase() : `${WORD[statusOf(score)]}, ${pct(score)}`}${st.view.focus.includes(r.id) ? ', focus area' : ''}`}
               onClick={() => {
                 haptics.select()
                 choose(selected === r.id ? null : r.id)
@@ -298,6 +299,12 @@ function NutrientRow({ n, region, st }: { n: RegionCover['nutrients'][number]; r
   )
 }
 
+/** Meals are logged, but on too few days for Food to score the body: what they show is an early estimate, not "no data". */
+const earlyFood = (st: BodyState) => st.a.domains.food.level < 2 && st.scores.nutrition.meals > 0
+/** What to say for a part with no score: not enough logged days yet when there are meals, else no data. */
+const noScore = (st: BodyState, layer: string) => (earlyFood(st) && (layer === 'nutrition' || layer === 'overview') ? 'Not scored yet' : 'No data yet')
+const daysLeft = (st: BodyState) => Math.max(1, FOOD_DAYS_NEEDED - st.scores.nutrition.loggedDays)
+
 function Detail({ id, st, layer, colour, score, noted }: { id: RegionId; st: BodyState; layer: string; colour: string; score: number | null; noted: boolean }) {
   const { data } = useHealth()
   const r = REGION[id]
@@ -318,7 +325,7 @@ function Detail({ id, st, layer, colour, score, noted }: { id: RegionId; st: Bod
           <b className="block text-2xl font-extrabold tabular-nums" style={{ color: colour }}>
             {score === null ? '–' : pct(score)}
           </b>
-          <span className="text-xs font-semibold text-ink-2">{noted ? 'Health note' : score === null ? 'No data yet' : WORD[statusOf(score)]}</span>
+          <span className="text-xs font-semibold text-ink-2">{noted ? 'Health note' : score === null ? noScore(st, layer) : WORD[statusOf(score)]}</span>
         </div>
       </div>
 
@@ -345,6 +352,9 @@ function Detail({ id, st, layer, colour, score, noted }: { id: RegionId; st: Bod
           <Sub>Log a meal and this part will light up.</Sub>
         ) : (
           <Block title="From your meals">
+            {score === null && earlyFood(st) && (
+              <Sub>{`Early estimate from ${st.scores.nutrition.meals} ${st.scores.nutrition.meals === 1 ? 'meal' : 'meals'} on ${st.scores.nutrition.loggedDays} ${st.scores.nutrition.loggedDays === 1 ? 'day' : 'days'}. The amounts are real, but a score for this part needs meals on ${FOOD_DAYS_NEEDED} different days (${daysLeft(st)} more to go).`}</Sub>
+            )}
             <div className="flex flex-col gap-4">
               {[...c.nutrients]
                 .sort((a, b) => a.share - b.share)
@@ -422,16 +432,21 @@ function GapCard({ st, onAction }: { st: BodyState; onAction: (a: ActionId) => v
 function FocusCard({ st, layer, onChoose }: { st: BodyState; layer: string; onChoose: (id: RegionId) => void }) {
   const meals = st.scores.nutrition.meals
   const { focus, scoreOf, looks } = st.view
+  const scored = Object.keys(looks).some((k) => scoreOf(k as RegionId) !== null)
   let body: ReactNode
   if (layer === 'nutrition' && !meals) {
     body = <Sub>No meals logged in the last 7 days yet. Add food to see which parts of the body your meals support.</Sub>
   } else if (!focus.length) {
     body = (
       <>
-        <p className="mt-1.5 font-semibold text-ink">
-          {Object.keys(looks).some((k) => scoreOf(k as RegionId) !== null) ? 'Nothing stands out' : 'Nothing to show yet'}
-        </p>
-        <Sub>Every scored part is at 60% or more of what the data calls for.</Sub>
+        <p className="mt-1.5 font-semibold text-ink">{scored ? 'Nothing stands out' : 'Nothing to show yet'}</p>
+        <Sub>
+          {scored
+            ? 'Every scored part is at 60% or more of what the data calls for.'
+            : earlyFood(st) && (layer === 'nutrition' || layer === 'overview')
+              ? `Your meals so far cover ${st.scores.nutrition.loggedDays} ${st.scores.nutrition.loggedDays === 1 ? 'day' : 'days'}. Log meals on ${daysLeft(st)} more ${daysLeft(st) === 1 ? 'day' : 'days'} to see which parts they support.`
+              : 'No part has enough data for a score yet.'}
+        </Sub>
       </>
     )
   } else {

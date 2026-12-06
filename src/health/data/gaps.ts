@@ -46,6 +46,9 @@ export const SLEEP_REGIONS: RegionId[] = ['brain', 'nerves', 'heart', 'glands', 
 /** How many parts a domain lights when it is missing. Used to rank the next best step. */
 const VALUE: Record<DomainId, number> = { food: FOOD_REGIONS.length, activity: ACTIVITY_REGIONS.length, sleep: SLEEP_REGIONS.length, meds: 2, weight: 1, notes: 1 };
 
+/** Days with a logged meal, in the last 7, before Food scores the parts of the body. Fewer than this and the meals only give an early estimate. */
+export const FOOD_DAYS_NEEDED = 3;
+
 const level = (n: number, a: number, b: number): DataLevel => (n <= 0 ? 0 : n < a ? 1 : n < b ? 2 : 3);
 
 export function assess(d: AppData | null): Assessment {
@@ -63,9 +66,9 @@ export function assess(d: AppData | null): Assessment {
   const meds = activeMedications();
 
   const mk = (id: DomainId, label: string, lv: DataLevel, regions: RegionId[], action: ActionId, actionLabel: string, why: string): Domain => ({ id, label, level: lv, regions, action, actionLabel, why });
-  const missingDays = Math.max(1, 3 - mealDays);
+  const missingDays = Math.max(1, FOOD_DAYS_NEEDED - mealDays);
   const domains: Record<DomainId, Domain> = {
-    food: mk('food', 'Food', level(mealDays, 3, 5), FOOD_REGIONS, 'log-meal', 'Log a meal',
+    food: mk('food', 'Food', level(mealDays, FOOD_DAYS_NEEDED, 5), FOOD_REGIONS, 'log-meal', 'Log a meal',
       `Meals on ${missingDays} more day${missingDays > 1 ? 's' : ''} would show how food supports ${FOOD_REGIONS.length} parts of your body.`),
     activity: mk('activity', 'Activity', level(connected ? activityScore : 0, 3, 5), ACTIVITY_REGIONS, 'connect', connected ? 'Allow activity access' : 'Connect Health Connect',
       'Steps and workouts show which muscles, bones and your heart were used.'),
