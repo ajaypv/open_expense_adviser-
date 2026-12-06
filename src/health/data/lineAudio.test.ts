@@ -3,7 +3,7 @@ import '../../test/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearDayLines, saveDayLine, saveLineAudio, todaysLine } from './dayLine'
 import { gatewayKey } from './gemini'
-import { SPEECH_MODEL, SPEECH_URL, SPEECH_VOICE, audioType, base64ToBuffer, speakLine } from './lineAudio'
+import { SPEECH_MODEL, SPEECH_URL, SPEECH_VOICE, audioType, base64ToBuffer, speakLine, speechText } from './lineAudio'
 import { dayKey } from '../core/util'
 
 const bytes = (...n: number[]) => new Uint8Array(n).buffer
@@ -81,5 +81,23 @@ describe('the sound kept with the line', () => {
   it('does not make a line out of a sound for a day that has none', async () => {
     await saveLineAudio('2000-01-01', { type: 'audio/mpeg', data: bytes(1) })
     expect(await todaysLine()).toBeNull()
+  })
+})
+
+describe('speechText', () => {
+  it('turns markdown into plain sentences: no marks or emojis, a stop at the end of each line', () => {
+    const md = '## Today\n**Good morning** 🌞\n- Drink some water\n1. Take a [short walk](https://x.y)\n> Rest well\n`code` and ```\nblock\n```'
+    expect(speechText(md)).toBe('Today. Good morning. Drink some water. Take a short walk. Rest well. code and.')
+  })
+
+  it('cuts a long answer at the end of a sentence', () => {
+    const long = 'One sentence here. '.repeat(200)
+    const t = speechText(long, 100)
+    expect(t.length).toBeLessThanOrEqual(100)
+    expect(t.endsWith('here.')).toBe(true)
+  })
+
+  it('is empty for an answer with nothing to say', () => {
+    expect(speechText('🙂 ---')).toBe('')
   })
 })

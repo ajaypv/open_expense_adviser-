@@ -35,6 +35,7 @@ import { StrandsIcon } from '../../ui/StrandsIcon'
 import { ActionCard } from '../screens/ai/ActionCard'
 import { AiStrands } from '../screens/ai/AiStrands'
 import { ChatHistory } from '../screens/ai/ChatHistory'
+import { ListenButton } from '../screens/ai/ListenButton'
 import { Typing } from '../screens/ai/Typing'
 import { MAX_FILE, aiNotice, commitAction } from '../screens/ai/chatActions'
 import { useHealth } from '../HealthProvider'
@@ -525,6 +526,8 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
                       <MessageContent>
                         {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
                         {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
+                        {/* Reading an answer aloud is made only when this is pressed, and not while the answer is still being written. */}
+                        {!mine && it.text.length >= 12 && !(thinking && it.id === items[items.length - 1]?.id) && <ListenButton text={it.text} />}
                         {it.note && <p className="border-t pt-2 text-xs text-muted-foreground">{it.note}</p>}
                       </MessageContent>
                     </Message>

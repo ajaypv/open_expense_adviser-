@@ -94,3 +94,30 @@ export async function speakLine(text: string, voice: string = speechVoice()): Pr
     clearTimeout(timer);
   }
 }
+
+/** The most that is read aloud from one answer: a long answer is read as far as its last whole sentence within this. */
+export const MAX_SPOKEN = 1500;
+
+/**
+ * An answer written in markdown (headings, lists, bold, links, emojis) as plain sentences to be read aloud: the marks are dropped, each line
+ * ends with a stop so a list is read with pauses, and a long answer is cut at the end of a sentence.
+ */
+export function speechText(markdown: string, max = MAX_SPOKEN): string {
+  const lines = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/(\*\*|__|~~)/g, '')
+    .replace(/\*/g, '')
+    .replace(/\p{Extended_Pictographic}|️|‍/gu, '')
+    .split('\n')
+    .map((l) => l.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^\s*>\s?/, '').replace(/^\s*([-+]|\d+[.)])\s+/, '').replace(/\|/g, ' ').replace(/^\s*[-=]{3,}\s*$/, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .map((l) => (/[.!?:;]$/.test(l) ? l : `${l}.`));
+  const text = lines.join(' ');
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > max / 2 ? cut.slice(0, end + 1) : cut.trimEnd();
+}
