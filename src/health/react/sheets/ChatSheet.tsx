@@ -16,7 +16,6 @@ import { PromptInput, PromptInputActionMenu, PromptInputActionMenuContent, Promp
 import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { PortalRoot } from '@/lib/portal'
-import { cn } from '@/lib/utils'
 import { CameraIcon, CheckIcon, HistoryIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
 import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'

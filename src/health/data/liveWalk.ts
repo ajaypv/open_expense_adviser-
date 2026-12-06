@@ -98,7 +98,11 @@ export class LiveWalk {
   /** For a watch, today's total as Health Connect gave it; the walk's steps are what came after the first reading. */
   private healthToday: number | null = null;
 
-  constructor(private readonly deps: Deps = realDeps) {}
+  private readonly deps: Deps;
+
+  constructor(deps: Deps = realDeps) {
+    this.deps = deps;
+  }
 
   subscribe = (f: () => void) => {
     this.listeners.add(f);
