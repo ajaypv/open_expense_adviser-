@@ -1,0 +1,17 @@
+{
+  "pack": "Movement",
+  "quotes": [
+    { "id": "movement-01", "text": "All truly great thoughts are conceived while walking.", "author": "Friedrich Nietzsche" },
+    { "id": "movement-02", "text": "Walking is man's best medicine.", "author": "Hippocrates" },
+    { "id": "movement-03", "text": "A short walk still counts. Take it." },
+    { "id": "movement-04", "text": "Every step is a small deposit in your future health." },
+    { "id": "movement-05", "text": "Move a little more than you did yesterday." },
+    { "id": "movement-06", "text": "Take the stairs. Take the long way. Take a breath outside." },
+    { "id": "movement-07", "text": "Your heart is a muscle. Give it something to do." },
+    { "id": "movement-08", "text": "Fresh air and a steady pace fix more than you think." },
+    { "id": "movement-09", "text": "Ten minutes of moving beats an hour of planning to move." },
+    { "id": "movement-10", "text": "Stretch like you plan to be here for a long time." },
+    { "id": "movement-11", "text": "Water first, then a walk. The day looks different after." },
+    { "id": "movement-12", "text": "Feel your feet on the ground. You are going somewhere." }
+  ]
+}

@@ -345,6 +345,8 @@ const TINTS = [
 
 const BASE_SATURATION = 0.78;
 const MAX_RENDER_DIM = 2048;
+/** The gap between two drawn frames while the beam is only drifting (about 24 a second): the shader is the heavy part, and the phone runs hot at 60. */
+const CALM_FRAME_MS = 42;
 const INTRO_DROP = 1.25;
 const INTRO_END = 5;
 
@@ -780,6 +782,15 @@ export const LaserFlow = ({
         }
       }
       const s = settingsRef.current;
+      const calm =
+        state.introTime >= INTRO_END &&
+        !(s.mouseInteraction && state.pointer.inside) &&
+        state.lens.strength < 0.002 &&
+        Math.hypot(state.lens.vx, state.lens.vy) < 0.5;
+      if (calm && last && now - last < CALM_FRAME_MS) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       const moving = !s.paused && !reduce;

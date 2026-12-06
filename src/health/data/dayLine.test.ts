@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '../../test/dom'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { HOME_MAX } from './quotes'
 import { MAX_LINE, balanced, clearDayLines, listDayLines, parseDayLine, plainLine, saveDayLine, todaysLine } from './dayLine'
 import { dayKey } from '../core/util'
 
@@ -41,7 +42,7 @@ describe('the plain line', () => {
   it('is the same all day and is always a usable line', () => {
     const day = dayKey(new Date())
     expect(plainLine(day)).toBe(plainLine(day))
-    expect(plainLine(day).length).toBeLessThanOrEqual(MAX_LINE)
+    expect(plainLine(day).length).toBeLessThanOrEqual(HOME_MAX)
   })
 
 })

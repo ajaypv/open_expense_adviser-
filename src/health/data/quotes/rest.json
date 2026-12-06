@@ -1,0 +1,17 @@
+{
+  "pack": "Rest",
+  "quotes": [
+    { "id": "rest-01", "text": "Sleep is not a luxury. It is where your body does its best work." },
+    { "id": "rest-02", "text": "Rest is part of the plan, not a break from it." },
+    { "id": "rest-03", "text": "Slow your breathing and the whole day slows with it." },
+    { "id": "rest-04", "text": "A well-slept night is the quietest way to get stronger." },
+    { "id": "rest-05", "text": "Put the phone down. Let tonight repair tomorrow." },
+    { "id": "rest-06", "text": "You cannot pour from an empty cup. Fill it with sleep." },
+    { "id": "rest-07", "text": "Stillness is a skill. Practise it for a minute today." },
+    { "id": "rest-08", "text": "Recovery is when the effort turns into strength." },
+    { "id": "rest-09", "text": "Breathe in calm, breathe out the day." },
+    { "id": "rest-10", "text": "Rest now, so you can move well tomorrow." },
+    { "id": "rest-11", "text": "Even the strongest heart rests between beats." },
+    { "id": "rest-12", "text": "Give yourself the gift of an early night." }
+  ]
+}

@@ -60,7 +60,7 @@ export function useHealth(): HealthApi {
 /** Back in front after this long, the data is read again (it was 5 minutes, which left steps and distance looking stuck). */
 const RECHECK_AFTER_MS = 60_000
 /** While the app is open and in front, the data is read again this often, without the "Syncing…" notice, so steps and distance keep moving. */
-const LIVE_REFRESH_MS = 90_000
+const LIVE_REFRESH_MS = 180_000
 
 export function HealthProvider({ children }: { children: ReactNode }) {
   const notify = useToast()

@@ -12,6 +12,7 @@ import { app } from '../core/store';
 import { DEMO, dayKey } from '../core/util';
 import { askParsed, GeminiError } from './gemini';
 import type { AppData } from './health';
+import { plainQuote } from './quotes';
 import { summaryContext } from './summary';
 
 /** The line read aloud: the sound itself (as the bytes the speech service sent), what kind of sound it is, and the voice that spoke it (a sound made in another voice is made again). */
@@ -121,29 +122,18 @@ async function demoLine(): Promise<string> {
   return 'Your steady week is paying off.';
 }
 
-/** What stands in for the AI's line: a fixed set, one for each day, so it does not change at every look. */
-const PLAIN = [
-  'A small walk still counts today.',
-  'Steady beats perfect, every single day.',
-  'Look after the body that carries you.',
-  'One good choice leads to the next.',
-  'Drink some water, then go and move.',
-  'Rest well tonight and the day pays you back.',
-  'Today is a fresh page for your health.',
-];
+/** What stands in for the AI's line: one of the bundled quotes (see quotes.ts), the same all day, so it does not change at every look and needs no internet. */
 export function plainLine(day: string): string {
-  let h = 0;
-  for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return PLAIN[h % PLAIN.length];
+  return plainQuote(day).text;
 }
 
 /**
- * Breaks a line into short rows of about the same length (at most three) so it can be drawn large in a narrow, short space: "Your steady
- * week is paying off." becomes "Your steady\nweek is\npaying off.".
+ * Breaks a line into short rows of about the same length (at most three, or `maxRows`) so it can be drawn large in a narrow, short space:
+ * "Your steady week is paying off." becomes "Your steady\nweek is\npaying off.". A long quote is given more, longer rows.
  */
-export function balanced(text: string): string {
+export function balanced(text: string, per = 20, maxRows = 3): string {
   const words = text.trim().split(/\s+/).filter(Boolean);
-  const rows = Math.min(3, Math.max(1, Math.ceil(text.length / 20)));
+  const rows = Math.min(maxRows, Math.max(1, Math.ceil(text.length / per)));
   if (rows === 1 || words.length < 2) return words.join(' ');
   const target = Math.ceil(text.length / rows);
   const out: string[] = [];

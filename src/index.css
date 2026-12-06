@@ -522,6 +522,24 @@ dialog.sheet[open]::backdrop {
   }
 }
 
+/* The slow glow behind the quotes on their own page: it only moves and scales, and stands still for people who ask for less motion. */
+@keyframes quote-drift {
+  0%, 100% {
+    transform: translate3d(-5%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.12);
+  }
+}
+.quote-glow {
+  animation: quote-drift 18s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quote-glow {
+    animation: none;
+  }
+}
+
 /* ---------- Directional tab transitions (View Transitions, progressive enhancement) ---------- */
 
 @keyframes slide-to-left {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Loader2Icon, Volume2Icon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Loader2Icon, Maximize2Icon, Volume2Icon } from 'lucide-react'
 import WarpText from '@/components/WarpText'
 import { useToday } from '../../../../data/useToday'
 import { app } from '../../../core/store'
@@ -10,6 +10,9 @@ import { balanced, makeDayLine, plainLine, saveLineAudio, todaysLine, type DayLi
 import { chatKey, gatewayKey } from '../../../data/gemini'
 import type { AppData } from '../../../data/health'
 import { speakLine, speechVoice } from '../../../data/lineAudio'
+import { homeDeck } from '../../../data/quotes'
+import { useHealthUi } from '../../HealthUi'
+import { useSpeaker } from '../../kit/useSpeaker'
 
 /** When the AI was last asked for the day's line, by day: a try that failed is made again after a quarter of an hour, a good one never (it is kept). */
 const asked = new Map<string, number>()
@@ -103,89 +106,179 @@ export function useDayLine(data: AppData | null): { line: string | null; ai: boo
   return { line, ai: !!have, audio, speak }
 }
 
+/** A press that stays this long without moving opens all the quotes; a drag this far sideways is a swipe. */
+const HOLD_MS = 520
+const SWIPE_PX = 44
+const HINT_KEY = 'h2ai.quotes.hint'
+const readHinted = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+/** How a quote is drawn: a short one large in three rows, a long one in more, longer rows (the canvas shrinks it to fit what is left). */
+const layoutOf = (text: string) => (text.length <= 45 ? { per: 20, rows: 3, size: 40 } : { per: 24, rows: 5, size: 34 })
+
 /**
  * The line of the day, drawn large on a canvas that bends under a finger or a pointer (WarpText), in the space under "Today at a glance".
- * Tapping the words reads them aloud (from the sound kept with the line, or made on the spot) and tapping again stops it. Where there is no WebGL
- * (or no observers, as in the tests) the words are plain text, and still tappable.
+ * It is the first of a short stack: swipe it sideways for the next quote from the bundled ones (and back), hold it to open them all on a page of
+ * their own, with a voice. Tapping the words reads them aloud (the line of the day from the sound kept with it, a quote from the sound kept for
+ * it or made on the spot) and tapping again stops it. Where there is no WebGL (or no observers, as in the tests) the words are plain text, and
+ * still tappable and swipeable.
  */
 export function DayLine({ data }: { data: AppData }) {
   const { line, audio, speak } = useDayLine(data)
+  const day = dayKey(useToday())
+  const { openSheet } = useHealthUi()
   const usable = typeof ResizeObserver !== 'undefined' && typeof IntersectionObserver !== 'undefined'
-  const [playing, setPlaying] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const player = useRef<{ el: HTMLAudioElement; url: string } | null>(null)
+  const speaker = useSpeaker()
+  const [making, setMaking] = useState(false)
+  const [hinted, setHinted] = useState(readHinted)
+  const [at, setAt] = useState({ day, n: 0 })
 
-  const stop = useCallback(() => {
-    const p = player.current
-    if (!p) return
-    p.el.pause()
-    URL.revokeObjectURL(p.url)
-    player.current = null
-    setPlaying(false)
-  }, [])
-  // Leaving the page, or a new line, stops what is playing.
-  useEffect(() => stop, [stop, line])
+  // The stack: the line of the day, then today's short quotes (not the one that is already the line).
+  const deck = useMemo(() => homeDeck(day).filter((q) => q.text !== line), [day, line])
+  const total = deck.length + 1
+  const n = at.day === day ? at.n % total : 0
+  const quote = n > 0 ? deck[n - 1] : null
+  const shown = quote ? quote.text : line
 
-  if (line === null) return null
+  // Another card, another day, or leaving the page stops what is playing.
+  useEffect(() => {
+    speaker.stop()
+  }, [n, line, speaker.stop])
 
-  const play = (a: LineAudio) => {
-    stop()
-    const url = URL.createObjectURL(new Blob([a.data], { type: a.type }))
-    const el = new Audio(url)
-    player.current = { el, url }
-    el.onended = stop
-    el.onerror = stop
-    setPlaying(true)
-    el.play().catch(() => {
-      stop()
-      toast('Could not play the sound.')
-    })
+  const seen = () => {
+    if (hinted) return
+    setHinted(true)
+    try {
+      localStorage.setItem(HINT_KEY, '1')
+    } catch { /* blocked */ }
+  }
+  const go = (step: number) => {
+    seen()
+    haptics.select()
+    setAt({ day, n: (n + step + total) % total })
+  }
+  const open = () => {
+    seen()
+    haptics.medium()
+    openSheet('quotes', { line: line ?? undefined, id: quote?.id ?? 'day' })
   }
 
+  const gesture = useRef<{ x: number; y: number; timer: number } | null>(null)
+  // The click that follows a swipe or a hold is not a tap.
+  const swallow = useRef(false)
+  const clear = () => {
+    if (gesture.current) window.clearTimeout(gesture.current.timer)
+    gesture.current = null
+  }
+  useEffect(() => clear, [])
+
+  if (line === null || shown === null) return null
+
   const press = async () => {
-    if (busy) return
+    if (making) return
     haptics.tap()
-    if (playing) return stop()
-    if (audio) return play(audio)
+    if (speaker.playing || speaker.busy) return speaker.stop()
+    if (quote) return speaker.say(quote.id, quote.text)
+    if (audio) return speaker.play(audio)
     if (!gatewayKey.get()) {
       toast('Add your AI Gateway key to hear the line read aloud.')
       return
     }
-    setBusy(true)
+    setMaking(true)
     try {
-      play(await speak())
+      speaker.play(await speak())
     } catch (e) {
       toast(`Could not read the line aloud. ${errText(e)}`)
     } finally {
-      setBusy(false)
+      setMaking(false)
     }
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return
-    e.preventDefault()
-    void press()
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      go(1)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      go(-1)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      void press()
+    }
   }
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    clear()
+    swallow.current = false
+    gesture.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: window.setTimeout(() => {
+        gesture.current = null
+        swallow.current = true
+        open()
+      }, HOLD_MS),
+    }
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g) return
+    // Moving more than a few pixels is no longer a hold.
+    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 10) window.clearTimeout(g.timer)
+  }
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g) return
+    const dx = e.clientX - g.x
+    const dy = e.clientY - g.y
+    clear()
+    if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      swallow.current = true
+      go(dx < 0 ? 1 : -1)
+    }
+  }
+
+  const { per, rows, size } = layoutOf(shown)
+  const busy = making || speaker.busy
+  const playing = speaker.playing
 
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-label={playing ? 'Stop reading today’s line' : `Read today’s line aloud: ${line}`}
+      aria-label={playing ? 'Stop reading' : `Read aloud: ${shown}. Swipe sideways for another quote, hold to open them all.`}
       aria-pressed={playing}
       aria-busy={busy}
-      onClick={() => void press()}
+      onClick={() => {
+        if (swallow.current) {
+          swallow.current = false
+          return
+        }
+        void press()
+      }}
       onKeyDown={onKey}
-      className="relative h-full cursor-pointer rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={clear}
+      onContextMenu={(e) => e.preventDefault()}
+      // Sideways is the swipe; up and down stay the page's own scrolling.
+      className="relative h-full cursor-pointer touch-pan-y select-none rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       {usable ? (
         <WarpText
           // A new line is a new canvas, so it takes its intro again instead of redrawing in place.
-          key={line}
-          text={balanced(line)}
+          key={shown}
+          text={balanced(shown, per, rows)}
           color="currentColor"
           className="text-ink"
           style={{ height: '100%', minHeight: 0 }}
-          fontSize={40}
+          fontSize={size}
           fontWeight={600}
           fontFamily="inherit"
           letterSpacing="-0.03em"
@@ -196,15 +289,32 @@ export function DayLine({ data }: { data: AppData }) {
           idleDrift={0.15}
         />
       ) : (
-        <p className="flex h-full items-center text-[1.75rem] font-medium leading-tight tracking-tight text-ink">{line}</p>
+        <p className="flex h-full items-center text-[1.75rem] font-medium leading-tight tracking-tight text-ink">{shown}</p>
       )}
-      {/* A small sign while it is being made or played, so the tap is seen to have done something. */}
+      {/* A small sign while it is being made or played, so the tap is seen to have done something; else a hint, until it has been used once. */}
       {(busy || playing) && (
         <span aria-hidden="true" className="pointer-events-none absolute bottom-1 left-1 flex items-center gap-1.5 text-xs text-ink-2">
           {busy ? <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" /> : <Volume2Icon className="size-4" />}
           {busy ? 'Getting the voice' : 'Tap to stop'}
         </span>
       )}
+      {!busy && !playing && !hinted && (
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-1 left-1 text-xs text-ink-2">
+          Swipe for more · hold to open
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label="Open all quotes"
+        onClick={(e) => {
+          e.stopPropagation()
+          open()
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute bottom-0 right-0 grid size-9 place-items-center rounded-full text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      >
+        <Maximize2Icon aria-hidden="true" className="size-4" />
+      </button>
     </div>
   )
 }

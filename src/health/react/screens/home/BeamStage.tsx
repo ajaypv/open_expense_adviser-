@@ -79,7 +79,7 @@ export function BeamStage({ label, lead, children }: { label: string; /** Someth
     measure()
     window.addEventListener('resize', measure)
     // The body can open or close without this panel changing size, so look again now and then.
-    const tick = window.setInterval(measure, 800)
+    const tick = window.setInterval(() => { if (!document.hidden) measure() }, 1500)
     return () => {
       ro.disconnect()
       window.removeEventListener('resize', measure)
@@ -108,7 +108,7 @@ export function BeamStage({ label, lead, children }: { label: string; /** Someth
             pulse={1.5}
             speed={1.2}
             mouseInteraction={false}
-            dpr={1.5}
+            dpr={1}
           />
         </div>
       )}

@@ -194,6 +194,9 @@ const drawLine = (ctx, line, x, y, letterSpacing) => {
   });
 };
 
+/** The gap between two drawn frames while the text is only drifting. */
+const CALM_FRAME_MS = 48;
+
 const buildTextCanvas = ({ container, width, height, dpr, props }) => {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.floor(width * dpr));
@@ -398,6 +401,7 @@ const WarpText = ({
     let lastFrame = 0;
     let frame = 0;
     let lastInk = '';
+    let lastDrawn = 0;
 
     const pointer = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5, active: 0, activeTarget: 0 };
     const clicks = Array.from({ length: MAX_CLICKS }, () => [0.5, 0.5, 0, 0]);
@@ -409,7 +413,8 @@ const WarpText = ({
         webgl: 2,
         alpha: true,
         premultipliedAlpha: true,
-        antialias: true,
+        // The text is a flat picture on a transparent canvas: smoothing its edges again with MSAA only costs battery.
+        antialias: false,
         dpr: Math.min(window.devicePixelRatio || 1, 2)
       });
       gl = renderer.gl;
@@ -569,6 +574,14 @@ const WarpText = ({
 
     const loop = now => {
       if (disposed || contextLost) return;
+
+      // Resting (intro done, nothing touching it): the slow drift is drawn 20 times a second, not 60. The phone stays cool and nobody can tell.
+      const touched = introProgress < 1 || pointer.activeTarget > 0 || pointer.active > 0.5 || clicks.some(click => click[3] > 0);
+      if (!touched && lastDrawn && now - lastDrawn < CALM_FRAME_MS) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      lastDrawn = now;
 
       const elapsed = (now - startTime) * 0.001;
       const delta = lastFrame ? Math.min(now - lastFrame, 50) : 16;

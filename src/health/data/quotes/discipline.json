@@ -1,0 +1,17 @@
+{
+  "pack": "Discipline",
+  "quotes": [
+    { "id": "discipline-01", "text": "We are what we repeatedly do. Excellence, then, is not an act but a habit.", "author": "Will Durant, on Aristotle" },
+    { "id": "discipline-02", "text": "Small steps, taken daily, beat big plans left on the shelf." },
+    { "id": "discipline-03", "text": "Motivation starts you. Habit keeps you going." },
+    { "id": "discipline-04", "text": "Do it tired. Do it slowly. Just do it." },
+    { "id": "discipline-05", "text": "The best workout is the one you actually do." },
+    { "id": "discipline-06", "text": "Decide once, then let the routine do the heavy lifting." },
+    { "id": "discipline-07", "text": "A missed day is a pause. A quit is a choice. Pick the pause." },
+    { "id": "discipline-08", "text": "Show up for ten minutes. Most days that turns into more." },
+    { "id": "discipline-09", "text": "Consistency is boring on purpose. That is why it works." },
+    { "id": "discipline-10", "text": "You do not have to be extreme. You have to be steady." },
+    { "id": "discipline-11", "text": "Make it easy to start and hard to skip." },
+    { "id": "discipline-12", "text": "Today's effort is tomorrow's ease." }
+  ]
+}

@@ -3,7 +3,9 @@ import './LightRays.css'
 
 /* After React Bits' Light Rays: one full-screen triangle and a fragment shader, drawn on a canvas that fills its box. */
 
-const PIXEL_BUDGET = 2.4e6
+const PIXEL_BUDGET = 1.2e6
+/** The gap between two drawn frames while the rays are only drifting (about 24 a second). */
+const CALM_FRAME_MS = 42
 const MAX_PULSES = 4
 
 export type RaysOrigin = 'top-center' | 'top-left' | 'top-right' | 'left' | 'right' | 'bottom-center' | 'bottom-left' | 'bottom-right'
@@ -383,6 +385,10 @@ export default function LightRays({
       }
       if (lost) return
       const s = settingsRef.current
+      if (opening >= 1 && pulses.length === 0 && !pointer.inside && last && now - last < CALM_FRAME_MS) {
+        if (visible && pageVisible) raf = requestAnimationFrame(frame)
+        return
+      }
       const dt = clamp((now - last) / 1000 || 0, 0, 0.05)
       last = Math.max(last, now)
       time += dt * s.speed * (reduced ? 0.35 : 1)

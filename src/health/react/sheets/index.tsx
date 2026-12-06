@@ -26,6 +26,7 @@ const REGISTRY: Record<SheetId, LazyExoticComponent<ComponentType<SheetViewProps
   walk: lazy(() => import('./WalkSheet')),
   scan: lazy(() => import('./ScanSheet')),
   weight: lazy(() => import('./WeightSheet')),
+  quotes: lazy(() => import('./QuotesSheet')),
 }
 
 export function HealthSheetHost() {
