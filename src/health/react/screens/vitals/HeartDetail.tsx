@@ -3,10 +3,12 @@ import { METRICS } from '../../../data/metrics'
 import type { AppData } from '../../../data/health'
 import { LEVELS, levelOf } from '../../../data/stress'
 import { STATUS_TEXT, fmtVital, vitals, type Vital, type VitalId } from '../../../data/vitals'
+import { agoText } from '../../../data/heartAlert'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { useHealthUi } from '../../HealthUi'
 import { DetailBlock, DetailHead, DetailLine } from '../../kit/detail'
 import { RaysBackdrop } from '../../kit/RaysBackdrop'
+import { CURRENT_WINDOW_MS, useCurrentHeart } from '../../kit/useCurrentHeart'
 import { HButton } from '../../ui'
 import { HourlyLine } from './DayCharts'
 
@@ -21,8 +23,9 @@ const usual = (v: Vital | undefined, fallback?: string) => {
 }
 
 /**
- * The heart, in the Sleep page's flat layout but with a figure of its own: the resting rate in the middle of a soft ring that breathes at
- * that rate (still for people who ask for less motion), under a wash of warm light; then plain blocks, each a title over lines with an
+ * The heart, in the Sleep page's flat layout but with a figure of its own: the heart rate now (the newest reading from the watch, kept fresh while
+ * the page is open, with how long ago it was) in the middle of a soft ring that breathes at that rate (still for people who ask for less motion);
+ * the resting rate is beside it, and is the figure itself when there has been no reading for three hours, under a wash of warm light; then plain blocks, each a title over lines with an
  * icon, a name and a figure: Today (the line through the day, then average, lowest, highest), Readings (HRV, blood oxygen, breathing,
  * VO2 max, blood pressure, each against the person's own usual range) and Stress. No cards. A line is left out when there is no reading for it.
  */
@@ -38,13 +41,18 @@ export function HeartDetail({ data: d }: { data: AppData }) {
   const vs = new Map<VitalId, Vital>(vitals(d).map((v) => [v.id, v]))
 
   const restingNow = resting?.latest?.value ?? resting?.avg
-  const main = restingNow ?? hr?.latest?.value
+  // The heart rate now: the newest reading Health Connect has (looked at again every 20 seconds), or the one read with the page's data if that is newer.
+  const { heart: seen, now } = useCurrentHeart()
+  const read = hr?.latest ? { bpm: Math.round(hr.latest.value), at: new Date(hr.latest.at).getTime() } : null
+  const newest = [seen, read].filter((x): x is { bpm: number; at: number } => !!x && Number.isFinite(x.at) && Date.now() - x.at <= CURRENT_WINDOW_MS).sort((a, b) => b.at - a.at)[0] ?? null
+  const main = newest?.bpm ?? restingNow ?? hr?.latest?.value
   const average = hr?.avg
   const hourly = hr?.hourly
   const have = hourly ? hourly.filter((v): v is number => v !== null) : []
   const hasHourly = have.length >= 2
 
   const today = [
+    newest && restingNow != null && <DetailLine key="rest" icon="heart" title="Resting heart rate" sub={usual(vs.get('resting'))} value={whole(restingNow)} />,
     average != null && <DetailLine key="avg" icon="pulse" title="Average" value={whole(average)} />,
     hr?.min != null && <DetailLine key="min" icon="waves" title="Lowest" value={whole(hr.min)} />,
     hr?.max != null && <DetailLine key="max" icon="zap" title="Highest" value={whole(hr.max)} />,
@@ -68,10 +76,10 @@ export function HeartDetail({ data: d }: { data: AppData }) {
       <div className="ai-scope font-gsans relative isolate mt-4">
         {/* Warm light from the top; brighter the nearer the resting rate is to a calm one. */}
         <RaysBackdrop color="#e0523f" darkColor="#ff7a66" strength={0.55} className="absolute -inset-x-5 -top-2 -z-10 h-80" />
-        <h4 className="text-[1.375rem] font-medium leading-tight text-ink">{restingNow != null ? 'Resting heart rate' : 'Heart rate'}</h4>
+        <h4 className="text-[1.375rem] font-medium leading-tight text-ink">{newest ? 'Heart rate now' : restingNow != null ? 'Resting heart rate' : 'Heart rate'}</h4>
         <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-ink-2">
           <HealthIcon name="heart" size={16} />
-          <span>{restingNow != null ? (usual(rest) ?? 'Latest reading') : 'Latest reading'}</span>
+          <span>{newest ? `${agoText(newest.at, Math.max(now, newest.at))}${restingNow != null ? ` · resting ${Math.round(restingNow)}` : ''}` : restingNow != null ? (usual(rest) ?? 'Latest reading') : 'Latest reading'}</span>
         </p>
 
         {main !== undefined && (

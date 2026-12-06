@@ -41,10 +41,14 @@ export function saveAlertPrefs(p: HeartAlertPrefs) {
   try { localStorage.setItem(KEY, JSON.stringify({ on: p.on, limit: clampLimit(p.limit) })); } catch { /* blocked */ }
 }
 
-/** The newest heart rate reading from the last quarter of an hour, or null when there is none (or Health Connect cannot be read). */
-export async function readLiveHeart(now = Date.now()): Promise<LiveHeart | null> {
+/**
+ * The newest heart rate reading from the last `windowMs` (a quarter of an hour unless asked for more), or null when there is none (or Health
+ * Connect cannot be read). All the records in the window are read (limit 0): Health Connect hands them over oldest first and stops at the limit,
+ * so a limit would drop the newest ones, which are the ones wanted.
+ */
+export async function readLiveHeart(now = Date.now(), windowMs = 15 * 60_000): Promise<LiveHeart | null> {
   try {
-    const { samples } = await Health.readSamples({ dataType: 'heartRate', startDate: new Date(now - 15 * 60_000).toISOString(), endDate: new Date(now).toISOString(), limit: 30, ascending: false });
+    const { samples } = await Health.readSamples({ dataType: 'heartRate', startDate: new Date(now - windowMs).toISOString(), endDate: new Date(now).toISOString(), limit: 0, ascending: false });
     let best: LiveHeart | null = null;
     for (const s of samples) {
       const at = new Date(s.startDate).getTime();

@@ -2,6 +2,7 @@
 import type { HealthDataType } from '@capgo/capacitor-health';
 import { DAY, dayKey, num, startOfDay } from '../core/util';
 import { Health } from './health';
+import type { AppData } from './health';
 
 export interface Walking {
   /** 30 days, oldest first. steps is null when the watch gave no reading that day; meters is the distance Health Connect measured, when it did. */
@@ -9,6 +10,44 @@ export interface Walking {
   /** Steps in each hour of today (index = hour), null for hours that have not started. */
   hourly: (number | null)[];
   loadedAt: number;
+  /** Where today's steps and distance came from, when one app's own total was higher than the total Health Connect works out (see `bestSource`). */
+  sources?: { steps: Chosen | null; meters: Chosen | null };
+}
+
+/** A total taken from one app's own records instead of Health Connect's combined total, with the total Health Connect gave for comparison. */
+export interface Chosen { source: string; value: number; combined: number }
+
+/** The name of the app behind a Health Connect package name, as a person knows it. */
+export function appName(pkg: string): string {
+  const known: Record<string, string> = {
+    'com.sec.android.app.shealth': 'Samsung Health',
+    'com.samsung.android.wear.shealth': 'Samsung Health',
+    'com.google.android.apps.fitness': 'Google Fit',
+    'com.fitbit.FitbitMobile': 'Fitbit',
+    'com.garmin.android.apps.connectmobile': 'Garmin Connect',
+    'com.google.android.apps.healthdata': 'Health Connect',
+  };
+  if (known[pkg]) return known[pkg];
+  const last = pkg.split('.').pop() ?? pkg;
+  return last ? last[0].toUpperCase() + last.slice(1) : 'Unknown';
+}
+
+/**
+ * Health Connect's combined total for a day takes each stretch of the day from the one app that ranks highest in its settings, so a phone in a
+ * pocket can outrank a watch that counted more, and the total comes out low. This sums the records of each app on its own and takes the app with
+ * the most, when that is more than the combined total: a total is never lowered, and never made by adding two apps together (that would count a
+ * walk twice). Null when no single app beat the combined total.
+ */
+export function bestSource(records: { sourceName?: string; sourceId?: string; value: number }[], combined: number): Chosen | null {
+  const by = new Map<string, number>();
+  for (const r of records) {
+    if (!num(r.value) || r.value <= 0) continue;
+    const key = r.sourceName || r.sourceId || 'unknown';
+    by.set(key, (by.get(key) ?? 0) + r.value);
+  }
+  let best: Chosen | null = null;
+  for (const [source, value] of by) if (value > combined && (!best || value > best.value)) best = { source: appName(source), value: Math.round(value), combined: Math.round(combined) };
+  return best;
 }
 
 let walking: Walking | null = null;
@@ -53,7 +92,24 @@ export async function loadWalking(allowed: Set<HealthDataType>): Promise<void> {
       }
     } catch { /* no distance */ }
   }
-  walking = { days, hourly, loadedAt: Date.now() };
+  // Today's steps and distance again, app by app, in case Health Connect's combined total is lower than what one app counted.
+  const sources: NonNullable<Walking['sources']> = { steps: null, meters: null };
+  const last = days[days.length - 1];
+  if (allowed.has('steps')) {
+    try {
+      const { samples } = await Health.readSamples({ dataType: 'steps', startDate: today.toISOString(), endDate: now.toISOString(), limit: 0 });
+      sources.steps = bestSource(samples, last.steps ?? 0);
+      if (sources.steps) last.steps = sources.steps.value;
+    } catch { /* the combined total stays */ }
+  }
+  if (allowed.has('distance')) {
+    try {
+      const { samples } = await Health.readSamples({ dataType: 'distance', startDate: today.toISOString(), endDate: now.toISOString(), limit: 0 });
+      sources.meters = bestSource(samples, last.meters ?? 0);
+      if (sources.meters) last.meters = sources.meters.value;
+    } catch { /* the combined total stays */ }
+  }
+  walking = { days, hourly, loadedAt: Date.now(), sources };
 }
 
 export interface WalkStats {
@@ -75,4 +131,22 @@ export function statsFor(days: Walking['days'], goal: number): WalkStats {
   if ((days[i]?.steps ?? 0) < goal) i--;
   for (; i >= 0 && (days[i].steps ?? 0) >= goal; i--) streak++;
   return { avg, best, onGoal: have.filter((d) => d.steps >= goal).length, counted: have.length, streak };
+}
+
+/**
+ * Puts today's steps and distance, as `loadWalking` settled them, into the data the other screens read (the rings on Home, the score, the plan),
+ * so every screen shows the same number. A figure is only ever raised.
+ */
+export function applyTodayWalking(d: AppData, w: Walking | null = walking) {
+  const last = w?.days[w.days.length - 1];
+  if (!last) return;
+  const raise = (id: 'steps' | 'distance', value: number | null | undefined) => {
+    const r = d.byId.get(id);
+    if (!r || !value || value <= (r.today ?? 0)) return;
+    r.today = value;
+    const tail = r.daily?.[r.daily.length - 1];
+    if (tail && tail.date === dayKey(d.now)) tail.value = value;
+  };
+  raise('steps', last.steps);
+  raise('distance', last.meters);
 }

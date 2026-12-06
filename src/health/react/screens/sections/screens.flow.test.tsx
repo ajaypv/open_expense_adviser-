@@ -132,17 +132,28 @@ describe.each([
 // ---------- Heart ----------
 
 describe('Heart screen', () => {
-  it('opens with the resting heart rate in the middle of a ring, then plain blocks, and no cards', () => {
+  it('opens with the heart rate now in the middle of a ring, the resting rate beside it, then plain blocks, and no cards', () => {
     show(<HeartScreen />, data())
-    expect(screen.getByRole('img', { name: '58 beats a minute' })).toHaveTextContent('58')
-    expect(screen.getByRole('heading', { name: 'Resting heart rate' })).toBeInTheDocument()
+    // The newest reading (70, a minute ago), not the resting rate (58): that is what the watch is showing.
+    expect(screen.getByRole('img', { name: '70 beats a minute' })).toHaveTextContent('70')
+    expect(screen.getByRole('heading', { name: 'Heart rate now' })).toBeInTheDocument()
+    expect(screen.getByText(/resting 58/)).toBeInTheDocument()
     const today = region('Today')
+    expect(today.getByText('Resting heart rate')).toBeInTheDocument()
     expect(today.getByText('Average')).toBeInTheDocument()
     // The average is written twice: beside "Through the day" and as its own line.
     expect(today.getAllByText('72 bpm').length).toBeGreaterThanOrEqual(1)
     expect(today.getByText('50 bpm')).toBeInTheDocument()
     expect(today.getByText('130 bpm')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Details' })).not.toBeInTheDocument()
+  })
+
+  it('falls back to the resting rate when the newest reading is hours old', () => {
+    const old = { ...heart, latest: { value: 70, at: new Date(now.getTime() - 5 * 3_600_000).toISOString() } }
+    const results = [steps, floors, weight, resting, old, oxygen]
+    show(<HeartScreen />, data({ results, withData: results, byId: new Map(results.map((r) => [r.id, r])) }))
+    expect(screen.getByRole('img', { name: '58 beats a minute' })).toHaveTextContent('58')
+    expect(screen.getByRole('heading', { name: 'Resting heart rate' })).toBeInTheDocument()
   })
 
   it('lists the other readings against the usual range, each once', () => {

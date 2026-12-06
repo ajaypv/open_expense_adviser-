@@ -15,7 +15,7 @@ import { app } from '../core/store'
 import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
 import { startHeartWatch } from '../data/heartAlert'
-import { loadWalking } from '../data/walking'
+import { applyTodayWalking, loadWalking } from '../data/walking'
 import { loadWeek } from '../data/week'
 import { makeExport } from '../data/makeExport'
 import { initPlaces } from '../data/places'
@@ -57,7 +57,10 @@ export function useHealth(): HealthApi {
   return ctx
 }
 
-const RECHECK_AFTER_MS = 5 * 60_000
+/** Back in front after this long, the data is read again (it was 5 minutes, which left steps and distance looking stuck). */
+const RECHECK_AFTER_MS = 60_000
+/** While the app is open and in front, the data is read again this often, without the "Syncing…" notice, so steps and distance keep moving. */
+const LIVE_REFRESH_MS = 90_000
 
 export function HealthProvider({ children }: { children: ReactNode }) {
   const notify = useToast()
@@ -75,13 +78,17 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     return () => setNotifier(() => {})
   }, [notify])
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (quiet = false) => {
     if (loading.current) return
     loading.current = true
-    setStatus('syncing')
-    setMessage('Syncing…')
+    if (!quiet) {
+      setStatus('syncing')
+      setMessage('Syncing…')
+    }
     try {
       const [d] = await Promise.all([fetchAll(app.allowed, app.days), loadWeek(app.allowed), loadWalking(app.allowed)])
+      // Today's steps and distance as the walking page settled them, so the rings, score and plan show the same number.
+      applyTodayWalking(d)
       app.data = d
       app.exportData = makeExport(d)
       setData(d)
@@ -91,8 +98,11 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       setStatus('ready')
       setMessage(`Updated ${d.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${DEMO ? ' · demo data' : ''}`)
     } catch (e) {
-      setStatus('error')
-      setMessage(errText(e))
+      // A quiet look that fails leaves what is on screen alone.
+      if (!quiet) {
+        setStatus('error')
+        setMessage(errText(e))
+      }
     } finally {
       loading.current = false
     }
@@ -198,6 +208,16 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     }).then((h) => { if (gone) void h.remove(); else handle = h }).catch(() => { /* not available in a browser */ })
     return () => { gone = true; void handle?.remove() }
   }, [afterAuth, loadAll])
+
+  // While the app is open and in front, read again now and then so the steps, distance and rings follow the watch.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.hidden || !app.data || app.allowed.size === 0) return
+      if (Date.now() - lastLoadedAt.current < LIVE_REFRESH_MS - 1000) return
+      void loadAll(true)
+    }, LIVE_REFRESH_MS)
+    return () => window.clearInterval(id)
+  }, [loadAll])
 
   // A meal or place changed: the text the AI summary and "Copy for AI" are built from is made again (once the data has been read).
   useEffect(() => {
