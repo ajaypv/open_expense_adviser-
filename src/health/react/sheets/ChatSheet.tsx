@@ -50,7 +50,7 @@ type Item =
   | { id: number; kind: 'failed'; text: string; retry: () => void; refused: boolean }
   | { id: number; kind: 'typing'; label: string; steps?: string[] }
   | { id: number; kind: 'action'; action: Action; fromDoc: boolean }
-  | { id: number; kind: 'meal'; est: FoodEstimate }
+  | { id: number; kind: 'meal'; est: FoodEstimate; photo?: string }
   | { id: number; kind: 'choose'; file: File; small: Packed | null; kinds: Kind[]; preparing: boolean; note: string }
 
 type NewItem = Item extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
@@ -390,7 +390,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
         drop(wait)
         history.current.push({ who: 'assistant', text: `Meal photo: ${est.name}, about ${Math.round(est.calories)} kcal.` })
         push({ kind: 'bubble', who: 'assistant', text: `${est.name}: about ${Math.round(est.calories)} kcal (${est.confidence} confidence). Change an amount if it is off, then save.` })
-        push({ kind: 'meal', est })
+        push({ kind: 'meal', est, photo: small?.dataUrl })
       } else {
         let base64: string
         let mime = f.type
@@ -561,7 +561,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
                     />
                   )
                 case 'meal':
-                  return <MealEditor key={it.id} estimate={it.est} onSkip={() => drop(it.id)} onViewFood={viewFood} />
+                  return <MealEditor key={it.id} estimate={it.est} photo={it.photo} onSkip={() => drop(it.id)} onViewFood={viewFood} />
                 case 'choose':
                   if (it.preparing) return <Typing key={it.id} label="Preparing the photo" />
                   return (

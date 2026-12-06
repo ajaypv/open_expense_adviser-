@@ -11,6 +11,8 @@ export interface FoodEntry {
   fat: number;
   source: 'photo' | 'search' | 'chat' | 'manual';
   confidence?: string;
+  /** The id of the meal's photo (see foodPhotos.ts), when it has one. */
+  photo?: string;
 }
 
 const KEY = 'h2ai.food.v1';
@@ -44,12 +46,17 @@ function saveFood() {
 
 export const foodEntries = () => { ensure(); return entries; };
 
-export function addFood(e: Omit<FoodEntry, 'id'>) {
+export function addFood(e: Omit<FoodEntry, 'id'>): string {
   ensure();
-  entries.push({ ...e, id: `${e.at}-${Math.random().toString(36).slice(2, 7)}` });
+  const id = `${e.at}-${Math.random().toString(36).slice(2, 7)}`;
+  entries.push({ ...e, id });
   entries.sort((a, b) => a.at - b.at);
   saveFood();
+  return id;
 }
+
+/** The ids of the photos that meals point at. */
+export const photoIds = () => new Set(foodEntries().flatMap((e) => (e.photo ? [e.photo] : [])));
 
 export function removeFood(id: string) {
   ensure();

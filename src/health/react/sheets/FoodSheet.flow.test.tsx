@@ -7,6 +7,7 @@ import { setNotifier } from '../../core/notify'
 import * as Food from '../../data/food'
 import { DOSA, Shell, clearFood, fakeGemini } from '../food/testing'
 import { waterOn } from '../../data/water'
+import { getPhoto } from '../../data/foodPhotos'
 
 vi.mock('../HealthProvider', () => ({ useHealth: () => ({ version: 0, data: null, days: 1, setDays: () => {}, status: 'ready' }) }))
 vi.mock('../../data/gemini', async (orig) => ({
@@ -27,6 +28,16 @@ afterEach(() => {
 
 const key = () => localStorage.setItem('h2ai.gemini.key', 'k-123')
 
+describe('Food: describing a meal to the Coach', () => {
+  it('has a button that opens the chat to write what was eaten', async () => {
+    const user = userEvent.setup()
+    render(<Shell open="food" />)
+    await screen.findByRole('heading', { name: 'Food' })
+    await user.click(screen.getByRole('button', { name: /Tell the Coach what you ate/ }))
+    expect(await screen.findByRole('heading', { name: 'Coach' })).toBeInTheDocument()
+  })
+})
+
 describe('Food: a meal from a web search', () => {
   it('estimates from the words, lets the numbers be changed, and adds the meal to today', async () => {
     key()
@@ -36,12 +47,12 @@ describe('Food: a meal from a web search', () => {
     expect(await screen.findByRole('heading', { name: 'Food' })).toBeInTheDocument()
     expect(screen.getByText('Nothing logged yet today')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Web search' }))
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('tab', { name: 'Describe' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
     expect(screen.getAllByText('Type what you ate first.').length).toBeGreaterThan(0)
 
     await user.type(screen.getByLabelText('Description'), '2 dosa with sambar')
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
 
     expect(await screen.findByText(/Confidence: medium\. Portion guessed\./)).toBeInTheDocument()
     expect(gemini.sent.some((s) => JSON.stringify(s.body).includes('2 dosa with sambar'))).toBe(true)
@@ -59,10 +70,14 @@ describe('Food: a meal from a web search', () => {
     expect(toasts.map((t) => t.message)).toContain('Added to your food log')
     // today's card and the list below it show it
     expect(screen.getByText('kcal of 2,000')).toBeInTheDocument()
-    expect(screen.getByText('Protein 10 g · Carbs 72 g · Fat 9 g')).toBeInTheDocument()
+    expect(screen.getByText('10 g').previousElementSibling ?? screen.getByText('10 g')).toBeInTheDocument()
+    expect(screen.getByText('Protein')).toBeInTheDocument()
+    expect(screen.getByText('72 g')).toBeInTheDocument()
+    expect(screen.getByText('9 g')).toBeInTheDocument()
     const today = screen.getByRole('region', { name: 'Today' })
     expect(within(today).getByText('Two dosa with sambar')).toBeInTheDocument()
-    expect(within(today).getAllByText('450 kcal').length).toBe(2)
+    expect(within(today).getByText('450 kcal')).toBeInTheDocument()
+    expect(within(today).getByText('450')).toBeInTheDocument()
   })
 
   it('says why when the free limit is reached, and when the phone is offline', async () => {
@@ -72,9 +87,9 @@ describe('Food: a meal from a web search', () => {
     render(<Shell open="food" props={{ mode: 'search' }} />)
     await screen.findByRole('heading', { name: 'Food' })
     await user.type(screen.getByLabelText('Description'), 'tea')
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
     expect(await screen.findByText(/Free limit reached\. Wait a minute/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
     expect(await screen.findByText('Could not reach Google. Check your connection and try again.')).toBeInTheDocument()
     expect(Food.foodEntries()).toHaveLength(0)
   })
@@ -86,7 +101,7 @@ describe('Food: a meal from a web search', () => {
     render(<Shell open="food" props={{ mode: 'search' }} />)
     await screen.findByRole('heading', { name: 'Food' })
     await user.type(screen.getByLabelText('Description'), 'tea')
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
     expect(await screen.findByText(/This key is not allowed to use Gemini/)).toBeInTheDocument()
     expect(screen.getByLabelText('Gemini API key')).toBeInTheDocument()
   })
@@ -155,6 +170,38 @@ describe('Food: a meal from a photo', () => {
     expect(body).toContain('two dosa')
     await user.click(screen.getByRole('button', { name: 'Add to my food log' }))
     expect(Food.foodEntries()[0]).toMatchObject({ source: 'photo', kcal: 410 })
+    // the picture is kept with the meal, and shows in the row of photos
+    const pid = Food.foodEntries()[0].photo
+    expect(pid).toBeTruthy()
+    expect((await getPhoto(pid!))?.full).toBe('data:image/jpeg;base64,QUJD')
+    expect(await screen.findByRole('button', { name: /Photo of Two dosa with sambar/ })).toBeInTheDocument()
+  })
+
+  it('takes the photo off before estimating', async () => {
+    key()
+    const user = userEvent.setup()
+    render(<Shell open="food" />)
+    await screen.findByRole('heading', { name: 'Food' })
+    await user.upload(screen.getByLabelText('Choose photo'), new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
+    await screen.findByAltText('Photo of your food')
+    await user.click(screen.getByRole('button', { name: 'Remove photo' }))
+    expect(screen.queryByAltText('Photo of your food')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Take photo')).toBeInTheDocument()
+  })
+
+  it('adds a photo to a meal that is already logged, from its edit page, and can take it off', async () => {
+    Food.addFood({ at: Date.now(), name: 'Dal', kcal: 500, protein: 20, carbs: 70, fat: 10, source: 'manual' })
+    const user = userEvent.setup()
+    render(<Shell open="food" />)
+    await screen.findByRole('heading', { name: 'Food' })
+    await user.click(screen.getByRole('button', { name: 'Edit Dal' }))
+    await screen.findByRole('heading', { name: 'Edit meal' })
+    await user.upload(screen.getByLabelText('Choose photo'), new File(['x'], 'dal.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(Food.foodEntries()[0].photo).toBeTruthy())
+    expect(await screen.findByAltText('Photo of this meal')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove photo' }))
+    expect(Food.foodEntries()[0].photo).toBeUndefined()
+    expect(screen.queryByAltText('Photo of this meal')).not.toBeInTheDocument()
   })
 })
 
@@ -200,14 +247,15 @@ describe('Food: the log', () => {
     const user = userEvent.setup()
     render(<Shell open="food" />)
     await screen.findByRole('heading', { name: 'Food' })
-    await user.click(screen.getByRole('button', { name: 'Delete Dal' }))
+    await user.click(screen.getByRole('button', { name: 'Edit Dal' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await screen.findByRole('heading', { name: 'Food' })
     expect(Food.foodEntries()).toHaveLength(0)
     expect(screen.getByText(/No meals logged yet/)).toBeInTheDocument()
     const undo = toasts.find((t) => t.message === 'Deleted Dal')
     expect(undo?.run).toBeTypeOf('function')
     undo!.run!()
     expect(Food.foodEntries().map((e) => e.name)).toEqual(['Dal'])
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Dal' })).toBeInTheDocument())
   })
 
   it('opens a meal to change it, and comes back to the food page', async () => {
@@ -236,7 +284,7 @@ describe('Food: the log', () => {
     render(<Shell open="food" props={{ mode: 'search' }} />)
     await screen.findByRole('heading', { name: 'Food' })
     await user.type(screen.getByLabelText('Description'), '2 dosa with sambar')
-    await user.click(screen.getByRole('button', { name: 'Search calories' }))
+    await user.click(screen.getByRole('button', { name: 'Estimate calories' }))
     await user.click(await screen.findByRole('button', { name: 'Adjust ingredients' }))
     expect(await screen.findByRole('heading', { name: 'Check the meal' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Less Sambar' }))

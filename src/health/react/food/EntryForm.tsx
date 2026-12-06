@@ -56,6 +56,7 @@ export function EntryForm({
   idPrefix = 'meal',
   onSubmit,
   children,
+  top,
 }: {
   initial?: EntryInitial
   submitLabel: string
@@ -64,6 +65,8 @@ export function EntryForm({
   onSubmit: (v: EntryValues) => void
   /** Extra buttons beside the submit button. */
   children?: ReactNode
+  /** Something above the boxes (the picture of a logged meal). */
+  top?: ReactNode
 }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [kcal, setKcal] = useState(show(initial?.kcal))
@@ -100,6 +103,7 @@ export function EntryForm({
         submit()
       }}
     >
+      {top}
       <Box id={`${p}-name`} label="Meal name">
         <input id={`${p}-name`} type="text" maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={`mt-1 ${field}`} />
       </Box>

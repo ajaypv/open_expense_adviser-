@@ -6,6 +6,7 @@ import { setCtx } from './aiContext'
 import { coachDigest, coachFacts, coachSignals } from './coachDigest'
 import * as Food from './food'
 import type { AppData } from './health'
+import { addScan, resetScansForTest } from './bodyScan'
 import { logWeight, removeWeight, setWeightGoal, weightEntries } from './weight'
 
 const today = startOfDay(new Date())
@@ -29,6 +30,7 @@ beforeEach(() => {
   for (const e of [...Food.foodEntries()]) Food.removeFood(e.id)
   for (const e of [...weightEntries()]) removeWeight(e.day)
   setWeightGoal(null)
+  resetScansForTest()
 })
 
 describe('the food in the digest', () => {
@@ -88,6 +90,26 @@ describe('the weight in the digest', () => {
     for (const e of [...weightEntries()]) removeWeight(e.day)
     logWeight(dayKey(today), 80)
     expect(coachFacts(data()).weight?.perWeek).toBeNull()
+  })
+})
+
+describe('the body scan in the digest', () => {
+  it('gives the scale’s own numbers with the word under them, and what moved since the scan before', () => {
+    addScan({ day: dayKey(ago(20)), values: { weight: 77.4, bodyFat: 25.2, bmr: 1629 }, source: 'typed' })
+    addScan({ day: dayKey(ago(1)), values: { weight: 76.2, bodyFat: 24.1, bmr: 1629, metabolicAge: 28 }, labels: { bodyFat: 'HIGH' }, about: { age: 24 }, source: 'typed' })
+    const text = coachDigest(data()).join('\n')
+    expect(text).toContain("Body scan from the person's smart scale")
+    expect(text).toContain('body fat 24.10 % (high)')
+    expect(text).toContain('metabolic age 28 years')
+    expect(text).toContain('The person is 24.')
+    expect(text).toMatch(/Since the scan on \d{4}-\d{2}-\d{2}: body weight −1\.20, body fat −1\.10\./)
+  })
+
+  it('is left out with the body switch off, and when there is no scan', () => {
+    expect(coachDigest(data()).join('\n')).not.toContain('Body scan')
+    addScan({ day: dayKey(ago(1)), values: { weight: 76.2, bodyFat: 24.1, bmr: 1629 }, source: 'typed' })
+    setCtx('body', false)
+    expect(coachFacts(data()).scan).toBeUndefined()
   })
 })
 

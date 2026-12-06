@@ -7,7 +7,7 @@ import { haptics } from '../core/haptics'
 import { app, type TabId } from '../core/store'
 
 /** Every sheet and full page the Health side can open. Each has its own file in `sheets/`. */
-export type SheetId = 'add' | 'chat' | 'copy' | 'food' | 'meal' | 'records' | 'places' | 'body' | 'breathing' | 'info' | 'water' | 'goals' | 'walk'
+export type SheetId = 'add' | 'chat' | 'copy' | 'food' | 'meal' | 'records' | 'places' | 'body' | 'breathing' | 'info' | 'water' | 'goals' | 'walk' | 'scan'
 /** What a sheet is told when it is opened, such as the meal to edit. Each sheet reads what it needs. */
 export type SheetProps = Record<string, unknown>
 

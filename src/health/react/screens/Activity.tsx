@@ -2,7 +2,7 @@
  * Activity: the hero (steps against the goal, distance, calories, workouts today, the week), a way into the live walk, walking, a group of
  * tiles each for Activity, Body and Nutrition readings, and the workouts. With nothing at all it says so.
  */
-import { FootprintsIcon } from 'lucide-react'
+import { FootprintsIcon, ScaleIcon } from 'lucide-react'
 import { METRICS } from '../../data/metrics'
 import { currentWalking } from '../../data/walking'
 import { AccessNote, GROUP_SLUG, MetricCard, Note, Section, SectionHero, WalkingCard, WorkoutSection } from '../kit'
@@ -34,6 +34,24 @@ function LiveWalkEntry() {
   )
 }
 
+/** The way into body composition: the scans a smart scale gives (body fat, muscle, water, BMR and more), kept by date. */
+function BodyScanEntry() {
+  const { openSheet } = useHealthUi()
+  return (
+    <HCard onClick={() => openSheet('scan')} label="Body composition. Keep the scans from your smart scale.">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-ink">
+          <ScaleIcon className="size-5" />
+        </span>
+        <span className="min-w-0">
+          <b className="block font-semibold text-ink">Body composition</b>
+          <span className="text-sm text-ink-2">Keep your smart scale scans: body fat, muscle, water, BMR and more. Add one from a screenshot.</span>
+        </span>
+      </div>
+    </HCard>
+  )
+}
+
 export default function ActivityScreen() {
   // Walking is read together with `data`, so a new `data` is also the moment to look at it again.
   const { data: d } = useHealth()
@@ -50,6 +68,7 @@ export default function ActivityScreen() {
       <ScreenFrame>
         <div className="mt-4 grid gap-4">
           <LiveWalkEntry />
+          <BodyScanEntry />
           {denied.length ? (
             <AccessNote message={`Health Connect has not been told this app may read: ${denied.join(', ')}.`} />
           ) : (
@@ -65,8 +84,9 @@ export default function ActivityScreen() {
       <Stack>
         <SectionHero kind="activity" data={d} />
       </Stack>
-      <div className="mt-4">
+      <div className="mt-4 grid gap-4">
         <LiveWalkEntry />
+        <BodyScanEntry />
       </div>
       <ActivityDetail data={d} />
       {(hasHero || walking) && (

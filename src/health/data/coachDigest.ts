@@ -20,6 +20,8 @@ import { dosesOn, intakeFor } from './records';
 import { clock } from './sleepNeed';
 import { currentWalking, statsFor, stepGoal } from './walking';
 import { WATER_GOAL, waterOn } from './water';
+import { SCAN_FIELDS, change, fmt, latestScan, scanBefore } from './bodyScan';
+import type { BodyScan } from './bodyScan';
 import { weightEntries, weightGoal } from './weight';
 import { KCAL_PER_KG, KCAL_PER_10K_STEPS, MAINTENANCE_PER_KG, spanOf, weightPlan, wayText } from './weightPlan';
 import type { WeightPlan } from './weightPlan';
@@ -53,6 +55,8 @@ export interface Facts {
   /** How long the weight goal takes by the rule of thumb (see weightPlan.ts); only when the goal is below the weight. */
   loss?: WeightPlan;
   weight?: { latest: number; first: number; span: number; perWeek: number | null; goal: number | null; toGo: number | null; weeksLeft: number | null; n: number };
+  /** The latest body composition scan from the person's smart scale, and the one before it. */
+  scan?: { now: BodyScan; before: BodyScan | null };
   meds?: { taken: number; due: number };
   habits?: { answered: number; caffeine: number; alcohol: number; lateMeal: number };
   plan?: { done: number; total: number; missed: string[]; next: { title: string; at: number }[] };
@@ -146,6 +150,8 @@ export function coachFacts(d: AppData, now = Date.now()): Facts {
       if (loss) f.loss = loss;
       f.weight = { latest: last.kg, first: first.kg, span, perWeek, goal, toGo, weeksLeft: toward ? Math.abs((toGo as number) / (perWeek as number)) : null, n: list.length };
     }
+    const scan = latestScan();
+    if (scan) f.scan = { now: scan, before: scanBefore(scan) };
   }
 
   if (ctxOn('records')) {
@@ -220,6 +226,21 @@ export function coachDigest(d: AppData, now = Date.now()): string[] {
     else line += ` (${plural(w.n, 'reading')}; too few or too close together for a trend)`;
     if (w.goal !== null && w.toGo !== null) line += `. Goal ${r1(w.goal)} kg, ${r1(Math.abs(w.toGo))} kg ${w.toGo > 0 ? 'to lose' : w.toGo < 0 ? 'to gain' : 'reached'}${w.weeksLeft !== null ? `; at this pace about ${plural(Math.max(1, Math.round(w.weeksLeft)), 'week')}` : ''}`;
     L.push(`${line}.`);
+  }
+  if (f.scan) {
+    const { now, before } = f.scan;
+    const shown = SCAN_FIELDS.filter((x) => now.values[x.key] !== undefined);
+    const part = (x: (typeof SCAN_FIELDS)[number]) => `${x.label.toLowerCase()} ${fmt(x.key, now.values[x.key] as number)}${x.unit ? ` ${x.unit}` : ''}${now.labels?.[x.key] ? ` (${now.labels[x.key]!.toLowerCase()})` : ''}`;
+    let line = `- Body scan from the person's smart scale on ${now.day} (its own numbers, estimates from body impedance, not a medical measurement): ${shown.map(part).join(', ')}.`;
+    if (now.about?.age !== undefined) line += ` The person is ${now.about.age}.`;
+    if (before) {
+      const moved = shown.flatMap((x) => {
+        const d = change(now, before, x.key);
+        return d === null || d === 0 ? [] : [`${x.label.toLowerCase()} ${d > 0 ? '+' : '−'}${fmt(x.key, Math.abs(d))}`];
+      });
+      if (moved.length) line += ` Since the scan on ${before.day}: ${moved.join(', ')}.`;
+    }
+    L.push(line);
   }
   if (f.loss) {
     const p = f.loss;

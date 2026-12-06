@@ -3,6 +3,7 @@ import { requestRefresh } from '../../core/events'
 import { haptics } from '../../core/haptics'
 import { r0 } from '../../core/util'
 import * as Food from '../../data/food'
+import { newPhotoId, savePhoto } from '../../data/foodPhotos'
 import type { FoodEstimate } from '../../data/gemini'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -38,7 +39,7 @@ const stepButton = 'size-11 rounded-full border-0 bg-surface! text-lg font-semib
  * The result of a meal photo (or search): one row per ingredient with an amount that can be changed. The totals follow as the amounts
  * move, and nothing is saved until Save meal is tapped. Used in the chat and in the meal sheet.
  */
-export function MealEditor({ estimate, onSaved, onSkip, onViewFood }: { estimate: FoodEstimate; onSaved?: () => void; onSkip?: () => void; onViewFood?: () => void }) {
+export function MealEditor({ estimate, photo, onSaved, onSkip, onViewFood }: { estimate: FoodEstimate; /** The picture the estimate came from (a data URL); it is kept on the phone with the meal. */ photo?: string; onSaved?: () => void; onSkip?: () => void; onViewFood?: () => void }) {
   const [rows, setRows] = useState(() => rowsOf(estimate))
   const [saved, setSaved] = useState(false)
 
@@ -57,6 +58,8 @@ export function MealEditor({ estimate, onSaved, onSkip, onViewFood }: { estimate
 
   function save() {
     if (total.kcal <= 0) return
+    const picture = photo ? newPhotoId() : undefined
+    if (picture && photo) void savePhoto(picture, photo)
     Food.addFood({
       at: Date.now(),
       name: estimate.name,
@@ -66,6 +69,7 @@ export function MealEditor({ estimate, onSaved, onSkip, onViewFood }: { estimate
       fat: Math.round(total.fat * 10) / 10,
       source: 'photo',
       confidence: estimate.confidence,
+      ...(picture ? { photo: picture } : {}),
     })
     haptics.tap()
     setSaved(true)

@@ -12,6 +12,7 @@ import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
 import { addFood, removeFood, totalsOf } from '../../../data/food'
 import { HealthIcon } from '../../../ui/HealthIcon'
+import { MealThumb } from '../../food/MealThumb'
 import { useHealthUi } from '../../HealthUi'
 import { CountTo } from '../../kit/CountTo'
 import { useVersion } from '../../kit/useVersion'
@@ -187,9 +188,7 @@ export function MealList() {
                         }}
                         className="flex w-full min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                       >
-                        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink">
-                          <HealthIcon name={m.source === 'photo' ? 'camera' : 'food'} size={20} />
-                        </span>
+                        <MealThumb meal={m} />
                         <span className="min-w-0 flex-1">
                           <b className="block truncate font-semibold text-ink">{m.name}</b>
                           <small className="mt-0.5 block truncate text-sm text-ink-2">{`${clock} · ${MACROS.map((x) => `${x.letter} ${r0(m[x.key])}g`).join(' · ')}`}</small>
