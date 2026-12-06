@@ -26,8 +26,15 @@ const GATEWAY_MODEL = 'h2ai.gateway.model';
 export const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1';
 /** Models worth offering in the chat's picker, as the gateway names them (provider/model). The first is the one used until another is picked. */
 export const GATEWAY_MODELS = ['google/gemini-2.5-flash', 'google/gemini-2.5-flash-lite', 'google/gemini-3-flash', 'openai/gpt-5-mini', 'openai/gpt-5-nano', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'anthropic/claude-haiku-4.5'];
-/** Models that read text only (open-weights GPT-OSS): they are left out whenever a photo or a document is part of the question. */
-export const TEXT_ONLY = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+/**
+ * Free test models on the gateway (priced at zero, all of them reasoning models, some in early "alpha"). They are in the picker only: they are
+ * never one of the models tried automatically when another one fails, so a question is only sent to one of them when the person picks it.
+ */
+export const FREE_MODELS = ['stealth/tinsel-alpha', 'recursive/flint-v1.1', 'reflection/beam-contributor', 'nvidia/nemotron-3.5-lightning-free', 'stealth/glyph-cluster'];
+/** Everything the chat's picker offers: the usual models, then the free test ones. */
+export const GATEWAY_PICKER = [...GATEWAY_MODELS, ...FREE_MODELS];
+/** Models that read text only (open-weights GPT-OSS and most of the free ones): they are left out whenever a photo or a document is part of the question. */
+export const TEXT_ONLY = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'recursive/flint-v1.1', 'reflection/beam-contributor', 'nvidia/nemotron-3.5-lightning-free', 'stealth/glyph-cluster']);
 export const readsImages = (model: string) => !TEXT_ONLY.has(model);
 /** The person's own AI Gateway key (they start with vck_). Kept only on this phone, like the Gemini one. */
 export const gatewayKey = { get: () => read(GATEWAY_KEY), set: (v: string) => write(GATEWAY_KEY, v.trim()), clear: () => write(GATEWAY_KEY, '') };

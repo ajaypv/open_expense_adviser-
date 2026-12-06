@@ -25,7 +25,7 @@ import { newChatId, saveChat, titleOf } from '../../data/chatLog'
 import type { SavedChat } from '../../data/chatLog'
 import { coachContext } from '../../data/coach'
 import type { Action, Turn } from '../../data/assistant'
-import { GATEWAY_MODELS, GEMINI_MODELS, GeminiError, chatKey, demoEstimate, estimateFromPhoto, gatewayKey, gatewayModel, modelOverride, photoToJpeg } from '../../data/gemini'
+import { GATEWAY_PICKER, GEMINI_MODELS, GeminiError, chatKey, demoEstimate, estimateFromPhoto, gatewayKey, gatewayModel, modelOverride, photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate, Packed } from '../../data/gemini'
 import * as R from '../../data/records'
 import { KeyBox } from '../food/KeyBox'
@@ -155,7 +155,7 @@ function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElemen
   )
 }
 
-const COMPANY: Record<string, string> = { google: 'Google', openai: 'OpenAI', anthropic: 'Anthropic' }
+const COMPANY: Record<string, string> = { google: 'Google', openai: 'OpenAI', anthropic: 'Anthropic', stealth: 'Free (early test)', recursive: 'Free: Recursive', reflection: 'Free: Reflection', nvidia: 'Free: NVIDIA' }
 
 /** Which Gemini model answers: the automatic pick (the newest this key can use), or one of the usual ones. */
 function ModelPick() {
@@ -173,7 +173,7 @@ function ModelPick() {
   // The gateway's models are grouped by the company that makes them (the part before the slash); Gemini's own are one group.
   const groups: [string, string[]][] = gateway
     ? Object.entries(
-        GATEWAY_MODELS.reduce<Record<string, string[]>>((acc, id) => {
+        GATEWAY_PICKER.reduce<Record<string, string[]>>((acc, id) => {
           const c = id.split('/')[0]
           ;(acc[c] ??= []).push(id)
           return acc

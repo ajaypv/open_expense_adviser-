@@ -6,7 +6,7 @@ import { setCalorieGoal } from './goals'
 import { setMyAge } from './profile'
 import { aboutMe } from './summary'
 import { setWeightGoal } from './weight'
-import { GATEWAY_MODELS, TEXT_ONLY, gatewayModel, gatewayOrder } from './gemini'
+import { FREE_MODELS, GATEWAY_MODELS, GATEWAY_PICKER, TEXT_ONLY, gatewayModel, gatewayOrder } from './gemini'
 import type { AppData } from './health'
 
 const day = { now: new Date(), insights: undefined, byId: new Map(), sleep: [], workouts: [] } as unknown as AppData
@@ -55,5 +55,23 @@ describe('the open-weights models that read text only', () => {
     const withImage = gatewayOrder(true)
     expect(withImage.length).toBeGreaterThan(0)
     for (const m of withImage) expect(TEXT_ONLY.has(m)).toBe(false)
+  })
+})
+
+describe('the free test models', () => {
+  it('are in the picker but never tried automatically when another model fails', () => {
+    for (const m of FREE_MODELS) {
+      expect(GATEWAY_PICKER).toContain(m)
+      expect(GATEWAY_MODELS).not.toContain(m)
+    }
+    gatewayModel.set('openai/gpt-5-mini')
+    for (const m of gatewayOrder(false)) expect(FREE_MODELS).not.toContain(m)
+  })
+  it('are used first when picked, and the ones that cannot see are left out when a photo is in the question', () => {
+    gatewayModel.set('recursive/flint-v1.1')
+    expect(gatewayOrder(false)[0]).toBe('recursive/flint-v1.1')
+    expect(gatewayOrder(true)).not.toContain('recursive/flint-v1.1')
+    gatewayModel.set('stealth/tinsel-alpha')
+    expect(gatewayOrder(true)[0]).toBe('stealth/tinsel-alpha')
   })
 })
