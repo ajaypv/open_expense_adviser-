@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '../../../test/dom'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { addMemory, clearMemory, coachMemory, memoryOn, setMemoryOn } from '../../data/coachMemory'
 import { ctxHidden } from '../../data/aiContext'
 import type { AppData } from '../../data/health'
 import { Probe } from '../food/testing'
@@ -22,10 +23,15 @@ function mount() {
   return userEvent.setup()
 }
 
-describe('The AI page', () => {
+describe('The Coach page', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    clearMemory()
+  })
+
   it('says what the assistant does and whether a key is saved', () => {
     mount()
-    expect(screen.getByRole('heading', { name: 'A clearer read on your health.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A coach that knows your day.' })).toBeInTheDocument()
     expect(screen.getByText(/Chat and photo tools need your own Gemini or Vercel AI Gateway key/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Set up your AI key' })).toBeInTheDocument()
   })
@@ -51,8 +57,43 @@ describe('The AI page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('start:meal')
     await user.click(screen.getByRole('button', { name: /^Prescription or report/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('start:doc')
-    await user.click(screen.getByRole('button', { name: 'Why might my sleep be short?' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('question:Why might my sleep be short?')
+    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('question:Plan my day')
+  })
+
+  it('asks for a goal until the coach has one, then just talks', async () => {
+    localStorage.setItem('h2ai.gemini.key', 'k')
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Set a goal with your coach' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('question:Help me set a goal')
+    addMemory('goal', 'Wants to reach 70 kg slowly')
+    expect(await screen.findByRole('button', { name: 'Talk to your coach' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set a goal with your coach' })).not.toBeInTheDocument()
+  })
+
+  it('lets the person add, change and delete what the coach remembers, and switch it off', async () => {
+    const user = mount()
+    expect(screen.getByText(/Nothing yet. Tell your coach/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Something to remember'), 'Walks after dinner')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    const list = screen.getByRole('list', { name: 'What your coach remembers' })
+    expect(within(list).getByText('Walks after dinner')).toBeInTheDocument()
+    expect(coachMemory().map((m) => m.text)).toEqual(['Walks after dinner'])
+
+    await user.click(screen.getByRole('button', { name: 'Change: Walks after dinner' }))
+    const box = screen.getByDisplayValue('Walks after dinner')
+    await user.clear(box)
+    await user.type(box, 'Walks after lunch')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(coachMemory().map((m) => m.text)).toEqual(['Walks after lunch'])
+
+    await user.click(screen.getByRole('button', { name: 'Delete: Walks after lunch' }))
+    expect(coachMemory()).toHaveLength(0)
+
+    await user.click(screen.getByRole('switch', { name: /Remember things about me/ }))
+    expect(memoryOn()).toBe(false)
+    expect(screen.queryByLabelText('Something to remember')).not.toBeInTheDocument()
+    setMemoryOn(true)
   })
 
   it('shows the day summary button and what the AI may see, and remembers a switch', async () => {

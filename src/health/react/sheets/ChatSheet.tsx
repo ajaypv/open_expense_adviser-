@@ -1,5 +1,5 @@
 /**
- * "Ask or log": a chat that turns plain words, a photo or a document into things to save (a meal, a medicine, a dose, an injury).
+ * The coach: a chat that knows the person's logs, plan and goals, and also turns plain words, a photo or a document into things to save (a meal, a medicine, a dose, an injury, something to remember).
  * Every action is shown as a card the person can edit, and nothing is saved until Save is tapped. A photo or file is sent only after
  * the person agrees on a card that says where it goes. Only photos can be added for now (taken with the camera or chosen from the gallery).
  * Opened with `openSheet('chat', { start, question })`, where `start` is 'type' (the default), 'meal' (open the camera) or 'doc'
@@ -25,7 +25,7 @@ import { DEMO, errText } from '../../core/util'
 import { chat, readDocument } from '../../data/assistant'
 import { newChatId, saveChat, titleOf } from '../../data/chatLog'
 import type { SavedChat } from '../../data/chatLog'
-import { summaryContext } from '../../data/summary'
+import { coachContext } from '../../data/coach'
 import type { Action, Turn } from '../../data/assistant'
 import { GATEWAY_MODELS, GEMINI_MODELS, GeminiError, chatKey, demoEstimate, estimateFromPhoto, gatewayKey, gatewayModel, modelOverride, photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate, Packed } from '../../data/gemini'
@@ -73,6 +73,8 @@ const noticeOpens = () => {
 }
 const MEAL_STEPS = ['Looking at the photo…', 'Separating ingredients…', 'Breaking down macros…', 'Adding it up…']
 const HINTS: [string, string][] = [
+  ['Plan my day', 'Plan my day'],
+  ['Review my week', 'Review my week'],
   ['Log a meal', 'I had '],
   ['A medicine I take', 'I take '],
   ['I took my dose', 'I took my '],
@@ -338,7 +340,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
           swap(wait, { kind: 'bubble', who: 'assistant', text: soFar })
         } else change(wait, (i) => (i.kind === 'bubble' ? { ...i, text: soFar } : i))
       }
-      const r = await chat(key, history.current, said, data ? summaryContext(data) : '', live)
+      const r = await chat(key, history.current, said, data ? coachContext(data) : '', live)
       history.current.push({ who: 'you', text: said })
       if (!streaming) drop(wait)
       show(r.reply, r.actions, false, switchedNote(r.model, r.tried), streaming ? wait : undefined)
@@ -461,7 +463,7 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   }
 
   return (
-    <HSheet open onClose={onClose} title="Ask or log" variant="page" fill>
+    <HSheet open onClose={onClose} title="Coach" variant="page" fill>
       {/* `ai-scope` gives the AI Elements parts the app's own colours (see index.css). */}
       <PortalRoot.Provider value={root}>
       <div ref={setRoot} className="ai-scope flex min-h-0 flex-1 flex-col gap-2.5">
@@ -498,8 +500,8 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
             {items.length === 0 && (
               <ConversationEmptyState
                 icon={<AiStrands working={thinking} className="h-28 w-60" />}
-                title="What would you like to add?"
-                description="A meal, a medicine, a dose or an injury. Type it or add a photo."
+                title="How can I help today?"
+                description="Ask about your day, plan the next step, or log a meal, a medicine or an injury."
                 className="[&_h3]:text-lg [&_h3]:text-ink [&_p]:text-base [&_p]:text-ink-2"
               />
             )}

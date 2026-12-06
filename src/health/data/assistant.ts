@@ -12,12 +12,18 @@ import { REGIONS } from './nutrients';
 import type { RegionId } from './nutrients';
 import { ctxOn } from './aiContext';
 import { activeMedications } from './records';
+import { MEMORY_KINDS, memoryOn } from './coachMemory';
+import { SAFE_REPLY, lowCalorieReply, screenMessage, tooLow } from './coachSafety';
+import { calorieGoal } from './goals';
+import type { MemoryKind } from './coachMemory';
 
 export type Action =
   | { type: 'log_meal'; name: string; calories: number; protein: number; carbs: number; fat: number; when: string }
   | { type: 'add_medication'; name: string; kind: 'medicine' | 'supplement'; dose: string; times: string[]; notes: string }
   | { type: 'mark_dose_taken'; name: string }
-  | { type: 'add_note'; kind: 'injury' | 'condition'; title: string; region: RegionId | null; since: string; notes: string };
+  | { type: 'add_note'; kind: 'injury' | 'condition'; title: string; region: RegionId | null; since: string; notes: string }
+  /** Something lasting the person told the coach (a goal, a routine, a preference): kept in the coach's memory once they tap Save. */
+  | { type: 'remember'; kind: MemoryKind; text: string };
 
 export interface Reply {
   reply: string;
@@ -30,13 +36,14 @@ export interface Reply {
 const REGION_IDS = REGIONS.map((r) => r.id);
 
 /** The rules the model follows, whatever shape its answer takes. */
-const BASE_RULES = `You are the logging assistant inside a personal health tracker. You help the user record things; you are not a doctor.
-Rules:
+const LOG_INTRO = 'You are the logging assistant inside a personal health tracker. You help the user record things; you are not a doctor.';
+
+const RULE_LIST = `Rules:
 - Never give medical advice, diagnoses, dosing guidance, or interaction warnings. Never tell the user to start, stop, skip or change a medicine. If asked, say you cannot advise on that and suggest a doctor or pharmacist.
 - Only record what the user wrote or what the document clearly says. Never invent a dose, a time or a date. Leave a field empty ("") if unknown.
-- When you only record something or answer a general question, the reply is one or two short, plain sentences.
-- When the user asks about their own day, sleep, steps, heart or food, make the reply easy to scan: first one short sentence with the main takeaway, then a blank line, then 3 to 5 bullet lines, each "- **Topic:** the number in plain words". Topics, in this order and only those with data: Movement, Sleep, Food, Heart. Put the number that matters first and add a few words of meaning, for example "- **Movement:** 1,684 steps, about 21% of your 8,000 goal". Round (about 3.4 km, 7 h 13 min, 783 kcal), write words in full (heart rate, not HR), and leave out the minor figures. Keep it under about 90 words.
-- When "The user's data" is given below, you may answer questions about the user's day from it, using the real numbers. Use only that data and never invent a number. Never say you have no records when data is given. If a kind of data is missing, leave it out, and mention at most one gap, in the last line ("Not logged yet: water."). For "tell me about my day", lead with what stands out, then the bullets; add one last line "Next:" with one small, ordinary suggestion only if the data points to it (more steps, a protein food, an earlier night), never about medicines.`;
+- When you only record something or answer a general question, the reply is one or two short, plain sentences.`;
+
+const BASE_RULES = `${LOG_INTRO}\n${RULE_LIST}`;
 
 const ACTION_TYPES = `Action is one of:
 {"type":"log_meal","name":string,"calories":number,"protein_g":number,"carbs_g":number,"fat_g":number,"when":"HH:MM or empty"}  (estimate for the portion described)
@@ -44,12 +51,34 @@ const ACTION_TYPES = `Action is one of:
 {"type":"mark_dose_taken","name":string}  (the user says they took a medicine or supplement they already have)
 {"type":"add_note","kind":"injury"|"condition","title":string,"region":one of [${REGION_IDS.join(', ')}] or "","since":"YYYY-MM-DD or empty","notes":string}  (region: the closest body part group, for example an ankle sprain is "bones")`;
 
+const COACH_INTRO = 'You are the personal health coach inside this app: warm, calm and plain-spoken. You are a coach, not a doctor. You know the person through their own logs, below.';
+
+/**
+ * How the coach talks. From the research on LLM health coaches (Google's personal health coach and agent work, GPTCoach, Bloom): start from the
+ * person and use the data as a guide; ask one open question at a time; get permission before unasked advice; draw out the person's own reasons
+ * before planning; end with one small step for today; keep each turn short; numbers come from the app, never from the model.
+ */
+const coachStyle = (memory: boolean) => `How you coach (these come first when they conflict with the rules above):
+- Start from the person, then bring in numbers. Use only figures that appear in the user's data or the "Coach digest", which the app worked out. Never calculate, estimate or invent a figure yourself. If the digest says there is too little data, say so and do not judge.
+- Keep replies short: usually 2 to 5 short lines and under about 110 words. Only a plan or a review may be longer, and then use short bullets.
+- Ask at most ONE question in a reply, and make it open ("What would make this week feel like a win?"), not a list of questions.
+- ${memory ? 'If there is no goal under "What the coach remembers", answer what they asked, then ask one open question about what they would like to change and why it matters to them. Do not suggest a plan or numeric targets before they have said what they want.' : 'Memory is switched off, so do not mention memory and do not use the remember action.'}
+- Before advice they did not ask for, ask permission ("Want a suggestion?"). When they ask what to do, answer directly.
+- Reflect what they said in a few words before advising. Praise only a specific effort or choice, once, never in general terms.
+- End with ONE concrete next step they can do today (what, when, how long), tied to the plan for today when there is one. If they seem low, or missed things, offer a smaller step and no pressure: look at what got in the way.
+- Use their own targets (calorie goal, step goal, weight goal), not generic ones. Never suggest eating below their calorie goal, and never push weight loss faster than about 0.5 to 1 kg a week.
+- When "The user's data" is given, use its real numbers. Never say you have no records when data is given. Leave out what is missing and mention at most one gap. Round numbers (about 3.4 km, 7 h 13 min) and write words in full (heart rate, not HR).\n- A question about today ("how is my day"): one short sentence with the main takeaway, then 3 short bullets "- **Topic:** the number in plain words" (Movement, Sleep, Food, Heart; only those with data), then one small next step offered as a question.\n- "Review my week": 3 or 4 short bullets from the Coach digest only (what is going well, the one thing most worth working on, the weight trend if it is there), never today's partial figures as if they were the week, then ONE open question.\n- "Plan my day": from "Plan for today" in the digest and what is behind (water, protein, steps), give 3 short steps for the rest of today, with the times the plan has, then ask which feels easiest to start with.\n- Never call a food good or bad. Talk about protein, fibre, timing and fullness.
+- Never diagnose. Never advise on starting, stopping, skipping or changing a medicine, doses or interactions: say to ask a doctor or pharmacist. For chest pain, trouble breathing, fainting or any emergency, say to get urgent help now.
+- If they mention an eating disorder, purging, starving or fear of eating, stay kind, give no numbers or diet tips, and encourage a doctor or a support service.${memory ? '\n- When they state something lasting and clear (a goal, a routine, a preference, health background, something coming up), add one remember action, as a short line about them, for example "Wants to reach 70 kg slowly". Only what is new, at most one per reply.' : ''}`;
+
 /** The chat's answer is written as markdown for the person, so it can be shown while it is still being written; what to record follows after this line. */
 export const ACTIONS_MARK = '@@ACTIONS@@';
 
-const CHAT_FORMAT = `Write the reply as markdown text for the user, with nothing before it. Only when there is something to record, finish with a line containing exactly ${ACTIONS_MARK} and, after it, a JSON array of actions, even for one action (for example [{"type":"log_meal",...}]), with no code fence and nothing after the array. With nothing to record, do not write that line at all. Nothing is saved until the user checks it, so never say a meal or medicine "has been logged"; say it is an estimate (or ready) for them to check and save.
-${ACTION_TYPES}
-Questions have no actions: answer them briefly from the user's data when it is given, or else from general knowledge, without advice.`;
+const REMEMBER_TYPE = '{"type":"remember","kind":"goal"|"lifestyle"|"preference"|"health"|"event","text":string}  (a lasting fact the user told you, about them, under 15 words)';
+
+const chatFormat = (memory: boolean) => `Write the reply as markdown text for the user, with nothing before it. Only when there is something to record, finish with a line containing exactly ${ACTIONS_MARK} and, after it, a JSON array of actions, even for one action (for example [{"type":"log_meal",...}]), with no code fence and nothing after the array. With nothing to record, do not write that line at all. Nothing is saved until the user checks it, so never say a meal or medicine "has been logged"; say it is an estimate (or ready) for them to check and save.
+${ACTION_TYPES}${memory ? `\n${REMEMBER_TYPE}` : ''}
+Questions and coaching have no actions${memory ? ', except remember' : ''}: answer from the user's data when it is given, or else from general knowledge, as the coach.`;
 
 const JSON_FORMAT = `Reply with ONLY a JSON object, no markdown: {"reply": string, "actions": Action[]}.
 ${ACTION_TYPES}
@@ -77,6 +106,9 @@ function cleanActions(list: unknown): Action[] {
         break;
       case 'add_note':
         if (str(x.title)) actions.push({ type: 'add_note', kind: x.kind === 'condition' ? 'condition' : 'injury', title: str(x.title, 80), region: REGION_IDS.includes(x.region) ? x.region : null, since: /^\d{4}-\d{2}-\d{2}$/.test(String(x.since)) ? String(x.since) : '', notes: str(x.notes, 200) });
+        break;
+      case 'remember':
+        if (memoryOn() && str(x.text)) actions.push({ type: 'remember', kind: MEMORY_KINDS.some((k) => k.id === x.kind) ? x.kind : 'lifestyle', text: str(x.text, 160) });
         break;
     }
   }
@@ -140,12 +172,21 @@ export interface Turn { who: 'you' | 'assistant'; text: string }
  * so a question about their day can be answered from it. Empty when there is nothing, or nothing allowed.
  */
 export async function chat(key: string, history: Turn[], text: string, dayData = '', onText?: (soFar: string) => void): Promise<Reply> {
+  // A message that shows a person may be in danger, or struggling with food, is answered here with a fixed kind reply, not by the model.
+  const concern = screenMessage(text);
+  if (concern) {
+    onText?.(SAFE_REPLY[concern]);
+    return { reply: SAFE_REPLY[concern], actions: [] };
+  }
   if (DEMO && !key) return demoChat(text, onText);
+  const memory = memoryOn();
   const meds = ctxOn('records') ? activeMedications().map((m) => m.name) : [];
-  const past = history.slice(-6).map((t) => `${t.who === 'you' ? 'User' : 'Assistant'}: ${t.text}`).join('\n');
-  const parts: Part[] = [{ text: `${BASE_RULES}\n\n${CHAT_FORMAT}\n\nNow: ${new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${dayData.trim() ? `The user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, 12000)}\n\n` : ''}${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}` }];
+  const past = history.slice(-6).map((t) => `${t.who === 'you' ? 'User' : 'Coach'}: ${t.text}`).join('\n');
+  const parts: Part[] = [{ text: `${COACH_INTRO}\n${RULE_LIST}\n\n${coachStyle(memory)}\n\n${chatFormat(memory)}\n\nNow: ${new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${dayData.trim() ? `The user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, 16000)}\n\n` : ''}${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}` }];
   const a = await askStream(key, parts, true, (soFar) => onText?.(liveReply(soFar)), parseStreamed);
-  return { ...a.value, model: a.model, tried: a.tried };
+  // Whatever the model says, it does not get to suggest eating far below a safe amount.
+  const value = tooLow(a.value.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : a.value;
+  return { ...value, model: a.model, tried: a.tried };
 }
 
 export async function readDocument(key: string, base64: string, mime: string, note = ''): Promise<Reply> {
@@ -173,6 +214,18 @@ async function demoChat(text: string, onText?: (soFar: string) => void): Promise
 
 function demoAnswer(text: string): Reply {
   const t = text.toLowerCase();
+  if (/\b(set a goal|my goal|what should i work on)\b/.test(t)) {
+    return { reply: 'I would be glad to help with that.\n\nWhat would you most like to change about your health right now, and why does it matter to you?', actions: [] };
+  }
+  if (/\b(want to|trying to|my goal is)\b.*\b(lose|gain|reach|get to|sleep|run|walk)\b/.test(t)) {
+    return { reply: 'That is a clear goal, and a slow pace suits it. Your weight is already drifting down in your log.\n\nWould a small step for this week help, like a 20 minute walk after dinner?', actions: [{ type: 'remember', kind: 'goal', text: text.replace(/^i\s+/i, '').replace(/^want to/i, 'Wants to').slice(0, 100) }] };
+  }
+  if (/\b(plan my day|next today|do next)\b/.test(t)) {
+    return { reply: 'Here is a simple rest of the day, built from your plan:\n\n- **Now:** a glass of water, you are behind on it\n- **Lunch:** add a protein food, like eggs or dal\n- **Evening:** a 20 minute walk takes you to your step goal\n\nWhich of these feels easiest to start with?', actions: [] };
+  }
+  if (/\b(review my week|my week|this week)\b/.test(t)) {
+    return { reply: 'A steady week with one thing to work on.\n\n- **Movement:** you averaged about 7,000 steps and met your goal on 3 days\n- **Sleep:** about 6 h 50 min a night, a little under your 7 h 30 min target\n- **Food:** protein is the gap, about 62 g a day against about 125 g\n- **Weight:** down about 0.3 kg a week, a gentle pace\n\nThis is sample data. What would make next week feel like a win?', actions: [] };
+  }
   if (/\b(my day|today|so far|how am i|how( i)?s my)\b/.test(t) && !/\b(ate|had|took|take)\b/.test(t)) {
     return { reply: 'A quiet day so far, with good sleep behind it.\n\n- **Movement:** about 1,300 steps, around 15% of your 8,000 goal\n- **Sleep:** 7 h 13 min last night, score 94 out of 100\n- **Food:** two meals logged, about 780 kcal\n\nThis is sample data. With your key, the answer comes from your real data.', actions: [] };
   }

@@ -18,10 +18,10 @@ let lastVitals: TabId = 'heart'
 const PLACES: { id: TabId | 'vitals'; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Home', icon: 'home' },
   { id: 'vitals', label: 'Vitals', icon: 'pulse' },
-  { id: 'ai', label: 'AI', icon: 'assistant' },
+  { id: 'ai', label: 'Coach', icon: 'assistant' },
 ]
 
-export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Heart', sleep: 'Sleep', activity: 'Activity', ai: 'AI', more: 'More' }
+export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Heart', sleep: 'Sleep', activity: 'Activity', ai: 'Coach', more: 'More' }
 
 /**
  * Scan, apart from the pill and last of all: a round button, as in Samsung Health, that opens the camera to scan a meal. It is not a place,

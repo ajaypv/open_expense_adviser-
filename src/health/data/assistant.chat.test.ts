@@ -35,6 +35,8 @@ describe('chat with the day', () => {
 
   it('keeps a long export from swamping the prompt', async () => {
     await chat('vck_test', [], 'hi', 'x'.repeat(50_000))
-    expect(prompts[0].length).toBeLessThan(20_000)
+    // the data is cut at 16,000 characters; the coaching rules and format come on top of that
+    expect(prompts[0].length).toBeLessThan(24_000)
+    expect(prompts[0].length).toBeGreaterThan(16_000)
   })
 })

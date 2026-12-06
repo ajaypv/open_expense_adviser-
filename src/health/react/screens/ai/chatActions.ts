@@ -5,6 +5,8 @@
 import { requestRefresh } from '../../../core/events'
 import { syncReminders } from '../../../core/reminders'
 import type { Action } from '../../../data/assistant'
+import { MEMORY_KINDS, addMemory } from '../../../data/coachMemory'
+import type { MemoryKind } from '../../../data/coachMemory'
 import * as Food from '../../../data/food'
 import { gatewayKey } from '../../../data/gemini'
 import { REGIONS } from '../../../data/nutrients'
@@ -47,6 +49,11 @@ export function fieldsFor(a: Action): Field[] {
         { key: 'timesText', label: 'Times (24 h, comma separated)', kind: 'text' },
         { key: 'notes', label: 'Note', kind: 'text' },
       ]
+    case 'remember':
+      return [
+        { key: 'kind', label: 'About', kind: 'select', options: MEMORY_KINDS.map((k): [string, string] => [k.id, k.label]) },
+        { key: 'text', label: 'The coach will remember', kind: 'text' },
+      ]
     case 'mark_dose_taken':
       return [{ key: 'name', label: 'Medicine', kind: 'text' }]
     case 'add_note':
@@ -65,6 +72,7 @@ export const HEADING: Record<Action['type'], string> = {
   add_medication: 'Add to medicines',
   mark_dose_taken: 'Mark dose as taken',
   add_note: 'Add a health note',
+  remember: 'Remember about you',
 }
 
 /** The boxes' first values, from what the AI proposed. */
@@ -87,6 +95,8 @@ export async function commitAction(type: Action['type'], v: Record<string, strin
   }
   if (type === 'log_meal') {
     Food.addFood({ at: Date.now(), name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, source: via ?? 'chat' })
+  } else if (type === 'remember') {
+    addMemory(MEMORY_KINDS.some((k) => k.id === v.kind) ? (v.kind as MemoryKind) : 'lifestyle', need(v.text, 'a line'))
   } else if (type === 'add_medication') {
     const times = [...new Set((v.timesText ?? '').split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => t.padStart(5, '0')))].sort()
     R.addMedication({ name: need(v.name, 'a name'), kind: v.kind === 'supplement' ? 'supplement' : 'medicine', dose: v.dose.trim(), times, notes: v.notes.trim() || undefined, source, docId })

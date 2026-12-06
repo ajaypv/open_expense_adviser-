@@ -20,10 +20,10 @@ const draw = (switchOnly = false, onScan?: () => void, current: TabId = 'today',
   )
 
 describe('HealthBottomNav', () => {
-  it('has Home, Vitals and AI, then the switch back to Money', () => {
+  it('has Home, Vitals and Coach, then the switch back to Money', () => {
     draw()
     const buttons = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('button')
-    expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Vitals', 'AI', 'Money'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['Home', 'Vitals', 'Coach', 'Money'])
     expect(buttons[3]).toHaveAccessibleName('Switch to Money')
   })
 
@@ -31,7 +31,7 @@ describe('HealthBottomNav', () => {
     const onScan = vi.fn()
     draw(false, onScan)
     const buttons = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('button')
-    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Home', 'Vitals', 'AI', 'Switch to Money', 'Scan food'])
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Home', 'Vitals', 'Coach', 'Switch to Money', 'Scan food'])
     fireEvent.click(buttons[4])
     expect(onScan).toHaveBeenCalledTimes(1)
     expect(buttons[4]).not.toHaveAttribute('aria-current')

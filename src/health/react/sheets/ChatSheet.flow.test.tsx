@@ -38,11 +38,11 @@ const EGGS = { type: 'log_meal', name: 'Two eggs and toast', calories: 320, prot
 async function open(props: Record<string, unknown> = {}) {
   const user = userEvent.setup()
   render(<Shell open="chat" props={props} />)
-  await screen.findByRole('heading', { name: 'Ask or log' }, { timeout: 30_000 })
+  await screen.findByRole('heading', { name: 'Coach' }, { timeout: 30_000 })
   return user
 }
 
-describe('Ask or log: earlier chats', () => {
+describe('Coach: earlier chats', () => {
   it('keeps a conversation, lists it, opens it again and can delete it', async () => {
     key()
     fakeGemini([reply('A rough estimate for that meal.', [EGGS])])
@@ -64,7 +64,7 @@ describe('Ask or log: earlier chats', () => {
   })
 })
 
-describe('Ask or log: first-run note and the photo menu', () => {
+describe('Coach: first-run note and the photo menu', () => {
   const NOTE = /is sent to Google Gemini/
 
   it('shows where messages go the first few times, then stops', async () => {
@@ -100,12 +100,12 @@ describe('Ask or log: first-run note and the photo menu', () => {
   })
 })
 
-describe('Ask or log', () => {
+describe('Coach', () => {
   it('turns what is typed into a card that can be changed, and saves the meal only on Save', async () => {
     key()
     const gemini = fakeGemini([reply('A rough estimate for that meal.', [EGGS])])
     const user = await open()
-    expect(screen.getByText('What would you like to add?')).toBeInTheDocument()
+    expect(screen.getByText('How can I help today?')).toBeInTheDocument()
     expect(screen.queryByText(/Tap the camera/)).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'I had two eggs and toast')
     await user.click(screen.getByRole('button', { name: 'Send' }))
@@ -239,7 +239,7 @@ describe('Ask or log', () => {
   })
 })
 
-describe('Ask or log: photos and files', () => {
+describe('Coach: photos and files', () => {
   it('shrinks a meal photo, asks before sending it, then lets the ingredients be changed', async () => {
     key()
     const gemini = fakeGemini([DOSA])
