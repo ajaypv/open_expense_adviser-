@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton, messagesToMarkdown } from '@/components/ai-elements/conversation'
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from '@/components/ai-elements/conversation'
 import { Button } from '@/components/ui/button'
 import { Message, MessageContent, MessageResponse } from '@/components/ai-elements/message'
 import { Attachment, AttachmentPreview, AttachmentRemove, Attachments } from '@/components/ai-elements/attachments'
@@ -17,8 +17,7 @@ import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { PortalRoot } from '@/lib/portal'
 import { cn } from '@/lib/utils'
-import { CheckIcon, DownloadIcon, HistoryIcon, ImageIcon, RotateCcwIcon, SparklesIcon, SquarePenIcon } from 'lucide-react'
-import { shareOrDownload } from '../../../data/exporters'
+import { CameraIcon, CheckIcon, HistoryIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
 import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
 import { DEMO, errText } from '../../core/util'
@@ -30,10 +29,10 @@ import type { Action, Turn } from '../../data/assistant'
 import { GATEWAY_MODELS, GEMINI_MODELS, GeminiError, chatKey, demoEstimate, estimateFromPhoto, gatewayKey, gatewayModel, modelOverride, photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate, Packed } from '../../data/gemini'
 import * as R from '../../data/records'
-import { HealthIcon } from '../../ui/HealthIcon'
 import { KeyBox } from '../food/KeyBox'
 import { MealEditor } from '../food/MealEditor'
 import { aiError, keyRefused } from '../food/aiError'
+import { StrandsIcon } from '../../ui/StrandsIcon'
 import { ActionCard } from '../screens/ai/ActionCard'
 import { AiStrands } from '../screens/ai/AiStrands'
 import { ChatHistory } from '../screens/ai/ChatHistory'
@@ -63,6 +62,8 @@ interface DocState {
 
 /** The note about where messages go is shown the first few times the chat is opened, then it gets out of the way. */
 const NOTICE_KEY = 'h2ai.chat.noticeOpens'
+/** The round buttons beside Close in the header, the same size and look as Close. */
+const HEADER_BUTTON = 'size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]'
 const NOTICE_TIMES = 3
 const noticeOpens = () => {
   try {
@@ -105,7 +106,7 @@ function AddedFiles() {
 /** Send is on once there is a message or a file, and off while an answer is on its way. */
 function SendButton({ thinking, text }: { thinking: boolean; text: string }) {
   const added = usePromptInputAttachments()
-  return <PromptInputSubmit aria-label="Send" size="icon-sm" className="size-11 rounded-full" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
+  return <PromptInputSubmit aria-label="Send" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
 }
 
 /**
@@ -130,16 +131,14 @@ function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElemen
   return (
     <>
       <PromptInputActionMenu>
-        <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]">
-          <HealthIcon name="camera" size={20} />
-        </PromptInputActionMenuTrigger>
-        <PromptInputActionMenuContent className="min-w-48">
-          <PromptInputActionMenuItem className="min-h-11 gap-2.5 text-base" onSelect={() => open(cam)}>
-            <HealthIcon name="camera" size={18} />
+        <PromptInputActionMenuTrigger aria-label="Add a photo" />
+        <PromptInputActionMenuContent>
+          <PromptInputActionMenuItem onSelect={() => open(cam)}>
+            <CameraIcon aria-hidden="true" className="size-4" />
             Take a photo
           </PromptInputActionMenuItem>
-          <PromptInputActionMenuItem className="min-h-11 gap-2.5 text-base" onSelect={() => open(gal)}>
-            <ImageIcon aria-hidden="true" size={18} />
+          <PromptInputActionMenuItem onSelect={() => open(gal)}>
+            <ImageIcon aria-hidden="true" className="size-4" />
             Choose a photo
           </PromptInputActionMenuItem>
         </PromptInputActionMenuContent>
@@ -184,8 +183,8 @@ function ModelPick() {
   return (
     <ModelSelector open={open} onOpenChange={setOpen}>
       <ModelSelectorTrigger asChild>
-        <PromptInputButton aria-label="Choose the model" className="min-h-11 rounded-full px-3">
-          <SparklesIcon size={16} />
+        <PromptInputButton aria-label="Choose the model">
+          <StrandsIcon size={16} />
           <ModelSelectorName className="max-w-[7.5rem] truncate">{(model || 'Automatic').split('/').pop()}</ModelSelectorName>
         </PromptInputButton>
       </ModelSelectorTrigger>
@@ -221,8 +220,6 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
     haptics.tap()
     openSheet('food')
   }
-  /** The conversation as the download wants it: what was said, by whom (cards and photos are not text). */
-  const saveable = items.flatMap((i) => (i.kind === 'bubble' ? [{ id: String(i.id), role: i.who === 'you' ? ('user' as const) : ('assistant' as const), parts: [{ type: 'text' as const, text: i.text }] }] : []))
   const [text, setText] = useState('')
   const [thinking, setThinking] = useState(false)
   const [hints, setHints] = useState(true)
@@ -463,20 +460,22 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
   }
 
   return (
-    <HSheet open onClose={onClose} title="Coach" variant="page" fill>
-      {/* `ai-scope` gives the AI Elements parts the app's own colours (see index.css). */}
-      <PortalRoot.Provider value={root}>
-      <div ref={setRoot} className="ai-scope flex min-h-0 flex-1 flex-col gap-2.5">
-        {!DEMO && !hasKey && (
-          <KeyBox chat lead="Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
-        )}
-
-        {view === 'history' ? (
-          <ChatHistory onOpen={openChat} onBack={() => setView('chat')} />
-        ) : (
+    <HSheet
+      open
+      onClose={onClose}
+      title="Coach"
+      variant="page"
+      fill
+      bleed
+      className="ai-scope ai-chat"
+      actions={
+        view === 'chat' ? (
           <>
-        <Conversation aria-label="Conversation" className="min-h-0 flex-1">
-          <div className="absolute left-0.5 top-0.5 z-10 flex gap-2">
+            {items.length > 0 && (
+              <Button type="button" variant="outline" size="icon" aria-label="New chat" disabled={thinking} onClick={newChat} className={HEADER_BUTTON}>
+                <SquarePenIcon className="size-5" />
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -486,23 +485,36 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
                 haptics.tap()
                 setView('history')
               }}
-              className="size-10 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]"
+              className={HEADER_BUTTON}
             >
-              <HistoryIcon className="size-4" />
+              <HistoryIcon className="size-5" />
             </Button>
-            {items.length > 0 && (
-              <Button type="button" variant="outline" size="icon" aria-label="New chat" disabled={thinking} onClick={newChat} className="size-10 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]">
-                <SquarePenIcon className="size-4" />
-              </Button>
-            )}
+          </>
+        ) : undefined
+      }
+    >
+      {/* The page wears `ai-chat`: the AI Elements look with shadcn's neutral theme, not the app's palette (see index.css). The parts are used as they come. */}
+      <PortalRoot.Provider value={root}>
+      <div ref={setRoot} className="flex min-h-0 flex-1 flex-col divide-y overflow-hidden">
+        {!DEMO && !hasKey && (
+          <div className="px-4 py-3">
+            <KeyBox chat lead="Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
           </div>
-          <ConversationContent className="gap-4 px-0.5 py-1 pt-12">
+        )}
+
+        {view === 'history' ? (
+          <div className="flex min-h-0 flex-1 flex-col px-4 py-3">
+            <ChatHistory onOpen={openChat} onBack={() => setView('chat')} />
+          </div>
+        ) : (
+          <>
+        <Conversation aria-label="Conversation" className="min-h-0 flex-1">
+          <ConversationContent>
             {items.length === 0 && (
               <ConversationEmptyState
-                icon={<AiStrands working={thinking} className="h-28 w-60" />}
+                icon={<AiStrands className="h-24 w-56" />}
                 title="How can I help today?"
                 description="Ask about your day, plan the next step, or log a meal, a medicine or an injury."
-                className="[&_h3]:text-lg [&_h3]:text-ink [&_p]:text-base [&_p]:text-ink-2"
               />
             )}
             {items.map((it) => {
@@ -510,40 +522,41 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
                 case 'bubble': {
                   const mine = it.who === 'you'
                   return (
-                    <Message key={it.id} from={mine ? 'user' : 'assistant'} className="max-w-[92%]">
-                      <MessageContent className={cn('text-base leading-relaxed text-ink', mine && 'rounded-2xl rounded-br-md px-4 py-3 group-[.is-user]:bg-primary group-[.is-user]:text-primary-foreground', !mine && 'rounded-2xl rounded-bl-md bg-surface px-4 py-3 shadow-[0_0_0_1px_var(--ring)]')}>
-                        {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-xl object-cover" />}
+                    <Message key={it.id} from={mine ? 'user' : 'assistant'}>
+                      <MessageContent>
+                        {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
                         {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
-                        {it.note && <p className="border-t border-line pt-2 text-sm leading-snug text-ink-2">{it.note}</p>}
+                        {it.note && <p className="border-t pt-2 text-xs text-muted-foreground">{it.note}</p>}
                       </MessageContent>
                     </Message>
                   )
                 }
                 case 'failed':
                   return (
-                    <Message key={it.id} from="assistant" className="max-w-[90%]">
-                      <MessageContent className="gap-2 rounded-2xl rounded-bl-md bg-surface px-4 py-3 text-base leading-relaxed text-ink shadow-[0_0_0_1px_var(--ring)]">
+                    <Message key={it.id} from="assistant">
+                      <MessageContent>
                         <p role="alert" className="grid gap-1">
                           <b className="font-semibold">That did not work</b>
                           <span>{it.text.split(/ Tried /)[0]}</span>
-                          {it.text.includes(' Tried ') && <span className="text-sm text-ink-2">{`Tried ${it.text.split(/ Tried /)[1]}`}</span>}
+                          {it.text.includes(' Tried ') && <span className="text-xs text-muted-foreground">{`Tried ${it.text.split(/ Tried /)[1]}`}</span>}
                         </p>
                         {it.refused ? (
-                          <p className="text-sm text-ink-2">Fix the key under More, then send it again.</p>
+                          <p className="text-xs text-muted-foreground">Fix the key under More, then send it again.</p>
                         ) : (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            className="w-fit"
                             disabled={thinking}
                             onClick={() => {
                               haptics.tap()
                               drop(it.id)
                               it.retry()
                             }}
-                            className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground active:opacity-70 disabled:opacity-50"
                           >
-                            <RotateCcwIcon size={16} aria-hidden="true" />
+                            <RotateCcwIcon aria-hidden="true" />
                             Try again
-                          </button>
+                          </Button>
                         )}
                       </MessageContent>
                     </Message>
@@ -565,31 +578,29 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
                 case 'choose':
                   if (it.preparing) return <Typing key={it.id} label="Preparing the photo" />
                   return (
-                    <Message key={it.id} from="assistant" className="max-w-[92%]">
-                      <MessageContent className="gap-3 rounded-2xl rounded-bl-md bg-surface px-4 py-3 text-base leading-relaxed text-ink shadow-[0_0_0_1px_var(--ring)]">
-                        {it.small && <img src={it.small.dataUrl} alt="The photo you chose" className="max-h-44 w-full max-w-56 rounded-xl object-cover" />}
+                    <Message key={it.id} from="assistant">
+                      <MessageContent>
+                        {it.small && <img src={it.small.dataUrl} alt="The photo you chose" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
                         <p>What is this photo?</p>
                         <div className="flex flex-wrap items-center gap-2">
                           {it.kinds.map((k, n) => (
-                            <button
+                            <Button
                               key={k}
                               type="button"
+                              size="sm"
+                              variant={n === 0 ? 'default' : 'outline'}
                               onClick={() => {
                                 haptics.tap()
                                 drop(it.id)
                                 void transmit(it.file, k, it.small, false, it.note)
                               }}
-                              className={cn(
-                                'min-h-11 cursor-pointer rounded-full px-4 text-sm font-semibold active:opacity-70',
-                                n === 0 ? 'bg-primary text-primary-foreground' : 'bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]',
-                              )}
                             >
                               {k === 'meal' ? 'A meal' : 'A report'}
-                            </button>
+                            </Button>
                           ))}
-                          <button type="button" onClick={() => drop(it.id)} className="min-h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-ink-2 active:opacity-70">
+                          <Button type="button" size="sm" variant="ghost" onClick={() => drop(it.id)}>
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       </MessageContent>
                     </Message>
@@ -597,33 +608,16 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
               }
             })}
           </ConversationContent>
-          {saveable.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Save this chat"
-              onClick={() => {
-                haptics.tap()
-                const md = messagesToMarkdown(saveable, (m) => `**${m.role === 'user' ? 'You' : 'Assistant'}:** ${m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')}`)
-                void shareOrDownload(`chat-${new Date().toISOString().slice(0, 10)}.md`, 'text/markdown', md)
-              }}
-              className="absolute right-0.5 top-0.5 size-10 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]"
-            >
-              <DownloadIcon className="size-4" />
-            </Button>
-          )}
-          <ConversationScrollButton aria-label="Jump to the latest message" className="size-11" />
+          <ConversationScrollButton aria-label="Jump to the latest message" />
         </Conversation>
 
+        <div className="grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-4 pt-4">
         {hints && (
-          <Suggestions role="group" aria-label="Things to try" className="-mx-1 px-1 py-1 [&_[data-slot=scroll-area-viewport]]:py-1">
+          <Suggestions role="group" aria-label="Things to try" className="px-4">
             {HINTS.map(([label, fill]) => (
               <Suggestion
                 key={label}
                 suggestion={fill}
-                size="default"
-                className="min-h-11 shrink-0 border-0 bg-surface px-4 text-sm font-medium text-ink shadow-[0_0_0_1px_var(--ring)]"
                 onClick={(s) => {
                   haptics.select()
                   setText(s)
@@ -637,13 +631,13 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
           </Suggestions>
         )}
 
+        <div className="w-full px-4 pb-4">
         <PromptInput
           accept="image/*"
           maxFiles={1}
           maxFileSize={MAX_FILE}
           onError={(e) => toast(e.code === 'max_file_size' ? 'That file is over 10 MB. Try a smaller one or a photo of the page.' : e.code === 'accept' ? 'Add a photo for now.' : 'One file at a time.')}
           onSubmit={sent}
-          className="rounded-3xl"
         >
           <AddedFiles />
           <PromptInputBody>
@@ -656,7 +650,6 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
               placeholder="I had two eggs and toast…"
               value={text}
               onChange={(e) => setText(e.currentTarget.value)}
-              className="min-h-12 text-base"
             />
           </PromptInputBody>
           <PromptInputFooter>
@@ -667,7 +660,9 @@ export default function ChatSheet({ onClose, props }: SheetViewProps) {
             <SendButton thinking={thinking} text={text} />
           </PromptInputFooter>
         </PromptInput>
-        {showNotice && <p className="text-xs leading-snug text-ink-2">{aiNotice()}</p>}
+        {showNotice && <p className="mt-3 text-xs text-muted-foreground">{aiNotice()}</p>}
+        </div>
+        </div>
           </>
         )}
       </div>

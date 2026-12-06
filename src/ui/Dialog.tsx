@@ -11,12 +11,15 @@ export function Dialog({
   onClose,
   labelledBy,
   variant = 'sheet',
+  className,
   children,
 }: {
   open: boolean
   onClose: () => void
   labelledBy: string
   variant?: 'sheet' | 'page'
+  /** Added to the dialog itself, for a page that has a look of its own (the Coach chat). */
+  className?: string
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -33,7 +36,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={variant === 'page' ? 'page' : 'sheet'}
+      className={[variant === 'page' ? 'page' : 'sheet', className].filter(Boolean).join(' ')}
       aria-labelledby={labelledBy}
       // React passes a "close" up to the parent's handler even though the browser doesn't, so a list opened
       // inside another sheet would close the sheet around it. Only react to this dialog's own close.

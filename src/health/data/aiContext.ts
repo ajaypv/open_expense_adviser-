@@ -5,7 +5,7 @@
 import type { ExportData, MetricResult } from './types';
 import type { IconName } from '../ui/icons';
 
-export type CtxKey = 'heart' | 'sleep' | 'activity' | 'food' | 'body' | 'records';
+export type CtxKey = 'heart' | 'sleep' | 'activity' | 'food' | 'body' | 'records' | 'places';
 
 export const CTX: { key: CtxKey; label: string; sub: string; icon: IconName }[] = [
   { key: 'heart', label: 'Heart and stress', sub: 'Heart rate, HRV, blood oxygen, breathing, stress estimate', icon: 'pulse' },
@@ -14,6 +14,7 @@ export const CTX: { key: CtxKey; label: string; sub: string; icon: IconName }[] 
   { key: 'food', label: 'Food and water', sub: 'Meals you logged, nutrition totals, your calorie goal and water', icon: 'food' },
   { key: 'body', label: 'Body measurements', sub: 'Your age, weight and weight goal, height, body fat, temperature', icon: 'scale' },
   { key: 'records', label: 'Medicines, notes and check-ins', sub: 'Names of medicines, notes you added and your daily check-in answers', icon: 'shield' },
+  { key: 'places', label: 'Places', sub: 'Where you spend your time: names of places, visits and how long (never coordinates). Only when place tracking is on', icon: 'pin' },
 ];
 
 const KEY = 'h2ai.ai.context';
@@ -42,6 +43,7 @@ export function scopeExport(src: ExportData): ExportData {
     sleep: sleep ? src.sleep : [],
     workouts: activity ? src.workouts : [],
     food: ctxOn('food') ? src.food : undefined,
+    places: ctxOn('places') ? src.places : undefined,
     stress: heart ? src.stress : undefined,
     spo2: heart ? src.spo2 : undefined,
     insights: ins ? {

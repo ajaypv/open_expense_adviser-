@@ -11,7 +11,7 @@ import { greetingFor } from '../../ui/HomeHeader'
 import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
 import type { TabId } from '../core/store'
 import './../health.css'
-import { WeekStrip } from './screens/home/WeekStrip'
+import { setHomeTabsSlot } from '../../ui/homeView'
 import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
@@ -84,9 +84,9 @@ function HealthShell({ onReady }: Props) {
         className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-6 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
         <header className="flex items-center justify-between gap-3 pt-3">
-          {/* On Home, at the top left, the days as a compact strip, in place of the greeting and the time of the last update. */}
+          {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
           {home && health.data ? (
-            <WeekStrip data={health.data} />
+            <div ref={setHomeTabsSlot} className="min-w-0 flex-1" />
           ) : (
             <div className="min-w-0">
               <h1 className="type-greeting truncate">{tab === 'today' ? greetingFor(today) : TAB_TITLES[tab]}</h1>

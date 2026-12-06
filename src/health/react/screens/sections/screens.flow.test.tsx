@@ -109,30 +109,18 @@ function show(ui: React.ReactElement, d: AppData | null, days = 1) {
 }
 const region = (name: string) => within(screen.getByRole('region', { name }))
 
-// ---------- the range switch (every screen has it) ----------
+// ---------- no range switch on any screen ----------
 
 describe.each([
   ['Heart', <HeartScreen key="h" />],
   ['Sleep', <SleepScreen key="s" />],
   ['Activity', <ActivityScreen key="a" />],
 ])('%s range switch', (_name, ui) => {
-  it('offers today, 7 days and 30 days with the chosen one pressed', () => {
-    show(ui, data(), 7)
-    const group = within(screen.getByRole('group', { name: 'Time range' }))
-    expect(group.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false')
-    expect(group.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
-    expect(group.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'false')
-  })
-
-  it('asks for the number of days that was chosen', () => {
+  it('has no time range switch, with data or without', () => {
     show(ui, data())
-    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
-    expect(setDays).toHaveBeenCalledWith(30)
-  })
-
-  it('is still there when there is nothing to show', () => {
+    expect(screen.queryByRole('group', { name: 'Time range' })).not.toBeInTheDocument()
     show(ui, empty())
-    expect(screen.getByRole('group', { name: 'Time range' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Time range' })).not.toBeInTheDocument()
   })
 
   it('draws nothing before the first reading has arrived', () => {
@@ -144,31 +132,30 @@ describe.each([
 // ---------- Heart ----------
 
 describe('Heart screen', () => {
-  it('opens with the resting heart rate, then the details in the old order', () => {
+  it('opens with the resting heart rate in the middle of a ring, then plain blocks, and no cards', () => {
     show(<HeartScreen />, data())
-    expect(screen.getByRole('region', { name: 'Resting heart rate' })).toHaveTextContent('58')
-    const details = region('Details')
-    expect(details.getByText('Heart rate')).toBeInTheDocument()
-    expect(details.getByText('avg 72 · range 50–130 bpm')).toBeInTheDocument()
-    expect(details.getByText('Galaxy Watch')).toBeInTheDocument()
-    expect(details.getByText(/The stress score in Samsung Health, Fitbit or Garmin is kept inside their own app/)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '58 beats a minute' })).toHaveTextContent('58')
+    expect(screen.getByRole('heading', { name: 'Resting heart rate' })).toBeInTheDocument()
+    const today = region('Today')
+    expect(today.getByText('Average')).toBeInTheDocument()
+    // The average is written twice: beside "Through the day" and as its own line.
+    expect(today.getAllByText('72 bpm').length).toBeGreaterThanOrEqual(1)
+    expect(today.getByText('50 bpm')).toBeInTheDocument()
+    expect(today.getByText('130 bpm')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Details' })).not.toBeInTheDocument()
   })
 
-  it('shows the health monitor above the details', () => {
+  it('lists the other readings against the usual range, each once', () => {
     show(<HeartScreen />, data())
-    expect(screen.getByText('1 of 2 in your range')).toBeInTheDocument()
+    const readings = region('Readings')
+    expect(readings.getAllByText('Blood oxygen')).toHaveLength(1)
   })
 
-  it('draws the blood oxygen detail once, in place of the plain tile', () => {
+  it('leaves out a reading there is none of', () => {
+    // The fixture has blood oxygen but no heart rate variability: only the first is listed, and with it taken away there is no Readings block.
     show(<HeartScreen />, data())
-    // The plain tile would add a second "Blood oxygen" card with the average and range under it.
-    expect(region('Details').queryByText('avg 96.5 · range 93–98 %')).not.toBeInTheDocument()
-    expect(region('Details').getAllByText(/Blood oxygen/).length).toBeGreaterThan(0)
-  })
-
-  it('keeps the plain blood oxygen tile when there is no detail to show', () => {
-    show(<HeartScreen />, data({ spo2: null }))
-    expect(region('Details').getByText('Blood oxygen')).toBeInTheDocument()
+    expect(screen.queryByText('Heart rate variability')).not.toBeInTheDocument()
+    expect(screen.getByText('Blood oxygen')).toBeInTheDocument()
   })
 
   it('says Health Connect was not told the app may read heart data, and offers the fix', () => {
@@ -182,17 +169,16 @@ describe('Heart screen', () => {
   it('says it is allowed but there is no heart data in the range', () => {
     show(<HeartScreen />, empty())
     expect(screen.getByText(/Allowed, but no heart data in this range/)).toBeInTheDocument()
-    expect(screen.getByText(/or try 7 or 30 days/)).toBeInTheDocument()
+    expect(screen.getByText(/then refresh\./)).toBeInTheDocument()
   })
 })
 
 // ---------- Sleep ----------
 
 describe('Sleep screen', () => {
-  it('opens with last night and the sleep score, then last night in detail', () => {
+  it('opens on last night in detail, with nothing above it', () => {
     show(<SleepScreen />, data())
-    expect(screen.getByRole('region', { name: 'Slept last night' })).toHaveTextContent('6h 40m')
-    expect(screen.getByRole('region', { name: 'Slept last night' })).toHaveTextContent('Sleep score 72')
+    expect(screen.queryByRole('region', { name: 'Slept last night' })).not.toBeInTheDocument()
     const detail = region('Last night in detail')
     expect(detail.getByText('Last sleep')).toBeInTheDocument()
     expect(detail.getByText(/Galaxy Watch/)).toBeInTheDocument()
@@ -206,19 +192,11 @@ describe('Sleep screen', () => {
     expect(detail.getByText('Rem 1h 20m')).toBeInTheDocument()
   })
 
-  it('gives the average and lists the earlier nights', () => {
+  it('has no separate list of earlier nights: the chips on the night pick one', () => {
     show(<SleepScreen />, data())
-    expect(screen.getByText('Average 6h 23m over 3 sessions')).toBeInTheDocument()
-    const list = within(screen.getByRole('list', { name: 'Earlier nights' }))
-    expect(list.getAllByRole('listitem')).toHaveLength(2)
-    expect(list.getByText('7h 30m')).toBeInTheDocument()
-    expect(list.getByText('5h 0m')).toBeInTheDocument()
-  })
-
-  it('leaves out the average and the list for a single night', () => {
-    show(<SleepScreen />, data({ sleep: [night(0, 400)] }))
-    expect(screen.queryByText(/over 1 sessions/)).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Earlier nights' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/over 3 sessions/)).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Pick a night' })).toBeInTheDocument()
   })
 
   it('says there is no sleep data yet and what to do', () => {
@@ -244,45 +222,42 @@ const walking = (): Walking => ({
 })
 
 describe('Activity screen', () => {
-  it('opens with steps against the goal, then each group of readings and the workouts', () => {
+  it('opens with the steps in an arc, then plain blocks: today, readings, workouts', () => {
     show(<ActivityScreen />, data())
-    expect(screen.getByRole('region', { name: 'Steps today' })).toHaveTextContent('6,200')
-    const activity = region('Activity')
-    expect(activity.getByText('Steps')).toBeInTheDocument()
-    expect(activity.getByText('Floors climbed')).toBeInTheDocument()
-    expect(region('Body').getByText('Weight')).toBeInTheDocument()
-    expect(region('Body').getByText('70.4')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Nutrition' })).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^6,200 steps, / })).toHaveTextContent('6,200')
+    expect(screen.getByRole('heading', { name: 'Steps today' })).toBeInTheDocument()
+    expect(region('Today').getByText('Floors climbed')).toBeInTheDocument()
+    expect(region('Readings').getByText('Weight')).toBeInTheDocument()
+    expect(region('Readings').getByText('70.4 kg')).toBeInTheDocument()
+    // no cards: no hero rings, no tiles, no separate Activity / Body groups
+    expect(screen.queryByRole('region', { name: 'Activity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Body' })?.textContent ?? '').not.toContain('Weight')
   })
 
-  it('lists the workouts with their summary', () => {
+  it('lists the workouts with a one line summary', () => {
     show(<ActivityScreen />, data())
     const workouts = region('Workouts')
-    expect(workouts.getByText('Workouts today')).toBeInTheDocument()
-    expect(workouts.getByText('1 workout')).toBeInTheDocument()
-    expect(workouts.getByText('300 kcal burned in workouts')).toBeInTheDocument()
+    expect(workouts.getByText(/1 workout · .* · 300 kcal/)).toBeInTheDocument()
     expect(workouts.getByRole('list', { name: 'Workouts' })).toHaveTextContent('Running')
   })
 
-  it('has no workouts section without workouts', () => {
+  it('has no workouts block without workouts', () => {
     show(<ActivityScreen />, data({ workouts: [] }))
     expect(screen.queryByRole('region', { name: 'Workouts' })).not.toBeInTheDocument()
   })
 
-  it('shows the walking card in its own section only when there is walking data', () => {
-    show(<ActivityScreen />, data())
-    expect(screen.queryByRole('region', { name: 'Walking' })).not.toBeInTheDocument()
-  })
-
-  it('shows walking above the readings when it is there', () => {
+  it('has no walking card with its own range tabs, but gives the week when there is walking data', () => {
     walk.current = walking()
     show(<ActivityScreen />, data())
-    expect(region('Walking').getByRole('group', { name: 'Walking range' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Walking range' })).not.toBeInTheDocument()
+    expect(region('This week').getByText('Daily average')).toBeInTheDocument()
   })
 
-  it('draws the 7 day bars on the tiles over a range', () => {
-    show(<ActivityScreen />, data({ days: 7 }), 7)
-    expect(region('Activity').getByRole('img', { name: 'Steps each day, last 7 days' })).toBeInTheDocument()
+  it('keeps ways into the live walk, the goal and the body scans', () => {
+    show(<ActivityScreen />, data())
+    expect(screen.getByRole('button', { name: 'Live walk' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change the goal' })).toBeInTheDocument()
+    expect(region('Body').getByRole('button', { name: /Body composition/ })).toBeInTheDocument()
   })
 
   it('says there is no activity data in the range', () => {

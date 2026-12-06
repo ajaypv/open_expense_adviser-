@@ -20,6 +20,7 @@ import { useHealth } from '../HealthProvider'
 import { useHealthUi, type SheetId } from '../HealthUi'
 import { HButton, HCard, HSection } from '../ui'
 import { GatewaySettings } from './more/GatewaySettings'
+import { VoiceSettings } from './more/VoiceSettings'
 import { GeminiSettings } from './more/GeminiSettings'
 import { DoseMonth } from './more/DoseMonth'
 import { MedicineFolder } from './more/MedicineFolder'
@@ -112,6 +113,7 @@ export default function MoreScreen() {
 
       <HSection title="AI">
         <GatewaySettings />
+        <VoiceSettings />
         <GeminiSettings />
       </HSection>
 

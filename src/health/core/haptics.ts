@@ -19,6 +19,11 @@ export const haptics = {
   success: () => run(() => Haptics.notification({ type: NotificationType.Success })),
   /** A firmer tap, for something that moves: the body sliding across, or the camera starting to zoom. */
   medium: () => run(() => Haptics.impact({ style: ImpactStyle.Medium })),
+  /** An alert you cannot miss with a hand on the phone or in a pocket: a run of firm taps, then a warning buzz. */
+  alert() {
+    for (let i = 0; i < 6; i++) window.setTimeout(() => haptics.medium(), i * 200);
+    window.setTimeout(() => run(() => Haptics.notification({ type: NotificationType.Warning })), 1300);
+  },
   /** A few light taps in a row, `gap` milliseconds apart: a swell, for a movement that has some length to it. */
   burst(count = 3, gap = 70) {
     for (let i = 0; i < count; i++) window.setTimeout(() => haptics.tap(), i * gap);

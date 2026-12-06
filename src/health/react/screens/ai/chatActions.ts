@@ -82,6 +82,11 @@ export function initialValues(a: Action): Record<string, string> {
   for (const f of fieldsFor(a)) {
     out[f.key] = f.key === 'timesText' ? (a as Extract<Action, { type: 'add_medication' }>).times.join(', ') : String(src[f.key] ?? '')
   }
+  if (a.type === 'log_meal') {
+    // the time the meal was eaten: what the person said, else now
+    const d = new Date()
+    out.when = a.when || `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
   return out
 }
 
@@ -94,7 +99,11 @@ export async function commitAction(type: Action['type'], v: Record<string, strin
     return x.trim()
   }
   if (type === 'log_meal') {
-    Food.addFood({ at: Date.now(), name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, source: via ?? 'chat' })
+    // the time the person said it was eaten, today; a time still to come means now
+    const t = /^(\d{1,2}):(\d{2})$/.exec(v.when ?? '')
+    const eaten = t ? new Date().setHours(Number(t[1]), Number(t[2]), 0, 0) : NaN
+    const at = Number.isFinite(eaten) && eaten <= Date.now() ? eaten : Date.now()
+    Food.addFood({ at, name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, source: via ?? 'chat' })
   } else if (type === 'remember') {
     addMemory(MEMORY_KINDS.some((k) => k.id === v.kind) ? (v.kind as MemoryKind) : 'lifestyle', need(v.text, 'a line'))
   } else if (type === 'add_medication') {

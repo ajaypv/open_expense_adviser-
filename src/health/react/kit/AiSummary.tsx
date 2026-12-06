@@ -8,20 +8,21 @@ import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
 import { app } from '../../core/store'
 import { DEMO, errText } from '../../core/util'
-import { apiKey } from '../../data/gemini'
+import { apiKey, chatKey } from '../../data/gemini'
 import type { AppData } from '../../data/health'
 import { REGION } from '../../data/nutrients'
 import type { RegionId } from '../../data/nutrients'
 import { cachedSummary, clearSummary, makeSummary } from '../../data/summary'
 import type { Insight, Stored } from '../../data/summary'
 import { HealthIcon } from '../../ui/HealthIcon'
+import { aiError } from '../food/aiError'
 import { HButton, HSheet } from '../ui'
 import { AiCharts } from './AiCharts'
 import { KitCard } from './primitives'
 import { Ring } from './Ring'
 import { STATUS_TONE } from './tones'
 
-const NOTICE = 'When you ask for a summary, today’s numbers (steps, sleep, heart, oxygen, stress, meals and medicine names, not your location) are sent to Google Gemini with your own key. On the free tier Google may use them to improve its products.'
+const NOTICE = 'When you ask for a summary, today’s numbers (steps, sleep, heart, oxygen, stress, meals and medicine names, not your location) are sent to the AI model you set up (Google Gemini or the Vercel AI Gateway) with your own key, as the coach chat does. On Gemini’s free tier Google may use them to improve its products.'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -125,7 +126,7 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
 
   const run = useCallback(async () => {
     if (busy.current) return
-    const key = apiKey.get()
+    const key = chatKey()
     if (!key && !DEMO) {
       setView({ state: 'key', stored: null, error: '' })
       return
@@ -141,7 +142,7 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
       requestRefresh()
     } catch (e) {
       busy.current = false
-      setView({ state: 'idle', stored: null, error: errText(e) })
+      setView({ state: 'idle', stored: null, error: aiError(e) })
     }
   }, [data])
 
@@ -180,7 +181,7 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
         )}
         {view.state === 'key' ? (
           <>
-            <p className="mt-2 text-sm text-ink-2">Add your Gemini key to use the summary. It is saved only on this phone.</p>
+            <p className="mt-2 text-sm text-ink-2">Add your Gemini key (or an AI Gateway key under More) to use the summary. It is saved only on this phone.</p>
             <KeyBox done={() => void run()} />
           </>
         ) : (
@@ -194,7 +195,7 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
               </HButton>
             </div>
             <p className="mt-3 text-sm text-ink-2">
-              {DEMO && !apiKey.get()
+              {DEMO && !chatKey()
                 ? 'Demo preview: this sample summary is created locally; no health information is sent to Google.'
                 : NOTICE}
             </p>

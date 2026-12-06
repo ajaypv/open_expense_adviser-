@@ -11,7 +11,7 @@ import { DEMO, dayKey } from '../core/util';
 import { assess } from './gaps';
 import { buildExport } from './export';
 import { ctxOn, scopeExport } from './aiContext';
-import { askJson, GeminiError } from './gemini';
+import { askParsed, GeminiError } from './gemini';
 import type { AppData } from './health';
 import { computeScores } from './layers';
 import { REGIONS } from './nutrients';
@@ -24,6 +24,7 @@ import { WATER_GOAL, waterOn } from './water';
 import { weightEntries, weightGoal } from './weight';
 import { HABITS, answersOn } from './checkin';
 import { bodyAge, vitality } from './vitality';
+import { fieldOf, fmt, latestScan } from './bodyScan';
 
 export interface AreaTag { region: RegionId; level: 'good' | 'watch'; note: string; tip: string; /** 2 to 4 words, shown beside the part on the body. */ short: string }
 /** One food or one kind of movement from today: what the body uses it for and how it is affecting you now. */
@@ -31,8 +32,12 @@ export interface Insight { name: string; uses: string; effect: string }
 export interface Summary {
   food: Insight[];
   exercise: Insight[];
-  /** 0 to 100: how the day is going overall. */
+  /** 0 to 100: how the day is going overall, from all the activity and data there is. */
   score: number | null;
+  /** How each area did (movement, sleep, food, water, heart and stress, medicines), with a few words on why. */
+  scoreParts?: { name: string; score: number; note: string }[];
+  /** The AI's estimate of the body's age, from the watch readings, for the age the person gave (`age`); what moved it, each in years (negative is younger). */
+  bodyAge?: { years: number; age: number; factors: { name: string; years: number; note: string }[] } | null;
   headline: string;
   today: string;
   wins: string[];
@@ -83,6 +88,12 @@ export function aboutMe(d: AppData): string[] {
   if (goal !== null) lines.push(`- Weight goal: ${goal} kg.`);
   const logged = body ? weightEntries().slice(-5) : [];
   if (logged.length) lines.push(`- Weights I typed in: ${logged.map((e) => `${e.day} ${e.kg} kg`).join(', ')}.`);
+  const scan = body ? latestScan() : null;
+  if (scan) {
+    const keys = ['bmi', 'bodyFat', 'muscleRate', 'visceralFat', 'metabolicAge', 'bodyScore'] as const;
+    const said = keys.flatMap((k) => (scan.values[k] === undefined ? [] : [`${fieldOf(k).label.toLowerCase()} ${fmt(k, scan.values[k] as number)}${fieldOf(k).unit ? ` ${fieldOf(k).unit}` : ''}`]));
+    if (said.length) lines.push(`- Latest smart-scale body scan (${scan.day}, the scale's own estimates): ${said.join(', ')}.`);
+  }
   if (ctxOn('food')) {
     const kcal = calorieGoal();
     const m = macroTargets(kcal);
@@ -104,10 +115,10 @@ export function aboutMe(d: AppData): string[] {
   return ['', '## About me and my goals (what I told the app, and the app\'s own figures)', ...lines];
 }
 
-/** Everything the model is shown, as plain text. No name, no coordinates, no place names. */
+/** Everything the model is shown, as plain text. No name and no coordinates. Place names and times are included when place tracking is on and the Places switch is on. */
 export function summaryContext(d: AppData): string {
   const out: string[] = [];
-  if (app.exportData) out.push(buildExport(scopeExport(app.exportData), 'text', { ask: false, places: false }));
+  if (app.exportData) out.push(buildExport(scopeExport(app.exportData), 'text', { ask: false, places: true }));
 
   const w = ctxOn('activity') ? currentWalking() : null;
   if (w) {
@@ -148,13 +159,15 @@ Rules:
 - "food" has one entry for each meal or food logged TODAY (at most 5; merge small ones): name is the food, uses is what the body uses it for (for example "protein repairs muscle", "fibre feeds gut bacteria"), effect is how it is likely affecting the user today given the rest of their day (energy, fullness, recovery, sleep later). Empty array if nothing was logged today.
 - "exercise" has one entry for each workout or main movement TODAY (walking counts, at most 4): name is the activity with its size (for example "Walk, 3,511 steps"), uses is what it works or trains (muscles, heart, joints), effect is how it is affecting the user now (heart rate, calorie burn, mood, recovery). Empty array if nothing happened yet.
 - Keep each uses and effect under 90 characters, general and educational, never a diagnosis.
-- "score" is a whole number 0 to 100 for how the day is going overall: steps against goal, sleep against 7h 30m, food logged against the calorie goal, and calm heart and stress. 80+ is a good day, 50 to 79 is mixed, under 50 needs care. Base it only on data that exists.
-Reply with ONLY JSON, no markdown: {"score":number,"food":[{"name":string,"uses":string,"effect":string}],"exercise":[{"name":string,"uses":string,"effect":string}],"headline":string,"today":string,"wins":string[] (0 to 3),"watch":string[] (0 to 3),"todo":string[] (exactly 3 concrete things for the rest of today or tomorrow),"areas":[{"region":string,"level":"watch"|"good","note":string,"tip":string}]}`;
+- "score" is a whole number 0 to 100 for how the day is going overall, from ALL the activity and data there is, not one part: movement (steps against goal, workouts, time sitting at one place), sleep against 7h 30m, food logged against the calorie goal and protein, water against the goal, calm heart and stress, medicines taken as planned, the check-in habits, and the weight or body-scan trend. Give each part with data a fair share and leave out a part with no data instead of guessing it. 80+ is a good day, 50 to 79 is mixed, under 50 needs care. Base it only on data that exists.
+- "scoreParts" lists the parts that made the score, 3 to 6 of them, only those with data: name is one or two words (Movement, Sleep, Food, Water, Heart, Medicines, Body), score is 0 to 100 for that part, note is under 50 characters saying why (for example "5,100 of 8,000 steps").
+- "bodyAge" is your estimate of the age of my body, in whole years, only when my age is given above and there is enough to go on (resting heart rate, fitness or VO2 max, steps and workouts, sleep, weight, the body scan); otherwise null. Start from my real age and move it by what the data shows, never more than 12 years either way. "factors" lists 2 to 4 things that moved it: name is one or two words (Heart, Fitness, Activity, Sleep, Weight), years is a whole number of years it moved the estimate (negative is younger, positive is older), note is under 50 characters saying why. It is a rough estimate, not a medical result.
+Reply with ONLY JSON, no markdown: {"score":number,"scoreParts":[{"name":string,"score":number,"note":string}],"bodyAge":{"years":number,"factors":[{"name":string,"years":number,"note":string}]}|null,"food":[{"name":string,"uses":string,"effect":string}],"exercise":[{"name":string,"uses":string,"effect":string}],"headline":string,"today":string,"wins":string[] (0 to 3),"watch":string[] (0 to 3),"todo":string[] (exactly 3 concrete things for the rest of today or tomorrow),"areas":[{"region":string,"level":"watch"|"good","note":string,"tip":string}]}`;
 
 const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const list = (v: unknown, n: number, max = 130) => (Array.isArray(v) ? v : []).map((x) => str(x, max)).filter(Boolean).slice(0, n);
 
-export function parseSummary(text: string): Summary {
+export function parseSummary(text: string, age: number | null = null): Summary {
   const a = text.indexOf('{');
   const b = text.lastIndexOf('}');
   let o: any;
@@ -168,13 +181,21 @@ export function parseSummary(text: string): Summary {
   }
   const ins = (v: unknown, n: number): Insight[] => (Array.isArray(v) ? v : []).map((x: any) => ({ name: str(x?.name, 60), uses: str(x?.uses, 110), effect: str(x?.effect, 120) })).filter((x) => x.name && (x.uses || x.effect)).slice(0, n);
   const sc = Number(o.score);
-  const s: Summary = { food: ins(o.food, 5), exercise: ins(o.exercise, 4), score: Number.isFinite(sc) ? Math.min(100, Math.max(0, Math.round(sc))) : null, headline: str(o.headline, 120), today: str(o.today, 420), wins: list(o.wins, 3), watch: list(o.watch, 3), todo: list(o.todo, 3), areas: areas.slice(0, 4) };
+  const scoreParts = (Array.isArray(o.scoreParts) ? o.scoreParts : [])
+    .map((x: any) => ({ name: str(x?.name, 24), score: Math.min(100, Math.max(0, Math.round(Number(x?.score)))), note: str(x?.note, 60) }))
+    .filter((x: { name: string; score: number }) => x.name && Number.isFinite(x.score))
+    .slice(0, 6);
+  const by = Math.round(Number(o.bodyAge?.years));
+  const bodyAge = age !== null && Number.isFinite(by) && by >= 10 && by <= 110
+    ? { years: Math.min(age + 12, Math.max(age - 12, by)), age, factors: (Array.isArray(o.bodyAge?.factors) ? o.bodyAge.factors : []).map((x: any) => ({ name: str(x?.name, 24), years: Math.max(-12, Math.min(12, Math.round(Number(x?.years)))), note: str(x?.note, 60) })).filter((x: { name: string; years: number }) => x.name && Number.isFinite(x.years)).slice(0, 4) }
+    : null;
+  const s: Summary = { food: ins(o.food, 5), exercise: ins(o.exercise, 4), bodyAge, score: Number.isFinite(sc) ? Math.min(100, Math.max(0, Math.round(sc))) : null, scoreParts, headline: str(o.headline, 120), today: str(o.today, 420), wins: list(o.wins, 3), watch: list(o.watch, 3), todo: list(o.todo, 3), areas: areas.slice(0, 4) };
   if (!s.headline || !s.today) throw new GeminiError('Could not read the summary. Try again.', 0);
   return s;
 }
 
 export async function makeSummary(key: string, d: AppData): Promise<Stored> {
-  const summary = DEMO && !key ? await demoSummary() : parseSummary(await askJson(key, [{ text: `${RULES}\n\nToday is ${new Date().toDateString()}, ${pad(new Date().getHours())}:${pad(new Date().getMinutes())} now.\n\n${summaryContext(d)}` }]));
+  const summary = DEMO && !key ? await demoSummary() : (await askParsed(key, [{ text: `${RULES}\n\nToday is ${new Date().toDateString()}, ${pad(new Date().getHours())}:${pad(new Date().getMinutes())} now.\n\n${summaryContext(d)}` }], true, (text) => parseSummary(text, ctxOn('body') ? myAge() : null))).value;
   const stored: Stored = { day: dayKey(new Date()), at: Date.now(), summary };
   try { localStorage.setItem(KEY, JSON.stringify(stored)); } catch { /* not kept */ }
   paintTags(summary);
@@ -185,6 +206,13 @@ async function demoSummary(): Promise<Summary> {
   await new Promise((r) => setTimeout(r, 900));
   return {
     score: 68,
+    scoreParts: [
+      { name: 'Movement', score: 74, note: '3,500 steps, 74% of goal' },
+      { name: 'Sleep', score: 62, note: '5 h 40 m, under your 7 h 30 m' },
+      { name: 'Food', score: 66, note: 'logged, protein a little low' },
+      { name: 'Water', score: 55, note: '0.8 L of 2 L so far' },
+      { name: 'Heart', score: 82, note: 'resting rate steady' },
+    ],
     food: [
       { name: 'Eggs and toast', uses: 'Protein repairs muscle, carbs refill energy.', effect: 'Steady energy this morning and a good start on protein.' },
       { name: 'Rice and dal', uses: 'Carbs fuel the walk, lentils add protein and fibre.', effect: 'Filling, though protein is still under target for the day.' },

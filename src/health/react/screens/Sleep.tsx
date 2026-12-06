@@ -1,12 +1,13 @@
 /**
- * Sleep: the hero (last night against the target, and the last nights), tonight's sleep need, what affects sleep, then last night in
- * detail: the stages, the score, and the earlier nights. With no sleep it says what to do.
+ * Sleep: last night in detail (the night on a clock face, the duration, the schedule, the stages and the heart rate), then the sleep score
+ * in the same flat layout. A row of chips on the night picks an earlier one, so there is no separate list of nights. With no sleep it says
+ * what to do.
  */
-import { fmtMinutes } from '../../data/metrics'
-import { AccessNote, ImpactsCard, Note, Section, SectionHero, SleepInsightCard, SleepList, SleepNeedCard, Sub } from '../kit'
+import { AccessNote, Note, Section } from '../kit'
 import { useHealth } from '../HealthProvider'
-import { ScreenFrame, Stack } from './sections/ScreenFrame'
+import { ScreenFrame } from './sections/ScreenFrame'
 import { NightDetail } from './sleep/NightDetail'
+import { SleepScore } from './sleep/SleepScore'
 
 export default function SleepScreen() {
   const { data: d } = useHealth()
@@ -26,27 +27,15 @@ export default function SleepScreen() {
     )
   }
 
-  const avg = d.sleep.reduce((a, s) => a + s.asleepMinutes, 0) / d.sleep.length
   return (
     <ScreenFrame>
-      <Stack>
-        <SectionHero kind="sleep" data={d} />
-        <SleepNeedCard data={d} />
-        <ImpactsCard data={d} />
-      </Stack>
       <Section slug="sleep" title="Last night in detail">
         <div className="col-span-2">
           <NightDetail sessions={d.sleep} />
         </div>
-        <SleepInsightCard data={d} />
-        {d.sleep.length > 1 && (
-          <>
-            <Sub className="col-span-2">{`Average ${fmtMinutes(avg)} over ${d.sleep.length} sessions`}</Sub>
-            <div className="col-span-2">
-              <SleepList sessions={d.sleep} />
-            </div>
-          </>
-        )}
+        <div className="col-span-2">
+          <SleepScore data={d} />
+        </div>
       </Section>
     </ScreenFrame>
   )

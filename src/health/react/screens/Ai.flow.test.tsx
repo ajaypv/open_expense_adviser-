@@ -46,11 +46,11 @@ describe('The Coach page', () => {
     expect(screen.getByText(/Using your Gemini key for chat and meal photos/)).toBeInTheDocument()
   })
 
-  it('explains that an AI Gateway key does not power the daily summary', () => {
+  it('says an AI Gateway key is in use, and does not say the summary needs a Gemini key (it goes through the gateway too)', () => {
     localStorage.setItem('h2ai.gateway.key', 'vck_test')
     mount()
     expect(screen.getByText(/Chat and meal photos use your Vercel AI Gateway key/)).toBeInTheDocument()
-    expect(screen.getByText('Your AI Gateway key works for chat, but this summary needs a Gemini key.')).toBeInTheDocument()
+    expect(screen.queryByText(/this summary needs a Gemini key/)).not.toBeInTheDocument()
   })
 
   it('opens the chat from the main action, the two tiles and each suggested question', async () => {

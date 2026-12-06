@@ -1,17 +1,12 @@
 /**
- * What Heart, Sleep and Activity have in common: the range switch on top, then the cards. `Stack` holds the cards that sit above the
- * titled sections (the hero and the health monitor), a little closer together than the sections are.
+ * What Heart, Sleep and Activity have in common. `ScreenFrame` wraps their cards (the time range switch that used to sit on top is gone:
+ * the screens read what they need). `Stack` holds the cards that sit above the titled sections (the hero and the health monitor), a
+ * little closer together than the sections are.
  */
 import type { ReactNode } from 'react'
-import { RangeSwitch } from './RangeSwitch'
 
 export function ScreenFrame({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <RangeSwitch />
-      {children}
-    </>
-  )
+  return <>{children}</>
 }
 
 export function Stack({ children }: { children: ReactNode }) {

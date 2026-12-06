@@ -80,14 +80,16 @@ describe('Coach: first-run note and the photo menu', () => {
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
   })
 
-  it('can save the conversation once there is one, and not before', async () => {
+  it('has Earlier chats in the header, New chat once there is a conversation, and no download button', async () => {
     key()
     fakeGemini([reply('A rough estimate for that meal.', [EGGS])])
     const user = await open()
-    expect(screen.queryByRole('button', { name: 'Save this chat' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Earlier chats' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Message'), 'I had two eggs and toast')
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(await screen.findByRole('button', { name: 'Save this chat' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'New chat' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save this chat' })).not.toBeInTheDocument()
   })
 
   it('offers the camera and the gallery from one button, and no PDF', async () => {
@@ -121,7 +123,7 @@ describe('Coach', () => {
     expect(within(card).getByLabelText('Calories')).toHaveValue(320)
     await user.clear(within(card).getByLabelText('Calories'))
     await user.type(within(card).getByLabelText('Calories'), '350')
-    await user.click(within(card).getByRole('button', { name: 'Save' }))
+    await user.click(within(card).getByRole('button', { name: 'Save meal' }))
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
     expect(Food.foodEntries()[0]).toMatchObject({ name: 'Two eggs and toast', kcal: 350, protein: 18, source: 'chat' })
 
@@ -129,6 +131,25 @@ describe('Coach', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('sheet:chat')
     await user.click(screen.getByRole('button', { name: 'View food log' }))
     expect(screen.getByTestId('where')).toHaveTextContent('sheet:food')
+  })
+
+  it('saves a meal at the time it was eaten, and needs calories (offering to work them out from the macros)', async () => {
+    key()
+    fakeGemini([reply('Here you go.', [{ type: 'log_meal', name: 'Chicken biryani', calories: 0, protein_g: 30, carbs_g: 70, fat_g: 40, when: '00:01' }])])
+    const user = await open()
+    await user.type(screen.getByLabelText('Message'), 'biryani{Enter}')
+    const card = await screen.findByRole('form', { name: 'Log a meal' })
+    expect(within(card).getByLabelText('Time eaten')).toHaveValue('00:01')
+    // the app already worked 760 out from the macros; clearing it shows the guard
+    expect(within(card).getByLabelText('Calories')).toHaveValue(760)
+    await user.clear(within(card).getByLabelText('Calories'))
+    expect(within(card).getByRole('button', { name: 'Save meal' })).toBeDisabled()
+    await user.click(within(card).getByRole('button', { name: 'Use 760 from the macros' }))
+    expect(within(card).getByLabelText('Calories')).toHaveValue(760)
+    await user.click(within(card).getByRole('button', { name: 'Save meal' }))
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    const at = new Date(Food.foodEntries()[0].at)
+    expect([at.getHours(), at.getMinutes()]).toEqual([0, 1])
   })
 
   it('offers no food log button for a medicine that was saved', async () => {

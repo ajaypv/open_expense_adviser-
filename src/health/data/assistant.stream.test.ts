@@ -57,6 +57,34 @@ describe('what a finished answer means', () => {
     expect(parseStreamed(`Logged.\n${ACTIONS_MARK}\n${one}\n{"type":"mark_dose_taken","name":"Vitamin D"}`).actions).toHaveLength(2)
     expect(parseStreamed(`Logged.\n${ACTIONS_MARK}\n{"actions":[${one}]}`).actions).toHaveLength(1)
   })
+  it('reads the actions when the model leaves the marker out and writes the JSON right after its words', () => {
+    const one = '{"type":"log_meal","name":"Chicken biryani with raita","calories":800,"protein_g":30,"carbs_g":70,"fat_g":40,"when":"11:45"}'
+    for (const text of [`Logged for lunch. ${one}`, `Logged for lunch.\n${one}`, `Logged for lunch.\n\`\`\`json\n[${one}]\n\`\`\``]) {
+      const r = parseStreamed(text)
+      expect(r.reply).toBe('Logged for lunch.')
+      expect(r.actions).toMatchObject([{ type: 'log_meal', name: 'Chicken biryani with raita', calories: 800, when: '11:45' }])
+    }
+    expect(liveReply(`Logged for lunch. ${one}`)).toBe('Logged for lunch.')
+    expect(liveReply('Logged for lunch. {"ty')).toBe('Logged for lunch.')
+    expect(liveReply('Logged for lunch.\n```json\n[{"type":"log')).toBe('Logged for lunch.')
+    expect(liveReply('Eat {fresh} fruit [today]')).toBe('Eat {fresh} fruit [today]')
+  })
+  it('reads an action written as its name followed by its fields, with or without the marker', () => {
+    const fields = '{ "name": "Chicken biryani with raita", "calories": 800, "protein_g": 40, "carbs_g": 80, "fat_g": 35, "when": "11:45" }'
+    const words = 'A good lunch.\n\nAvoid: too much oil.'
+    for (const text of [`${words}\n\nlog_meal ${fields}`, `${words}\n\nlog_meal ${fields}\n${ACTIONS_MARK}\n[]`, `${words}\n\nlog_meal ${fields}\n${ACTIONS_MARK}\n[${fields.replace('{', '{"type":"log_meal",')}]`]) {
+      const r = parseStreamed(text)
+      expect(r.reply).toBe(words)
+      expect(r.actions).toMatchObject([{ type: 'log_meal', name: 'Chicken biryani with raita', calories: 800, when: '11:45' }])
+    }
+    expect(liveReply(`${words}\n\nlog_meal `)).toBe(words)
+    expect(liveReply(`${words}\n\nlog_meal { "na`)).toBe(words)
+  })
+  it('works out the calories from the macros when the model leaves them out, and reads "kcal"', () => {
+    const macros = parseStreamed(`Ok.\n${ACTIONS_MARK}\n[{"type":"log_meal","name":"Biryani","protein_g":30,"carbs_g":70,"fat_g":40,"when":""}]`)
+    expect(macros.actions).toMatchObject([{ calories: 760, protein: 30, carbs: 70, fat: 40 }])
+    expect(parseStreamed(`Ok.\n${ACTIONS_MARK}\n[{"type":"log_meal","name":"Biryani","kcal":800}]`).actions).toMatchObject([{ calories: 800 }])
+  })
   it('still reads the old JSON shape', () => {
     expect(parseStreamed('{"reply":"Done.","actions":[]}').reply).toBe('Done.')
   })

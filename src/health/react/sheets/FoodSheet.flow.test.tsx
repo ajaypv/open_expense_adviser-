@@ -33,7 +33,7 @@ describe('Food: describing a meal to the Coach', () => {
     const user = userEvent.setup()
     render(<Shell open="food" />)
     await screen.findByRole('heading', { name: 'Food' })
-    await user.click(screen.getByRole('button', { name: /Tell the Coach what you ate/ }))
+    await user.click(screen.getByRole('button', { name: /tell the Coach what you ate/i }))
     expect(await screen.findByRole('heading', { name: 'Coach' })).toBeInTheDocument()
   })
 })
@@ -124,8 +124,9 @@ describe('Food: the Gemini key', () => {
     expect(localStorage.getItem('h2ai.gemini.key')).toBe('abc')
     expect(localStorage.getItem('h2ai.gemini.model')).toBe('gemini-x')
     expect(await screen.findByText('Key saved. Now add a photo or description.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Estimate from photo' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove key' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Take photo')).toBeInTheDocument()
+    // the key is changed or removed under More, not on the food page
+    expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
   })
 
   it('sends the person to More from the key box', async () => {
@@ -137,15 +138,12 @@ describe('Food: the Gemini key', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('tab:more sheet:none')
   })
 
-  it('removes the key from the phone', async () => {
+  it('has no key settings on the food page any more (they are under More)', async () => {
     key()
-    const user = userEvent.setup()
     render(<Shell open="food" />)
     await screen.findByRole('heading', { name: 'Food' })
-    await user.click(screen.getByRole('button', { name: 'Remove key' }))
-    expect(localStorage.getItem('h2ai.gemini.key')).toBeNull()
-    expect(toasts.map((t) => t.message)).toContain('Key removed from this phone')
-    expect(screen.getByRole('button', { name: 'Add Gemini key' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Food settings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
   })
 })
 
@@ -156,8 +154,8 @@ describe('Food: a meal from a photo', () => {
     const user = userEvent.setup()
     render(<Shell open="food" />)
     await screen.findByRole('heading', { name: 'Food' })
-    await user.click(screen.getByRole('button', { name: 'Estimate from photo' }))
-    expect(screen.getByText('Take or choose a photo first.')).toBeInTheDocument()
+    // before there is a photo there is only the two ways to get one, and no estimate button
+    expect(screen.queryByRole('button', { name: 'Estimate from photo' })).not.toBeInTheDocument()
 
     await user.upload(screen.getByLabelText('Choose photo'), new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
     expect(await screen.findByAltText('Photo of your food')).toBeInTheDocument()

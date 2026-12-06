@@ -31,8 +31,8 @@ function Slide({ card: c, live }: { card: DeckCard; live: boolean }) {
   return (
     <LiveContext.Provider value={live}>
     <div
-      className="h-full overflow-y-auto overscroll-contain rounded-3xl p-4 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.25)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      style={{ background: `linear-gradient(180deg, color-mix(in oklab, ${c.hue} 16%, var(--surface-2)) 0%, var(--surface-2) 46%)` }}
+      className="h-full overflow-y-auto overscroll-contain rounded-3xl p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={{ background: `color-mix(in oklab, ${c.hue} 9%, var(--surface-2))` }}
     >
       <div data-deck-body>
       <div className="flex items-center gap-3">

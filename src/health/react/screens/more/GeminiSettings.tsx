@@ -38,7 +38,7 @@ export function GeminiSettings() {
       {has && modelOverride.get() && <Small>{`Model: ${modelOverride.get()}`}</Small>}
       <div className="mt-2">
         <Small>
-          Calories are estimated, and the chat and the day&rsquo;s summary are written, by Google Gemini with your own free API key from aistudio.google.com/apikey, saved only on this phone. On the free plan Google may use what you send, including photos, to improve its products, and people may read it, so avoid photos of other people or anything private. Estimates are approximate.
+          Calories are estimated, and the chat and the day&rsquo;s summary are written, by Google Gemini with your own free API key from aistudio.google.com/apikey, saved only on this phone. On the free plan Google may use what you send, including photos, to improve its products, and people may read it, so avoid photos of other people or anything private. Calorie estimates from a photo or a description are approximate. The photos of your meals are kept only on this phone.
         </Small>
       </div>
       {editing ? (

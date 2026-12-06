@@ -2,10 +2,15 @@ import { Suspense, lazy, useId, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { BTN, CARD } from '@/lib/look'
+import { app } from '../../../core/store'
+import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
+import { DEMO, errText } from '../../../core/util'
+import { chatKey } from '../../../data/gemini'
 import type { AppData } from '../../../data/health'
 import { myAge, setMyAge, validAge } from '../../../data/profile'
-import { bodyAge, vitality } from '../../../data/vitality'
+import { cachedSummary, makeSummary } from '../../../data/summary'
+import { bodyAge, scoreWord, vitality, type BodyAge } from '../../../data/vitality'
 
 const Ball = lazy(() => import('@/components/CrystalizedBall'))
 
@@ -40,8 +45,44 @@ export function VitalityCard({ data }: { data: AppData }) {
   const webgl = useMemo(canDraw, [])
   const still = useMemo(calm, [])
 
-  const v = useMemo(() => vitality(data), [data])
-  const bio = useMemo(() => (age === null ? null : bodyAge(data, age)), [data, age])
+  const calc = useMemo(() => vitality(data), [data])
+  const local = useMemo(() => (age === null ? null : bodyAge(data, age)), [data, age])
+
+  // The AI's score for today, from everything logged (steps, workouts, sleep, food, water, heart, medicines, body); until there is one, the
+  // phone's own blend of sleep, recovery and steps.
+  const [stored, setStored] = useState(() => cachedSummary())
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const aiScore = stored?.summary.score ?? null
+  // The body age the AI worked out, when it was for the age that is saved now; until there is one, the phone's own estimate.
+  const aiBio = age !== null && stored?.summary.bodyAge?.age === age ? stored.summary.bodyAge : null
+  const bio: (BodyAge & { ai: boolean }) | null = aiBio && age !== null
+    ? { years: aiBio.years, younger: age - aiBio.years, factors: aiBio.factors.map((f) => ({ name: f.name, years: f.years, text: f.note })), ai: true }
+    : local && { ...local, ai: false }
+  const aiParts = stored?.summary.scoreParts ?? []
+  const v =
+    aiScore !== null
+      ? { score: aiScore, word: scoreWord(aiScore), parts: aiParts.length ? aiParts.map((p) => ({ name: p.name, score: p.score, text: p.note })) : calc.parts }
+      : calc
+
+  async function scoreWithAi() {
+    const key = chatKey()
+    if (!key && !DEMO) {
+      setProblem('Add an AI Gateway or Gemini key under More to get the AI score.')
+      return
+    }
+    haptics.tap()
+    setBusy(true)
+    setProblem('')
+    try {
+      setStored(await makeSummary(key, app.data ?? data))
+      requestRefresh()
+    } catch (e) {
+      setProblem(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const save = () => {
     const n = Math.round(Number(draft))
@@ -58,7 +99,7 @@ export function VitalityCard({ data }: { data: AppData }) {
       <CardContent className="px-4">
         <p className="text-[0.9375rem] text-ink-2">Overall score</p>
 
-        <div className="relative mt-2 h-[236px] overflow-hidden rounded-2xl bg-[#0b1512]" role="img" aria-label={v.score === null ? 'No overall score yet' : `Overall score ${v.score} out of 100, ${v.word}`}>
+        <div className="relative mt-2 h-[236px] overflow-hidden rounded-2xl bg-[#0b1512]" role="img" aria-busy={busy} aria-label={busy ? 'The AI is working out your score' : v.score === null ? 'No overall score yet' : `Overall score ${v.score} out of 100, ${v.word}`}>
           {webgl && (
             <Suspense fallback={null}>
               <Ball
@@ -89,16 +130,16 @@ export function VitalityCard({ data }: { data: AppData }) {
           )}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-center [text-shadow:0_0_10px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.7)]">
             <div>
-              <div className="num text-[3.5rem] font-semibold leading-none tracking-tight text-white">{v.score ?? '–'}</div>
-              <div className="mt-1.5 text-[0.9375rem] font-medium text-white/85">{v.word}</div>
+              <div className={`num text-[3.5rem] font-semibold leading-none tracking-tight text-white ${busy ? 'ai-shimmer ai-shimmer-dark' : ''}`}>{v.score ?? '–'}</div>
+              <div className={`mt-1.5 text-[0.9375rem] font-medium text-white/85 ${busy ? 'ai-shimmer ai-shimmer-dark' : ''}`}>{busy ? 'Reading your day…' : v.word}</div>
             </div>
           </div>
         </div>
 
         {v.parts.length > 0 ? (
-          <ul className="mt-1 flex flex-wrap justify-center gap-2">
+          <ul className={`mt-1 flex flex-wrap justify-center gap-2 transition-opacity ${busy ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
             {v.parts.map((p) => (
-              <li key={p.name} className="rounded-full bg-surface-2 px-3 py-1.5 text-[0.8125rem] text-ink-2">
+              <li key={p.name} title={p.text} className="rounded-full bg-surface-2 px-3 py-1.5 text-[0.8125rem] text-ink-2">
                 {p.name} <b className="num font-semibold text-ink">{p.score}</b>
               </li>
             ))}
@@ -107,8 +148,22 @@ export function VitalityCard({ data }: { data: AppData }) {
           <p className="mt-1 text-center text-[0.9375rem] text-ink-2">Sleep, recovery and steps make this score. It appears once your watch shares them.</p>
         )}
 
+        <div className="mt-3 text-center">
+          <p className="text-[0.8125rem] leading-snug text-ink-2">
+            {aiScore !== null ? 'Scored by the AI from everything you logged today: movement, sleep, food, water, heart and medicines. It also estimates your body age.' : 'This blends sleep, recovery and steps. The AI can score the whole day and estimate your body age from everything you logged.'}
+          </p>
+          <Button variant="secondary" className={`${BTN} mt-2`} onClick={() => void scoreWithAi()} disabled={busy}>
+            {busy ? 'Updating score and body age…' : aiScore !== null ? 'Update score and body age' : 'Score my day with AI'}
+          </Button>
+          {problem && (
+            <p role="alert" className="mt-2 text-sm text-critical">
+              {problem}
+            </p>
+          )}
+        </div>
+
         <div className="mt-5 border-t border-line pt-4">
-          <p className="text-[0.9375rem] text-ink-2">Body age</p>
+          <p className="text-[0.9375rem] text-ink-2">{bio?.ai ? 'Body age, by the AI' : 'Body age'}</p>
           {age === null || editing ? (
             <div className="mt-1">
               <label htmlFor={ageId} className="text-[0.9375rem] text-ink">
@@ -137,9 +192,9 @@ export function VitalityCard({ data }: { data: AppData }) {
             </div>
           ) : bio ? (
             <>
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <span className="num text-[2.25rem] font-semibold leading-none tracking-tight text-ink">{bio.years}</span>
-                <span className="text-[1.0625rem] text-ink">
+              <div className="mt-0.5 flex items-baseline gap-2" aria-busy={busy}>
+                <span className={`num text-[2.25rem] font-semibold leading-none tracking-tight text-ink ${busy ? 'ai-shimmer ai-shimmer-light' : ''}`}>{bio.years}</span>
+                <span className={`text-[1.0625rem] text-ink ${busy ? 'ai-shimmer ai-shimmer-light' : ''}`}>
                   {bio.younger > 0 ? `${years(bio.younger)} younger than you are` : bio.younger < 0 ? `${years(bio.younger)} older than you are` : 'the same as your age'}
                 </span>
               </div>
@@ -183,7 +238,7 @@ export function VitalityCard({ data }: { data: AppData }) {
               {`Your age: ${age}. Change`}
             </button>
           )}
-          <p className="mt-3 text-[0.8125rem] leading-snug text-ink-2">Estimates worked out from your watch readings. They are not a medical result.</p>
+          <p className="mt-3 text-[0.8125rem] leading-snug text-ink-2">{bio?.ai ? 'Estimated by the AI from your watch readings and what you logged. It is not a medical result.' : 'Estimates worked out from your watch readings. They are not a medical result.'}</p>
         </div>
       </CardContent>
     </Card>

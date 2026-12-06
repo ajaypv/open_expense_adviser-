@@ -96,17 +96,18 @@ describe('Customise Home storage', () => {
   })
 
   it('keeps an order and the hidden sections, and drops the hidden ones from the order shown', () => {
-    saveLayout({ order: ['brief', 'body', 'meals', 'pager', 'rings'], hidden: ['body'] })
-    expect(homeOrder()).toEqual(['brief', 'meals', 'pager', 'rings'])
+    saveLayout({ order: ['vitality', 'body', 'weight', 'pager', 'rings'], hidden: ['body'] })
+    expect(homeOrder()).toEqual(['vitality', 'weight', 'pager', 'rings'])
     resetLayout()
     expect(homeOrder()).toEqual(keys)
   })
 
   it('repairs what is saved: unknown names go, repeats go, sections added since are put at the end', () => {
-    localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify({ order: ['body', 'nonsense', 'body', 'rings'], hidden: ['nonsense', 'meals'] }))
+    localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify({ order: ['body', 'nonsense', 'body', 'rings'], hidden: ['nonsense', 'weight', 'meals'] }))
     const l = readLayout()
-    expect(l.order).toEqual(['body', 'rings', 'pager', 'brief', 'meals'])
-    expect(l.hidden).toEqual(['meals'])
+    expect(l.order).toEqual(['body', 'rings', 'vitality', 'pager', 'weight'])
+    // 'meals' was a section once and is dropped like any name that is not one now
+    expect(l.hidden).toEqual(['weight'])
   })
 
   it('falls back to the default when what is saved cannot be read', () => {

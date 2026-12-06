@@ -14,6 +14,7 @@ import { initReminders, syncReminders } from '../core/reminders'
 import { app } from '../core/store'
 import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
+import { startHeartWatch } from '../data/heartAlert'
 import { loadWalking } from '../data/walking'
 import { loadWeek } from '../data/week'
 import { makeExport } from '../data/makeExport'
@@ -139,6 +140,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         void initReminders()
+        startHeartWatch()
         // Place tracking resumes from the start if it was on, and the screens redraw as places are named.
         initPlaces(requestRefresh, toast)
         const availability = await Health.isAvailable()

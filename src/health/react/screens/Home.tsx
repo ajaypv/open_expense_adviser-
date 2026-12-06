@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useToday } from '../../../data/useToday'
 import { HomePager } from '../../../ui/HomePager'
-import { openHomeOn, showHomeView } from '../../../ui/homeView'
+import { openHomeOn, showHomeView, useHomeTabsSlot } from '../../../ui/homeView'
 import { dayKey } from '../../core/util'
 import { nextMilestone } from '../../data/milestones'
 import { stepGoal } from '../../data/walking'
@@ -16,19 +16,18 @@ import { useBodyDock } from '../body/bodyDock'
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { Note } from '../kit'
-import { DayBrief } from './home/DayBrief'
+import { DayLine } from './home/DayLine'
 import { FoodAndWater } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
 import { HomeHero } from './home/HomeHero'
 import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
-import { MealList } from './home/MealList'
 import { WeightCard } from './home/WeightCard'
 import { VitalityCard } from './home/VitalityCard'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
 import { OverviewReveal } from './home/OverviewReveal'
-import { homeUi, savedHomeView, saveHomeView, showBodyPart, streak, useHomeUi } from './home/homeData'
+import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
 import type { HomeView } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
 import './home/overview.css'
@@ -82,6 +81,7 @@ export default function HomeScreen() {
   const { day } = useHomeUi()
   const layout = useHomeLayout()
   const dockOpen = useBodyDock()
+  const slot = useHomeTabsSlot()
   const [deep, setDeep] = useState<DeepKind | null>(null)
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -100,11 +100,10 @@ export default function HomeScreen() {
   if (!data) return null
 
   const shown: Record<HomeKey, ReactNode> = {
-    rings: isToday ? <OverviewRings data={data} onOpen={setDeep} /> : null,
+    // The line of the day fills the space above the card, under the heading; on another day there is no line.
+    rings: isToday ? <OverviewRings data={data} onOpen={setDeep} lead={<DayLine data={data} />} /> : null,
     vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
-    brief: <DayBrief data={data} onArea={showBodyPart} />,
-    meals: <MealList />,
     weight: <WeightCard data={data} />,
     // The body is not in the list: it is at the very top, above the tabs, when it has not been hidden.
     body: null,
@@ -118,9 +117,13 @@ export default function HomeScreen() {
     showHomeView('overview')
   }
 
+  // The thumbnail has a row to itself under the tabs when the tabs are in the header; the heading shares that row.
+  const heading = showBody && !dockOpen && slot ? '-mt-14 flex min-h-14 w-[calc(100%-4.5rem)] flex-col justify-center' : 'mt-5'
+
   const overview = (
     <div className="health-overview">
-      <header className="mt-5">
+      {/* With the small body beside the tabs, the heading goes up beside it, on the row under the tabs (the figure is on the right, so the heading keeps clear of it). */}
+      <header className={heading}>
         <h1 className="text-[1.75rem] font-medium leading-tight tracking-tight text-ink">{isToday ? 'Today at a glance' : 'Day at a glance'}</h1>
         <time dateTime={dayKey(day)} className="mt-1 block text-[0.9375rem] text-ink-2">{overviewDate.format(day)}</time>
       </header>

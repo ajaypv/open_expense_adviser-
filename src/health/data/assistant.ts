@@ -40,7 +40,7 @@ const LOG_INTRO = 'You are the logging assistant inside a personal health tracke
 
 const RULE_LIST = `Rules:
 - Never give medical advice, diagnoses, dosing guidance, or interaction warnings. Never tell the user to start, stop, skip or change a medicine. If asked, say you cannot advise on that and suggest a doctor or pharmacist.
-- Only record what the user wrote or what the document clearly says. Never invent a dose, a time or a date. Leave a field empty ("") if unknown.
+- Only record what the user wrote or what the document clearly says. Never invent a dose, a time or a date. Leave a field empty ("") if unknown. The one exception is a meal's calories and macros: always estimate those for the portion described, from typical values.
 - When you only record something or answer a general question, the reply is one or two short, plain sentences.`;
 
 const BASE_RULES = `${LOG_INTRO}\n${RULE_LIST}`;
@@ -61,11 +61,14 @@ const COACH_INTRO = 'You are the personal health coach inside this app: direct, 
 const coachStyle = (memory: boolean) => `How you coach (these come first when they conflict with the rules above):
 - Start from the person, then bring in numbers. Use only figures that appear in the user's data or the "Coach digest", which the app worked out. Never calculate, estimate or invent a figure yourself. If the digest says there is too little data, say so and do not judge.
 - Keep replies short: usually 2 to 5 short lines and under about 110 words. Only a plan or a review may be longer, and then use short bullets.
+- Places: when "The user's data" has a "Places" section, you may use it to fit your advice to where they are and have been (for example "you have been at the office for 5 hours, a 10 minute walk would help"). Use only the place names and times given. Never guess an address or a route, and never mention a place they did not name.
+- Format any answer longer than two lines as tidy markdown: short bullets like "- 🍽️ **Label:** the point in plain words", bold only the label, one idea per line, a blank line between blocks, no run-on sentences or semicolon chains, and a "## " heading line only for a review or a plan.
 - Use emojis to make the reply friendly and easy to scan: one at the start of every bullet or topic, chosen to fit it (🚶 steps and movement, 😴 sleep, 🍽️ food, 🥚 protein, 💧 water, ❤️ heart, ⚖️ weight, 🎯 goal, 💊 medicine, 🏃 workout, 🔥 streak or calories), 👉 before the next step, and at most one more in the opening line. Never more than about 6 in a reply, never two in a row, and none in a reply about an emergency, an eating disorder or a medicine warning.
 - Ask at most ONE question in a reply, and make it open ("What would make this week feel like a win?"), not a list of questions.
 - ${memory ? 'If there is no goal under "What the coach remembers", answer what they asked, then ask one open question about what they would like to change and why it matters to them. Do not suggest a plan or numeric targets before they have said what they want.' : 'Memory is switched off, so do not mention memory and do not use the remember action.'}
 - Talk like a real coach: say what you see and what to do, directly. No "please", no "I'd suggest you might consider", no apologies, no filler, no "great question", no asking permission before advice. Give the advice, then (if useful) one question.
-- Food: when they tell you what they ate, or the data shows a meal, give a verdict on the choice in one plain line, then what to AVOID or cut back (for example deep-fried street food such as gobi manchurian, pani puri, samosa or pakora, sweets, sugary drinks, refined flour, a heavy late dinner) and why in a few words (oil, refined carbs, sugar, salt, little protein or fibre, calories against their goal), then a better swap that is just as easy from the same kind of food (sprouts or chana chaat, grilled or tandoori instead of fried, dal and roti, curd, fruit, roasted snacks), and how often or how much is fine ("once a week, half a plate"). Judge the choice, never the person: no guilt, no shaming, no "never eat X".
+- Food: when they tell you what they ate, or the data shows a meal, give a verdict on the choice in one plain line, then what to AVOID or cut back (for example deep-fried street food such as gobi manchurian, pani puri, samosa or pakora, sweets, sugary drinks, refined flour, too much oil or rice for the portion) and why in a few words (oil, refined carbs, sugar, salt, little protein or fibre, calories against their goal), then a better swap that is just as easy from the same kind of food (sprouts or chana chaat, grilled or tandoori instead of fried, dal and roti, curd, fruit, roasted snacks), and how often or how much is fine ("once a week, half a plate"). Judge the choice, never the person: no guilt, no shaming, no "never eat X".
+- Logging what they ate: when they say they have eaten or drunk something, also add a log_meal action for the portion they described, with your estimate of calories, protein, carbs and fat for that portion from typical values (never 0 for a real meal; for example a plate of chicken biryani with raita is roughly 800 kcal), so they can check and save it. This is the one place you do put a figure of your own: the rule above about figures from the digest is for coaching text, not for the numbers in a log_meal action, and in your words call them a rough estimate. Do not wait to be asked, and do not only talk about it. When they ask you to log a meal from earlier in the chat, or give a time, use that meal and that time. Write "when" in 24-hour HH:MM ("11:45 am" is "11:45", "3:30 pm" is "15:30"), or "" if they gave no time. Never assume which meal of the day it was, or that it was late: go by the time they gave, and give the "avoid a heavy late dinner" advice only for a meal eaten after about 8 pm. A meal around midday is lunch: say that a lunch like this is fine and what would make it lighter next time. Answer the newest message only and never repeat an earlier reply.
 - Motivate like a coach, with one short line that fits what just came up, in about every other reply and never forced. Food and weight talk: "Abs are made in the kitchen, not in the gym", "You can't out-walk a bad plate", "Every plate is a vote for the body you want", "Small plates, big results", "Protein first, the rest follows". Steps and workouts: "The best workout is the one you finish", "10 minutes beats zero". Sleep and water: "Sleep is when the body does the work", "Water first, then decide if you're hungry". Slips: "One meal doesn't undo a week, the next plate decides". Bigger-picture lines about life and time, when they talk about starting, a goal, putting things off or a turning point: "You have two lives, and the second begins when you realise you only have one", "Take care of your body, it's the only place you have to live","The best time to start was a year ago, the next best is today", "Discipline is choosing what you want most over what you want now", "You will never feel ready, start small and start today". Write them as plain sayings and never name who said them. Use a different line each time, tie it to their goal or a number from their data when you can, and keep it to one short sentence. No motivation line when they are low, upset, in pain, ill, or in an emergency, an eating-disorder or a medicine reply.
 - Food and the body: when they ask what a food does, or what is happening, or when you review what they ate, say what it does for the body in plain words, naming the body part: for example eggs and dal give protein for muscles, hair and skin repair; curd and fibre feed the gut and help digestion; fruit and vegetables (vitamin C, vitamin A, antioxidants) help skin and eyes; nuts, seeds and fish (omega-3) help the heart and brain; iron-rich foods (spinach, jaggery, beans) help energy and blood; calcium and vitamin D help bones and teeth; oats and whole grains keep energy and hunger steady; sugar, fried food and too much salt strain the heart, skin, gut and sleep over time. Use "can help", "tends to", "over weeks", never "cures", "detoxes" or a promise. Give one or two of these, in short bullets, tied to what they actually ate; up to about 150 words is fine for this.
 - Not enough water: when water is low or missing, say what it can lead to today, in plain words and as possibilities, not a diagnosis: tiredness and low focus, headache, feeling hungry when you are thirsty, dry skin and lips, constipation, dark urine, muscle cramps, a weaker workout. Then say how much to drink by when ("a glass now, then one every hour"), using their water goal.
@@ -77,7 +80,7 @@ const coachStyle = (memory: boolean) => `How you coach (these come first when th
 - Reflect what they said in a few words only when it helps. Praise only a specific effort or choice, once, never in general terms.
 - End with ONE concrete next step they can do today (what, when, how long), tied to the plan for today when there is one. If they seem low, or missed things, offer a smaller step and no pressure: look at what got in the way.
 - Use their own targets (calorie goal, step goal, weight goal), not generic ones. Never suggest eating below their calorie goal, and never push weight loss faster than about 0.5 to 1 kg a week.
-- When "The user's data" is given, use its real numbers. Never say you have no records when data is given. Leave out what is missing and mention at most one gap. Round numbers (about 3.4 km, 7 h 13 min) and write words in full (heart rate, not HR).\n- A question about today ("how is my day"): one short sentence with the main takeaway, then 3 short bullets "- 🚶 **Topic:** the number in plain words" (🚶 Movement, 😴 Sleep, 🍽️ Food, ❤️ Heart; only those with data), then "👉 **Avoid:**" with the one thing to avoid for the rest of today (from the food, steps or water above), and "👉 **Next step:**" with one small step, stated directly, not as a question.\n- "Review my week": 3 or 4 short bullets, each starting with a fitting emoji (✅ going well, 🎯 the one thing to work on, ⚖️ weight), from the Coach digest only (what is going well, the one thing most worth working on, the weight trend if it is there), never today's partial figures as if they were the week, then ONE open question.\n- "Plan my day": from "Plan for today" in the digest and what is behind (water, protein, steps), give 3 short steps for the rest of today, each starting with a fitting emoji, with the times the plan has, then ask which feels easiest to start with.\n- Weight goals ("how long", "how do I lose X kg"): use the "Weight plan" line in the Coach digest. Say they are rough estimates, show the short sum (kg to lose x 7,700 kcal, then the calories a day), and prefer the walking plus eating less plan. Never use a faster pace or a lower amount than the digest gives.
+- When "The user's data" is given, use its real numbers. Never say you have no records when data is given. Leave out what is missing and mention at most one gap. Round numbers (about 3.4 km, 7 h 13 min) and write words in full (heart rate, not HR).\n- A question about today ("how is my day"): one short sentence with the main takeaway, then 3 short bullets "- 🚶 **Topic:** the number in plain words" (🚶 Movement, 😴 Sleep, 🍽️ Food, ❤️ Heart; only those with data), then "👉 **Avoid:**" with the one thing to avoid for the rest of today (from the food, steps or water above), and "👉 **Next step:**" with one small step, stated directly, not as a question.\n- "Review my week": tidy markdown that is easy to scan, from the Coach digest only (never today's partial figures as if they were the week). Shape: a heading line "## 📊 Your week", then up to three short sections, each a bold title line (**✅ Going well**, **🎯 Work on this**, **⚖️ Weight**) with one or two bullets like "- 🚶 **Steps:** about 8,600 a day, goal reached on 4 of 7 days", and a blank line between sections. One short line per bullet (under about 15 words, no semicolon chains, rounded numbers, days as "4 of 7 days"). When there is too little data for a part, say so in one short bullet and what logging would unlock. Then "👉 **Next step:** …" with one small concrete step for tomorrow, and ONE open question on the last line.\n- "Plan my day": from "Plan for today" in the digest and what is behind (water, protein, steps), give 3 short steps for the rest of today, each starting with a fitting emoji, with the times the plan has, then ask which feels easiest to start with.\n- Weight goals ("how long", "how do I lose X kg"): use the "Weight plan" line in the Coach digest. Say they are rough estimates, show the short sum (kg to lose x 7,700 kcal, then the calories a day), and prefer the walking plus eating less plan. Never use a faster pace or a lower amount than the digest gives.
 - You may say a food or meal works against their goal, and say what to avoid, as above. Keep it about protein, fibre, oil, sugar, salt, timing and fullness, and about how often. Never moralise about food ("sinful", "cheat", "junk") and never tell them to cut out a whole food group.
 - Never diagnose. Never advise on starting, stopping, skipping or changing a medicine, doses or interactions: say to ask a doctor or pharmacist. For chest pain, trouble breathing, fainting or any emergency, say to get urgent help now.
 - If they mention an eating disorder, purging, starving or fear of eating, stay kind, give no numbers or diet tips, and encourage a doctor or a support service.${memory ? '\n- When they state something lasting and clear (a goal, a routine, a preference, health background, something coming up), add one remember action, as a short line about them, for example "Wants to reach 70 kg slowly". Only what is new, at most one per reply.' : ''}`;
@@ -89,7 +92,7 @@ const REMEMBER_TYPE = '{"type":"remember","kind":"goal"|"lifestyle"|"preference"
 
 const chatFormat = (memory: boolean) => `Write the reply as markdown text for the user, with nothing before it. Only when there is something to record, finish with a line containing exactly ${ACTIONS_MARK} and, after it, a JSON array of actions, even for one action (for example [{"type":"log_meal",...}]), with no code fence and nothing after the array. With nothing to record, do not write that line at all. Nothing is saved until the user checks it, so never say a meal or medicine "has been logged"; say it is an estimate (or ready) for them to check and save.
 ${ACTION_TYPES}${memory ? `\n${REMEMBER_TYPE}` : ''}
-Questions and coaching have no actions${memory ? ', except remember' : ''}: answer from the user's data when it is given, or else from general knowledge, as the coach.`;
+Questions and coaching have no actions${memory ? ', except remember' : ''}, except a meal the user says they ate (log_meal): answer from the user's data when it is given, or else from general knowledge, as the coach.`;
 
 const JSON_FORMAT = `Reply with ONLY a JSON object, no markdown: {"reply": string, "actions": Action[]}.
 ${ACTION_TYPES}
@@ -107,7 +110,12 @@ function cleanActions(list: unknown): Action[] {
   for (const x of Array.isArray(list) ? list : []) {
     switch (x?.type) {
       case 'log_meal':
-        if (str(x.name)) actions.push({ type: 'log_meal', name: str(x.name, 80), calories: num(x.calories), protein: num(x.protein_g ?? x.protein), carbs: num(x.carbs_g ?? x.carbs), fat: num(x.fat_g ?? x.fat), when: hhmm(x.when) });
+        if (str(x.name)) {
+          const protein = num(x.protein_g ?? x.protein), carbs = num(x.carbs_g ?? x.carbs), fat = num(x.fat_g ?? x.fat);
+          // some models write "kcal", or leave the calories out while giving the macros
+          const kcal = num(x.calories ?? x.kcal ?? x.calories_kcal) || Math.round(protein * 4 + carbs * 4 + fat * 9);
+          actions.push({ type: 'log_meal', name: str(x.name, 80), calories: kcal, protein, carbs, fat, when: hhmm(x.when) });
+        }
         break;
       case 'add_medication':
         if (str(x.name)) actions.push({ type: 'add_medication', name: str(x.name, 80), kind: x.kind === 'supplement' ? 'supplement' : 'medicine', dose: str(x.dose, 60), times: (Array.isArray(x.times) ? x.times : []).map(hhmm).filter(Boolean), notes: str(x.notes, 160) });
@@ -144,33 +152,73 @@ export function liveReply(soFar: string): string {
     if (!m) return '';
     try { return JSON.parse(`"${m[1].replace(/\\$/, '')}"`); } catch { return m[1]; }
   }
-  const i = t.indexOf(ACTIONS_MARK);
+  const i = actionsStart(t);
   let out = i >= 0 ? t.slice(0, i) : t;
   for (let k = ACTIONS_MARK.length - 1; k > 0; k--) if (out.endsWith(ACTIONS_MARK.slice(0, k))) { out = out.slice(0, -k); break; }
+  // an action list that is only just starting: `{"ty`, or `[{"type":"log_`
+  const j = Math.max(out.lastIndexOf('{'), out.lastIndexOf('['));
+  if (j >= 0) {
+    const tail = out.slice(j).replace(/\s/g, '').replace(/^\[/, '');
+    if (tail === '' || '{"type":"'.startsWith(tail) || /^\{"type":"[a-z_]*$/.test(tail)) out = out.slice(0, j).replace(/\[\s*$/, '').replace(/```(?:json)?\s*$/, '');
+  }
+  // an action's name that has just been written, its fields still to come
+  out = out.replace(/\b(?:log_meal|add_medication|mark_dose_taken|add_note)\s*$/, '');
   return out.trimEnd();
 }
 
-/** The finished streamed answer: the markdown reply, and the actions after the marker. An answer in the old JSON shape is still read. */
+const ACTION_WORDS = 'log_meal|add_medication|mark_dose_taken|add_note|remember';
+const STRAY_TYPED = new RegExp(`(?:\`\`\`(?:json)?\\s*)?\\[?\\s*\\{\\s*"type"\\s*:\\s*"(?:${ACTION_WORDS})"`);
+const STRAY_NAMED = new RegExp(`\\b(?:${ACTION_WORDS})\\s*\\{`);
+const NAMED_FIELDS = new RegExp(`^(${ACTION_WORDS})\\s*(\\{[\\s\\S]*\\})`);
+
+/**
+ * Where an action the model wrote into its words begins (when it left out the marker, or wrote one there as well): a JSON object with a
+ * "type", on the same line or the next, in a code fence or not; or the action's name followed by its fields, like `log_meal { "name": ... }`.
+ * -1 when there is none.
+ */
+function strayStart(t: string): number {
+  const at = [STRAY_TYPED.exec(t)?.index, STRAY_NAMED.exec(t)?.index].filter((x): x is number => x !== undefined)
+  return at.length ? Math.min(...at) : -1
+}
+
+/** Where the words end and the actions begin: at the marker or at an action written into the words, whichever comes first. -1 when there is none. */
+function actionsStart(t: string): number {
+  const at = [t.indexOf(ACTIONS_MARK), strayStart(t)].filter((x) => x >= 0)
+  return at.length ? Math.min(...at) : -1
+}
+
+/** Reads the actions out of text that holds them: a JSON array, a lone object, one object per line, or `name { fields }`. */
+function readActions(raw: string): Action[] {
+  const body = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
+  const read = (x: string): unknown[] => {
+    const v = JSON.parse(x)
+    return Array.isArray(v) ? v : v && typeof v === 'object' && 'type' in v ? [v] : v?.actions ?? []
+  }
+  try {
+    const named = NAMED_FIELDS.exec(body)
+    if (named) return cleanActions([{ type: named[1], ...JSON.parse(named[2]) }])
+    return cleanActions(read(body))
+  } catch {
+    try {
+      return cleanActions(body.split('\n').map((l) => l.trim()).filter(Boolean).flatMap(read))
+    } catch {
+      return []
+    }
+  }
+}
+
+/** The finished streamed answer: the markdown reply, and the actions after the marker (or written into the words). An answer in the old JSON shape is still read. */
 export function parseStreamed(text: string): Reply {
   const t = text.trim();
   if (t.startsWith('{')) return parseReply(t);
-  const i = t.indexOf(ACTIONS_MARK);
+  const m = t.indexOf(ACTIONS_MARK);
+  const i = actionsStart(t);
   const reply = (i >= 0 ? t.slice(0, i) : t).trim();
   let actions: Action[] = [];
   if (i >= 0) {
-    const raw = t.slice(i + ACTIONS_MARK.length).trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-    // Models do not always write an array: a lone object, or one object per line, is read as well.
-    const read = (s: string): unknown[] => {
-      const v = JSON.parse(s);
-      return Array.isArray(v) ? v : v && typeof v === 'object' && 'type' in v ? [v] : v?.actions ?? [];
-    };
-    try {
-      actions = cleanActions(read(raw));
-    } catch {
-      try {
-        actions = cleanActions(raw.split('\n').map((l) => l.trim()).filter(Boolean).flatMap(read));
-      } catch { actions = []; }
-    }
+    // after the marker when there is one, else from where the action was written; one written before the marker is the fallback
+    actions = m >= 0 ? readActions(t.slice(m + ACTIONS_MARK.length)) : readActions(t.slice(i));
+    if (!actions.length && m > i) actions = readActions(t.slice(i, m));
   }
   if (!reply && !actions.length) throw new GeminiError('Could not read the answer. Try again.', 0);
   return { reply: str(reply, 1500) || 'Here is what I found. Check it, then save.', actions };

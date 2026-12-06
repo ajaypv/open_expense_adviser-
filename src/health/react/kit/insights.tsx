@@ -224,7 +224,7 @@ function ZoneBar({ zoneMinutes }: { zoneMinutes: number[] }) {
   )
 }
 
-function WorkoutRow({ w, det }: { w: Workout; det: WorkoutDetail | undefined }) {
+export function WorkoutRow({ w, det }: { w: Workout; det: WorkoutDetail | undefined }) {
   const bits = [w.totalDistance ? fmtDistance(w.totalDistance) : '', w.totalEnergyBurned ? `${Math.round(w.totalEnergyBurned)} kcal` : '', det ? `avg ${Math.round(det.avg)} bpm` : '', w.sourceName ?? ''].filter(Boolean)
   const head = (
     <div className="flex items-center gap-3">

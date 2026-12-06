@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { HomeView } from './HomePager'
 
 /**
@@ -29,6 +30,28 @@ export function takeWaitingHomeView(): HomeView | null {
   const request = waiting
   waiting = null
   return request && Date.now() - request.at < WAIT_MS ? request.view : null
+}
+
+let tabsSlot: HTMLElement | null = null
+const slotWatchers = new Set<() => void>()
+
+/** The shell's header says where the pager's tabs go (the place on Home's top row); a callback ref for the element. Null when it goes. */
+export function setHomeTabsSlot(el: HTMLElement | null): void {
+  if (tabsSlot === el) return
+  tabsSlot = el
+  slotWatchers.forEach((f) => f())
+}
+
+/** The element the pager draws its tabs into, or null (it draws them above its pages, as before). */
+export function useHomeTabsSlot(): HTMLElement | null {
+  return useSyncExternalStore(
+    (f) => {
+      slotWatchers.add(f)
+      return () => void slotWatchers.delete(f)
+    },
+    () => tabsSlot,
+    () => null,
+  )
 }
 
 /** Listens for requests to move the pager; returns how to stop. */

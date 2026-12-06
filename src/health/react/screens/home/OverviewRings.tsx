@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -141,7 +141,7 @@ function Panel({ id, r, detail, onMore }: { id: string; r: Reading; detail: Deta
  * words when it is still calibrating or has nothing yet. Tapping a row opens what it is made of under it, one at a time; one button there
  * opens the full page behind it.
  */
-export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
+export function OverviewRings({ data: d, onOpen, lead }: { data: AppData; onOpen: (k: DeepKind) => void; /** Drawn above the card, in the space the beam of light comes down through. */ lead?: ReactNode }) {
   const [open, setOpen] = useState<DeepKind | null>(null)
   const [watch, seen] = useSeen(0.3)
   const panelId = useId()
@@ -205,7 +205,7 @@ export function OverviewRings({ data: d, onOpen }: { data: AppData; onOpen: (k: 
 
   return (
     <MotionConfig reducedMotion="user">
-      <BeamStage label="Sleep, recovery and activity">
+      <BeamStage label="Sleep, recovery and activity" lead={lead}>
         <Card ref={watch as never} className={cn(CARD, 'gap-0')}>
           <CardContent className="px-4">
             <p className="text-[0.9375rem] text-ink-2">How you are doing</p>

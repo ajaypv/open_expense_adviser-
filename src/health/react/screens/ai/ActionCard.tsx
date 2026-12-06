@@ -13,12 +13,24 @@ import { toast } from '../../../core/notify'
 import { errText } from '../../../core/util'
 import type { Action } from '../../../data/assistant'
 import { HEADING, fieldsFor, initialValues } from './chatActions'
+import { MealCard } from './MealCard'
 
 /**
  * One thing the chat found, as boxes to change before saving: a meal, a medicine, a dose taken, or a health note. Save keeps it
  * (and says "Saved."), "Not this" drops it. Nothing is saved until Save is tapped.
  */
-export function ActionCard({
+export function ActionCard(props: {
+  action: Action
+  onSave: (type: Action['type'], values: Record<string, string>) => Promise<void>
+  onDismiss: () => void
+  /** Once a meal is saved, "View food log" is offered next to "Saved." */
+  onViewFood?: () => void
+}) {
+  // a meal has its own card: the calories large, the macros in a row, and the time it was eaten
+  return props.action.type === 'log_meal' ? <MealCard {...props} action={props.action} /> : <FormCard {...props} />
+}
+
+function FormCard({
   action,
   onSave,
   onDismiss,
@@ -27,7 +39,6 @@ export function ActionCard({
   action: Action
   onSave: (type: Action['type'], values: Record<string, string>) => Promise<void>
   onDismiss: () => void
-  /** Once a meal is saved, "View food log" is offered next to "Saved." */
   onViewFood?: () => void
 }) {
   const [values, setValues] = useState(() => initialValues(action))

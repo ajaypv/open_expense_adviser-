@@ -64,7 +64,6 @@ export default function AiScreen() {
   )
   const gateway = !!gatewayKey.get()
   const hasKey = !!chatKey()
-  const hasGeminiKey = !!apiKey.get()
   const demoPreview = DEMO && !hasKey
   const model = gateway ? gatewayModel.get() : modelOverride.get() || 'Automatic'
 
@@ -116,6 +115,22 @@ export default function AiScreen() {
 
       {data && <CoachToday data={data} />}
 
+      {data && (
+        <HSection title="Read my day">
+          <Card className={CARD}>
+            <CardContent>
+              <AiSummaryPanel
+                data={data}
+                onArea={(id) => {
+                  bodyUi.select(id)
+                  setTab('today')
+                }}
+              />
+            </CardContent>
+          </Card>
+        </HSection>
+      )}
+
       <WeightPlanCard />
 
       <HSection title="Ask your coach" intro="Tapping a question sends it straight to your coach.">
@@ -147,25 +162,6 @@ export default function AiScreen() {
           <Tile icon="file" title="Prescription or report" sub="Read a photo of it" onClick={() => openSheet('chat', { start: 'doc' })} />
         </div>
       </HSection>
-
-      {data && (
-        <HSection
-          title="Today’s read"
-          intro={gateway && !hasGeminiKey ? 'Your AI Gateway key works for chat, but this summary needs a Gemini key.' : undefined}
-        >
-          <Card className={CARD}>
-            <CardContent>
-              <AiSummaryPanel
-                data={data}
-                onArea={(id) => {
-                  bodyUi.select(id)
-                  setTab('today')
-                }}
-              />
-            </CardContent>
-          </Card>
-        </HSection>
-      )}
 
       <HSection title="What your coach remembers" intro="Short notes about your goals and routine, so you do not have to repeat yourself. You can change or delete any of them.">
         <CoachMemory />

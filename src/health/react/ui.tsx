@@ -192,16 +192,19 @@ export function HEmpty({ title, text, action }: { title: string; text: string; a
 }
 
 /** A bottom sheet with a title and a close button, on the app's own `Dialog`. `variant="page"` fills the screen. */
-export function HSheet({ open, onClose, title, variant = 'sheet', fill = false, children }: { open: boolean; onClose: () => void; title: string; variant?: 'sheet' | 'page'; /** With variant="page": the content is as tall as the screen, so what is last (a message box) stays at the bottom, as in a chat. */ fill?: boolean; children: ReactNode }) {
+export function HSheet({ open, onClose, title, variant = 'sheet', fill = false, actions, className, bleed = false, children }: { open: boolean; onClose: () => void; title: string; variant?: 'sheet' | 'page'; /** With variant="page": the content is as tall as the screen, so what is last (a message box) stays at the bottom, as in a chat. */ fill?: boolean; /** Buttons in the header, before Close. */ actions?: ReactNode; /** Added to the page itself (the chat gives it its own theme). */ className?: string; /** With fill: no padding round the content, which then runs to the screen's edges (a chat); the header keeps its own. */ bleed?: boolean; children: ReactNode }) {
   const id = `hs-${title.replace(/\W+/g, '-').toLowerCase()}`
   return (
-    <Dialog open={open} onClose={onClose} labelledBy={id} variant={variant}>
-      <div className={variant === 'page' ? (fill ? 'mx-auto flex h-dvh w-full max-w-xl flex-col p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]' : 'mx-auto w-full max-w-xl p-5 pt-[max(1.25rem,env(safe-area-inset-top))]') : ''}>
-        <div className="mb-3 flex items-center justify-between gap-3">
+    <Dialog open={open} onClose={onClose} labelledBy={id} variant={variant} className={className}>
+      <div className={variant === 'page' ? (fill ? (bleed ? 'mx-auto flex h-dvh w-full max-w-3xl flex-col pb-[env(safe-area-inset-bottom)] pt-[max(0.75rem,env(safe-area-inset-top))]' : 'mx-auto flex h-dvh w-full max-w-xl flex-col p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]') : 'mx-auto w-full max-w-xl p-5 pt-[max(1.25rem,env(safe-area-inset-top))]') : ''}>
+        <div className={`flex items-center justify-between gap-3 ${bleed ? 'mb-1 px-4' : 'mb-3'}`}>
           <h2 id={id} className="text-xl font-semibold text-ink">
             {title}
           </h2>
-          <HIconButton icon="close" label="Close" onClick={onClose} />
+          <div className="flex items-center gap-2">
+            {actions}
+            <HIconButton icon="close" label="Close" onClick={onClose} />
+          </div>
         </div>
         {fill ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : children}
       </div>

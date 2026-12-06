@@ -1,24 +1,23 @@
 /**
  * Body composition: the numbers a smart scale's app gives after a weigh-in (weight, BMI, body fat, muscle, water, bone, BMR, metabolic age,
- * visceral fat and more), kept on the phone by date. The latest scan is shown as tiles, with how each number moved since the scan before; older
- * scans are listed below. A scan is added by choosing a screenshot of the scale's report (the AI copies the numbers and the person checks them
+ * visceral fat and more), kept on the phone by date. The latest scan is laid out flat, as the Sleep page is: the weight large under a wash of
+ * light, then plain blocks of lines (composition, weights, metabolism), each with the scale's own word for it and how it moved since the scan
+ * before; older scans are listed below. A scan is added by choosing a screenshot of the scale's report (the AI copies the numbers and the person checks them
  * before saving; the screenshot is kept on the phone too) or by typing the numbers in. Opened with `openSheet('scan')`.
  */
 import { useState, useSyncExternalStore } from 'react'
 import { ChevronDownIcon, ImagesIcon, PencilLineIcon, XIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { BTN, CARD, INPUT, SOFT_CARD } from '@/lib/look'
+import { BTN, INPUT } from '@/lib/look'
 import { cn } from '@/lib/utils'
 import { requestRefresh } from '../../core/events'
 import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
 import { DEMO, dayKey, errText } from '../../core/util'
-import { SCAN_FIELDS, addScan, change, cleanValues, fmt, latestScan, onScans, removeScan, restoreScan, scanBefore, scanVersion, scans, toneOfLabel } from '../../data/bodyScan'
+import { SCAN_FIELDS, addScan, change, cleanValues, fieldOf, fmt, latestScan, onScans, removeScan, restoreScan, scanBefore, scanVersion, scans, toneOfLabel } from '../../data/bodyScan'
 import type { BodyScan, ScanKey, ScanValues, Tone } from '../../data/bodyScan'
 import { readBodyScan } from '../../data/bodyScanRead'
 import type { ScanReading } from '../../data/bodyScanRead'
@@ -26,15 +25,27 @@ import { newPhotoId, savePhoto } from '../../data/foodPhotos'
 import { chatKey, photoToJpeg } from '../../data/gemini'
 import { KeyBox } from '../food/KeyBox'
 import { aiError, keyRefused } from '../food/aiError'
+import { HealthIcon } from '../../ui/HealthIcon'
+import type { IconName } from '../../ui/icons'
+import { DetailBlock } from '../kit/detail'
+import { RaysBackdrop } from '../kit/RaysBackdrop'
 import { usePhoto } from '../usePhoto'
-import { HSection, HSheet } from '../ui'
+import { HSheet } from '../ui'
 import type { SheetViewProps } from './index'
 
-const TONE_CLASS: Record<Tone, string> = {
-  good: 'bg-emerald-700 text-white',
-  watch: 'bg-orange-700 text-white',
-  bad: 'bg-red-700 text-white',
-  note: 'bg-sky-700 text-white',
+/** The colour of the dot beside the scale's word for a number. The word is always written out, so the colour only backs it up. */
+const TONE_DOT: Record<Tone, string> = { good: 'var(--pin-good)', watch: 'var(--pin-watch)', bad: 'var(--critical)', note: 'var(--h-body)' }
+
+/** The lines of the page, in blocks: which numbers go under which title, in order, and the icon of each. */
+const BLOCKS: { title: string; keys: ScanKey[] }[] = [
+  { title: 'Composition', keys: ['bodyFat', 'muscleRate', 'bodyWater', 'visceralFat', 'subcutaneousFat', 'bmi'] },
+  { title: 'Weights', keys: ['fatMass', 'muscleMass', 'skeletalMuscleMass', 'fatFreeWeight', 'waterWeight', 'boneMass', 'proteinMass', 'idealWeight'] },
+  { title: 'Metabolism', keys: ['bmr', 'metabolicAge', 'bodyScore'] },
+]
+const ICON: Record<ScanKey, IconName> = {
+  weight: 'scale', bmi: 'gauge', bodyFat: 'percent', muscleRate: 'dumbbell', bodyWater: 'droplet', boneMass: 'shield', bmr: 'flame', metabolicAge: 'timer',
+  visceralFat: 'flame', subcutaneousFat: 'flame', proteinMass: 'meat', muscleMass: 'dumbbell', fatFreeWeight: 'scale', skeletalMuscleMass: 'dumbbell',
+  idealWeight: 'ruler', waterWeight: 'droplet', fatMass: 'scale', bodyScore: 'medal',
 }
 
 const dayText = (day: string) => {
@@ -63,39 +74,97 @@ function Delta({ now, before, k }: { now: BodyScan; before: BodyScan | null; k: 
   )
 }
 
-function Tiles({ scan }: { scan: BodyScan }) {
-  const before = scanBefore(scan)
-  const has = SCAN_FIELDS.filter((f) => scan.values[f.key] !== undefined)
+/** The scale's own word for a number, with a dot of its tone in front. */
+function Word({ label }: { label: string }) {
+  const tone = toneOfLabel(label)
   return (
-    <div className="grid grid-cols-2 gap-2.5">
-      {has.map((f) => {
-        const label = scan.labels?.[f.key]
-        const tone = toneOfLabel(label)
+    <span className="inline-flex items-center gap-1.5">
+      {tone && <i aria-hidden="true" className="block size-2 rounded-full" style={{ background: TONE_DOT[tone] }} />}
+      {label}
+    </span>
+  )
+}
+
+/** One number: its icon, its name, the scale's word and how it moved under the name, and the figure on the right. */
+function ScanLine({ scan, before, k }: { scan: BodyScan; before: BodyScan | null; k: ScanKey }) {
+  const f = fieldOf(k)
+  const v = scan.values[k] as number
+  const label = scan.labels?.[k]
+  const moved = change(scan, before, k)
+  return (
+    <div role="group" aria-label={`${f.label}: ${fmt(k, v)} ${f.unit}${label ? `, ${label.toLowerCase()}` : ''}`} className="flex min-h-14 items-center gap-4 py-2.5">
+      <span aria-hidden="true" className="flex w-7 shrink-0 justify-center text-ink-2">
+        <HealthIcon name={ICON[k]} size={24} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[1.0625rem] font-medium leading-snug text-ink">{f.label}</p>
+        {(label || moved !== null) && (
+          <p className="flex flex-wrap items-center gap-x-3 text-[0.9375rem] leading-snug text-ink-2">
+            {label && <Word label={label} />}
+            <Delta now={scan} before={before} k={k} />
+          </p>
+        )}
+      </div>
+      <span className="num shrink-0 text-base text-ink-2">{`${fmt(k, v)}${f.unit ? ` ${f.unit}` : ''}`}</span>
+    </div>
+  )
+}
+
+/** A line with a plain value, for what the report says in words (the obesity level and grade). */
+function WordLine({ title, value }: { title: string; value: string }) {
+  return (
+    <div role="group" aria-label={`${title}: ${value}`} className="flex min-h-14 items-center gap-4 py-2.5">
+      <span aria-hidden="true" className="flex w-7 shrink-0 justify-center text-ink-2">
+        <HealthIcon name="info" size={24} />
+      </span>
+      <p className="min-w-0 flex-1 text-[1.0625rem] font-medium leading-snug text-ink">{title}</p>
+      <span className="shrink-0 text-base text-ink-2">{value}</span>
+    </div>
+  )
+}
+
+/** The latest (or picked) scan: the weight large in the middle, then the blocks of numbers. A block with no number in it is left out. */
+function ScanBody({ scan }: { scan: BodyScan }) {
+  const before = scanBefore(scan)
+  const w = scan.values.weight
+  const wl = scan.labels?.weight
+  return (
+    <>
+      {w !== undefined && (
+        <div role="group" aria-label={`Body weight: ${fmt('weight', w)} kg${wl ? `, ${wl.toLowerCase()}` : ''}`} className="my-8 text-center">
+          <b className="num block text-[3.25rem] font-medium leading-none tracking-[-0.02em] text-[var(--h-body)]">
+            {fmt('weight', w)}
+            <span className="ml-1.5 text-xl font-normal text-ink-2">kg</span>
+          </b>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 text-[0.9375rem] text-ink-2">
+            <span>Body weight</span>
+            {wl && <Word label={wl} />}
+            <Delta now={scan} before={before} k="weight" />
+          </p>
+        </div>
+      )}
+      {BLOCKS.map((b) => {
+        const keys = b.keys.filter((k) => scan.values[k] !== undefined)
+        if (!keys.length) return null
         return (
-          <div key={f.key} className="flex min-h-24 flex-col gap-1 rounded-2xl bg-surface-2 p-3" aria-label={`${f.label}: ${fmt(f.key, scan.values[f.key] as number)} ${f.unit}${label ? `, ${label.toLowerCase()}` : ''}`} role="group">
-            <span className="text-sm text-ink-2">{f.label}</span>
-            <b className="text-xl font-bold tabular-nums text-ink">
-              {fmt(f.key, scan.values[f.key] as number)}
-              {f.unit && <span className="ml-1 text-sm font-medium text-ink-2">{f.unit}</span>}
-            </b>
-            {label && tone && <Badge className={cn('w-fit rounded-md text-xs font-semibold', TONE_CLASS[tone])}>{label}</Badge>}
-            <Delta now={scan} before={before} k={f.key} />
-          </div>
+          <DetailBlock key={b.title} title={b.title} className={w !== undefined || b !== BLOCKS[0] ? 'mt-9' : 'mt-6'}>
+            <div className="mt-2">
+              {keys.map((k) => (
+                <ScanLine key={k} scan={scan} before={before} k={k} />
+              ))}
+            </div>
+          </DetailBlock>
         )
       })}
-      {scan.obesityLevel && (
-        <div className="flex min-h-24 flex-col gap-1 rounded-2xl bg-surface-2 p-3" role="group" aria-label={`Obesity level: ${scan.obesityLevel}`}>
-          <span className="text-sm text-ink-2">Obesity level</span>
-          <b className="text-xl font-bold text-ink">{scan.obesityLevel}</b>
-        </div>
+      {(scan.obesityLevel || scan.obesityGrade) && (
+        <DetailBlock title="The report says" className="mt-9">
+          <div className="mt-2">
+            {scan.obesityLevel && <WordLine title="Obesity level" value={scan.obesityLevel} />}
+            {scan.obesityGrade && <WordLine title="Obesity grade" value={scan.obesityGrade} />}
+          </div>
+        </DetailBlock>
       )}
-      {scan.obesityGrade && (
-        <div className="flex min-h-24 flex-col gap-1 rounded-2xl bg-surface-2 p-3" role="group" aria-label={`Obesity grade: ${scan.obesityGrade}`}>
-          <span className="text-sm text-ink-2">Obesity grade</span>
-          <b className="text-xl font-bold text-ink">{scan.obesityGrade}</b>
-        </div>
-      )}
-    </div>
+    </>
   )
 }
 
@@ -104,7 +173,7 @@ function Shot({ id }: { id: string }) {
   if (!src) return null
   return (
     <Collapsible className="mt-3">
-      <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between rounded-full bg-surface-2 px-4 text-sm font-semibold text-ink">
+      <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between rounded-2xl text-[1.0625rem] font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         Your screenshot
         <ChevronDownIcon aria-hidden="true" className="size-4 transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
@@ -132,9 +201,10 @@ function ScanForm({ initial, photo, onSave, onCancel, heading }: { initial: Scan
   }
 
   return (
-    <Card className={CARD}>
-      <CardContent className="flex flex-col gap-3">
-        <h3 className="font-semibold text-ink">{heading}</h3>
+    <div className="flex flex-col gap-3">
+      <div>
+        <h4 className="text-[1.375rem] font-medium leading-tight text-ink">{heading}</h4>
+      </div>
         {photo && (
           <>
             <p className="text-sm text-ink-2">The AI can make mistakes. Check each number against your screenshot before saving.</p>
@@ -170,8 +240,7 @@ function ScanForm({ initial, photo, onSave, onCancel, heading }: { initial: Scan
             Cancel
           </Button>
         </div>
-      </CardContent>
-    </Card>
+    </div>
   )
 }
 
@@ -230,80 +299,89 @@ export default function ScanSheet({ onClose }: SheetViewProps) {
 
   return (
     <HSheet open onClose={onClose} title="Body composition" variant="page">
-      <div className="flex flex-col gap-4 pb-10">
+      <div className="pb-10">
         {draft ? (
           <ScanForm key={JSON.stringify(draft.reading.values)} heading={draft.source === 'screenshot' ? 'Check what was read' : 'Type in your scan'} initial={draft.reading} photo={draft.photo} onSave={commit} onCancel={() => setDraft(null)} />
         ) : (
           <>
             {shown ? (
-              <Card className={CARD}>
-                <CardContent>
-                  <div className="mb-3 flex items-baseline justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-semibold text-ink">{shown.id === latestScan()?.id ? 'Latest scan' : 'Scan'}</h2>
-                      <p className="text-sm text-ink-2">{dayText(shown.day)}</p>
-                    </div>
-                    {shown.about?.age !== undefined && <p className="text-right text-sm text-ink-2">{`Age ${shown.about.age}${shown.about.gender ? ` · ${shown.about.gender}` : ''}${shown.about.height ? ` · ${shown.about.height} ft` : ''}`}</p>}
-                  </div>
-                  <Tiles scan={shown} />
-                  {shown.photo && <Shot id={shown.photo} />}
-                  <p className="mt-3 text-sm text-ink-2">These are the numbers your scale gave. They are estimates from body impedance, not a medical measurement.</p>
-                </CardContent>
-              </Card>
+              <section aria-label="Scan" className="relative isolate pt-4">
+                <div className="absolute -inset-x-5 -top-6 -z-10 h-80">
+                  <RaysBackdrop color="#0f8f9d" darkColor="#3cc3d1" strength={1} className="size-full" />
+                </div>
+                <h2 className="text-[1.375rem] font-medium leading-tight text-ink">{shown.id === latestScan()?.id ? 'Latest scan' : 'Scan'}</h2>
+                <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-ink-2">
+                  <HealthIcon name="scale" size={16} />
+                  <span>{dayText(shown.day)}</span>
+                </p>
+                {shown.about?.age !== undefined && <p className="mt-0.5 text-[0.9375rem] text-ink-2">{`Age ${shown.about.age}${shown.about.gender ? ` · ${shown.about.gender}` : ''}${shown.about.height ? ` · ${shown.about.height} ft` : ''}`}</p>}
+                <ScanBody scan={shown} />
+                {shown.photo && <Shot id={shown.photo} />}
+                <p className="mt-6 text-[0.9375rem] leading-snug text-ink-2">These are the numbers your scale gave. They are estimates from body impedance, not a medical measurement.</p>
+              </section>
             ) : (
-              <Card className={CARD}>
-                <CardContent>
-                  <h2 className="text-lg font-semibold text-ink">No body scans yet</h2>
-                  <p className="mt-1 text-ink-2">Keep what your smart scale shows after a weigh-in: body fat, muscle, water, bone, BMR, metabolic age and more. Add the first one below.</p>
-                </CardContent>
-              </Card>
+              <section aria-label="No scans" className="relative isolate pt-4">
+                <div className="absolute -inset-x-5 -top-6 -z-10 h-80">
+                  <RaysBackdrop color="#0f8f9d" darkColor="#3cc3d1" strength={1} className="size-full" />
+                </div>
+                <h2 className="text-[1.375rem] font-medium leading-tight text-ink">No body scans yet</h2>
+                <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2">Keep what your smart scale shows after a weigh-in: body fat, muscle, water, bone, BMR, metabolic age and more. Add the first one below.</p>
+              </section>
             )}
 
-            <HSection title="Add a scan">
-              <Card className={CARD}>
-                <CardContent className="flex flex-col gap-3">
-                  {needKey && (
-                    <KeyBox chat lead="Reading a screenshot needs your AI key (a Gemini key, or a Vercel AI Gateway key that starts with vck_). It is saved only on this phone, and the screenshot is sent to the AI to read." onSaved={() => { setNeedKey(false); setMsg('Key saved. Choose the screenshot again.') }} />
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    <label className={cn(pick, busy && 'pointer-events-none opacity-60')}>
-                      <ImagesIcon aria-hidden="true" className="size-4" />
-                      Read a screenshot
-                      <input type="file" accept="image/*" aria-label="Choose a screenshot of the report" className="sr-only" disabled={busy} onChange={(e) => void onFile(e.currentTarget)} />
-                    </label>
-                    <Button variant="secondary" className={cn(BTN, 'flex-1')} onClick={() => setDraft({ reading: { values: {}, labels: {} }, source: 'typed' })}>
-                      <PencilLineIcon aria-hidden="true" />
-                      Type it in
-                    </Button>
-                  </div>
-                  <p role="status" className="min-h-5 text-sm text-ink-2">
-                    {msg || 'Take a screenshot of the report in your scale’s app and choose it here. The AI copies the numbers, you check them, and the screenshot stays on this phone.'}
-                  </p>
-                </CardContent>
-              </Card>
-            </HSection>
+            <DetailBlock title="Add a scan" className="mt-10">
+              <div className="mt-3 flex flex-col gap-3">
+                {needKey && (
+                  <KeyBox chat lead="Reading a screenshot needs your AI key (a Gemini key, or a Vercel AI Gateway key that starts with vck_). It is saved only on this phone, and the screenshot is sent to the AI to read." onSaved={() => { setNeedKey(false); setMsg('Key saved. Choose the screenshot again.') }} />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <label className={cn(pick, busy && 'pointer-events-none opacity-60')}>
+                    <ImagesIcon aria-hidden="true" className="size-4" />
+                    Read a screenshot
+                    <input type="file" accept="image/*" aria-label="Choose a screenshot of the report" className="sr-only" disabled={busy} onChange={(e) => void onFile(e.currentTarget)} />
+                  </label>
+                  <Button variant="secondary" className={cn(BTN, 'flex-1')} onClick={() => setDraft({ reading: { values: {}, labels: {} }, source: 'typed' })}>
+                    <PencilLineIcon aria-hidden="true" />
+                    Type it in
+                  </Button>
+                </div>
+                <p role="status" className="min-h-5 text-[0.9375rem] leading-snug text-ink-2">
+                  {msg || 'Take a screenshot of the report in your scale’s app and choose it here. The AI copies the numbers, you check them, and the screenshot stays on this phone.'}
+                </p>
+              </div>
+            </DetailBlock>
 
             {all.length > 0 && (
-              <HSection title="Earlier scans">
-                <div className="flex flex-col gap-2">
+              <DetailBlock title="Earlier scans" className="mt-10">
+                <div className="mt-2">
                   {all.map((s) => (
-                    <Card key={s.id} className={cn(SOFT_CARD, 'py-0', shown?.id === s.id && 'shadow-[0_0_0_2px_var(--ink)]')}>
-                      <CardContent className="flex items-center gap-1 px-1 py-1">
-                        <button type="button" aria-label={`Open the scan of ${dayText(s.day)}`} aria-pressed={shown?.id === s.id} onClick={() => { haptics.select(); setPicked(s.id) }} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl px-3 text-left active:bg-surface">
-                          <span className="min-w-0">
-                            <b className="block truncate font-semibold text-ink">{dayText(s.day)}</b>
-                            <small className="text-sm text-ink-2">{[s.values.bodyFat !== undefined && `Fat ${fmt('bodyFat', s.values.bodyFat)}%`, s.values.bodyScore !== undefined && `Score ${fmt('bodyScore', s.values.bodyScore)}`].filter(Boolean).join(' · ') || 'Scan'}</small>
-                          </span>
-                          {s.values.weight !== undefined && <span className="shrink-0 font-semibold tabular-nums text-ink">{`${fmt('weight', s.values.weight)} kg`}</span>}
-                        </button>
-                        <button type="button" aria-label={`Delete the scan of ${dayText(s.day)}`} onClick={() => drop(s)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 active:bg-surface">
-                          <XIcon aria-hidden="true" className="size-4" />
-                        </button>
-                      </CardContent>
-                    </Card>
+                    <div key={s.id} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Open the scan of ${dayText(s.day)}`}
+                        aria-pressed={shown?.id === s.id}
+                        onClick={() => {
+                          haptics.select()
+                          setPicked(s.id)
+                        }}
+                        className="flex min-h-14 min-w-0 flex-1 items-center gap-4 rounded-2xl py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                      >
+                        <span aria-hidden="true" className="flex w-7 shrink-0 justify-center" style={{ color: shown?.id === s.id ? 'var(--h-body)' : 'var(--ink-2)' }}>
+                          <HealthIcon name={shown?.id === s.id ? 'check' : 'scale'} size={24} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate text-[1.0625rem] font-medium text-ink">{dayText(s.day)}</b>
+                          <small className="text-[0.9375rem] text-ink-2">{[s.values.bodyFat !== undefined && `Fat ${fmt('bodyFat', s.values.bodyFat)}%`, s.values.bodyScore !== undefined && `Score ${fmt('bodyScore', s.values.bodyScore)}`].filter(Boolean).join(' · ') || 'Scan'}</small>
+                        </span>
+                        {s.values.weight !== undefined && <span className="num shrink-0 text-base text-ink-2">{`${fmt('weight', s.values.weight)} kg`}</span>}
+                      </button>
+                      <button type="button" aria-label={`Delete the scan of ${dayText(s.day)}`} onClick={() => drop(s)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:bg-surface-2">
+                        <XIcon aria-hidden="true" className="size-4" />
+                      </button>
+                    </div>
                   ))}
                 </div>
-              </HSection>
+              </DetailBlock>
             )}
           </>
         )}

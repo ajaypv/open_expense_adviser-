@@ -35,9 +35,9 @@ export function useDark() {
  * page itself, as light on a dark page and as ink on a light one, following the theme chosen in Settings. It is drawn behind the card, which
  * is solid, so the words on it are never lit over. The beam's place across the panel is found from the body (the open 3D card or
  * the small figure beside the tabs, by `data-home-hero` and `data-beam-source`), and follows it as the page changes. Where there is no WebGL
- * (or no observers, as in the tests) there is only the card.
+ * (or no observers, as in the tests) there is only the card. With a `lead` the space above the card holds it (kept clear of the beam on the right).
  */
-export function BeamStage({ label, children }: { label: string; children: ReactNode }) {
+export function BeamStage({ label, lead, children }: { label: string; /** Something drawn in the space the light comes down through, above the card (Home's line of the day). It sets the height of that space. */ lead?: ReactNode; children: ReactNode }) {
   const own = useRef<HTMLElement | null>(null)
   const card = useRef<HTMLDivElement | null>(null)
   const lane = useRef<HTMLDivElement | null>(null)
@@ -88,7 +88,7 @@ export function BeamStage({ label, children }: { label: string; children: ReactN
   }, [usable])
 
   return (
-    <section ref={own} aria-label={label} className="relative isolate mt-2 pt-24">
+    <section ref={own} aria-label={label} className={`relative isolate mt-2 ${lead ? 'pt-3' : 'pt-24'}`}>
       {usable && (
         <div ref={lane} aria-hidden="true" className="pointer-events-none absolute -inset-x-5 bottom-0 -z-10" style={{ ...FADE, top: -rise }}>
           <LaserFlow
@@ -112,6 +112,7 @@ export function BeamStage({ label, children }: { label: string; children: ReactN
           />
         </div>
       )}
+      {lead && <div className="mb-3 h-36 pr-14">{lead}</div>}
       <div ref={card} className="rounded-3xl">
         {children}
       </div>

@@ -5,7 +5,7 @@
  * before the meal is added. Opened with `openSheet('food')`, or `openSheet('food', { mode: 'search' | 'manual' | 'photo' })`.
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { CameraIcon, ImagesIcon, MessageCircleIcon, SparklesIcon, XIcon } from 'lucide-react'
+import { CameraIcon, ImagesIcon, MessageCircleIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -26,6 +26,7 @@ import { apiKey, demoEstimate, estimateFromPhoto, estimateFromSearch, photoToJpe
 import type { FoodEstimate } from '../../data/gemini'
 import { calorieGoal } from '../../data/goals'
 import { HealthIcon } from '../../ui/HealthIcon'
+import { StrandsIcon } from '../../ui/StrandsIcon'
 import { EntryForm, type EntryValues } from '../food/EntryForm'
 import { KeyBox } from '../food/KeyBox'
 import { MealLog } from '../food/MealLog'
@@ -44,9 +45,6 @@ const PLACEHOLDER: Record<Mode, string> = {
   search: 'What did you eat? For example: 2 dosa with sambar',
   manual: '',
 }
-
-const SETTINGS_NOTE =
-  'Calories are estimated by Google Gemini with your own free API key from aistudio.google.com/apikey, saved only on this phone. On the free plan Google may use what you send, including photos, to improve its products, and people may read it, so avoid photos of other people or anything private. Estimates are approximate. Photos of your meals are kept only on this phone.'
 
 const MACROS = [
   { key: 'protein', name: 'Protein', tone: '#e0523f' },
@@ -157,15 +155,14 @@ function Estimate({ est, photo, onAdd, onAdjust }: { est: FoodEstimate; photo: s
   )
 }
 
-/** A big, plain button that is a file chooser underneath (a label around the hidden input, so it works with a tap and with a keyboard). */
-function PickTile({ icon, label, hint, capture, onFile }: { icon: React.ReactNode; label: string; hint: string; capture?: boolean; onFile: (input: HTMLInputElement) => void }) {
+/** A plain button that is a file chooser underneath (a label around the hidden input, so it works with a tap and with a keyboard). */
+function PickTile({ icon, label, capture, onFile }: { icon: React.ReactNode; label: string; capture?: boolean; onFile: (input: HTMLInputElement) => void }) {
   return (
-    <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl bg-surface-2 p-3 text-center text-ink active:opacity-80 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
-      <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-surface">
+    <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-surface-2 px-3 text-center font-semibold text-ink active:opacity-80 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+      <span aria-hidden="true" className="flex">
         {icon}
       </span>
-      <b className="font-semibold">{label}</b>
-      <small className="text-sm text-ink-2">{hint}</small>
+      {label}
       <input type="file" aria-label={label} accept="image/*" {...(capture ? { capture: 'environment' as const } : {})} className="sr-only" onChange={(e) => onFile(e.currentTarget)} />
     </label>
   )
@@ -298,14 +295,8 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
         <HSection title="Add a meal">
           <Card className={CARD}>
             <CardContent className="flex flex-col gap-3">
-              <Button type="button" variant="secondary" className={cn(BTN, 'w-full')} onClick={() => openSheet('chat', { start: 'type' })}>
-                <MessageCircleIcon aria-hidden="true" />
-                Tell the Coach what you ate
-              </Button>
-              <p className="-mt-1 text-sm text-ink-2">Write it the way you would say it, like “two eggs and toast”. The Coach works out the calories and you check them before saving.</p>
-
               <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-                <TabsList aria-label="How to add" className="grid h-12 w-full grid-cols-3 rounded-full bg-surface-2 p-1">
+                <TabsList aria-label="How to add" className="grid h-11 w-full grid-cols-3 rounded-full bg-surface-2 p-1">
                   {(
                     [
                       ['photo', 'Photo'],
@@ -323,7 +314,7 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
               {needKey ? (
                 <KeyBox
                   withModel
-                  lead="Calories are estimated by Google Gemini. Paste a free API key from aistudio.google.com/apikey. It is saved only on this phone. Photos and text you add are sent to Google."
+                  lead="Paste a free API key from aistudio.google.com/apikey to estimate calories. It stays on this phone. How your data is handled is explained under More, in the Gemini key card."
                   onSaved={() => {
                     setHasKey(true)
                     setChangeKey(false)
@@ -332,47 +323,53 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
                 />
               ) : mode === 'manual' ? (
                 <EntryForm key={formKey} idPrefix="manual" submitLabel="Add to my food log" onSubmit={add} />
+              ) : mode === 'photo' && !photo ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <PickTile icon={<CameraIcon className="size-5" />} label="Take photo" capture onFile={(i) => void onPhoto(i)} />
+                  <PickTile icon={<ImagesIcon className="size-5" />} label="Choose photo" onFile={(i) => void onPhoto(i)} />
+                </div>
               ) : (
                 <>
-                  {mode === 'photo' &&
-                    (photo ? (
-                      <div className="relative">
-                        <img src={photo.dataUrl} alt="Photo of your food" className="max-h-64 w-full rounded-2xl object-cover" />
-                        <Button type="button" size="icon" variant="secondary" aria-label="Remove photo" onClick={dropPhoto} className="absolute right-2 top-2 size-11 rounded-full">
-                          <XIcon aria-hidden="true" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <PickTile icon={<CameraIcon className="size-5" />} label="Take photo" hint="Use the camera" capture onFile={(i) => void onPhoto(i)} />
-                        <PickTile icon={<ImagesIcon className="size-5" />} label="Choose photo" hint="Gallery or screenshot" onFile={(i) => void onPhoto(i)} />
-                      </div>
-                    ))}
-                  <Input
-                    type="text"
-                    autoComplete="off"
-                    aria-label="Description"
-                    placeholder={PLACEHOLDER[mode]}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && mode === 'search') void estimateNow()
-                    }}
-                    className={INPUT}
-                  />
-                  <Button className={BTN} onClick={() => void estimateNow()} disabled={busy}>
-                    {mode === 'photo' ? <CameraIcon aria-hidden="true" /> : <SparklesIcon aria-hidden="true" />}
-                    {mode === 'photo' ? 'Estimate from photo' : 'Estimate calories'}
-                  </Button>
+                  {mode === 'photo' && photo && (
+                    <div className="relative">
+                      <img src={photo.dataUrl} alt="Photo of your food" className="max-h-40 w-full rounded-2xl object-cover" />
+                      <Button type="button" size="icon" variant="secondary" aria-label="Remove photo" onClick={dropPhoto} className="absolute right-2 top-2 size-11 rounded-full">
+                        <XIcon aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="text"
+                      autoComplete="off"
+                      aria-label="Description"
+                      placeholder={PLACEHOLDER[mode]}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && mode === 'search') void estimateNow()
+                      }}
+                      className={cn(INPUT, 'min-w-0 flex-1')}
+                    />
+                    <Button className={cn(BTN, 'shrink-0 px-4')} aria-label={mode === 'photo' ? 'Estimate from photo' : 'Estimate calories'} onClick={() => void estimateNow()} disabled={busy}>
+                      <StrandsIcon />
+                      Estimate
+                    </Button>
+                  </div>
                 </>
               )}
 
-              <p role="status" className="min-h-5 text-sm text-ink-2">
+              <p role="status" className={msg ? 'text-sm text-ink-2' : 'sr-only'}>
                 {msg}
               </p>
               {!needKey && estimate && mode !== 'manual' && (
                 <Estimate est={estimate} photo={mode === 'photo' ? (photo?.dataUrl ?? null) : null} onAdd={add} onAdjust={() => reopen({ estimate, photo: mode === 'photo' ? photo?.dataUrl : undefined })} />
               )}
+
+              <Button type="button" variant="ghost" className="min-h-11 w-fit gap-2 rounded-full px-3 text-sm font-medium text-ink-2" onClick={() => openSheet('chat', { start: 'type' })}>
+                <MessageCircleIcon aria-hidden="true" />
+                Or tell the Coach what you ate
+              </Button>
             </CardContent>
           </Card>
         </HSection>
@@ -396,41 +393,6 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
 
         <HSection title="Meals by day">
           <MealLog onEdit={(id) => reopen({ id })} onChange={redraw} />
-        </HSection>
-
-        <HSection title="Food settings">
-          <Card className={CARD}>
-            <CardContent>
-              <p className="text-sm text-ink-2">{SETTINGS_NOTE}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  className={BTN}
-                  onClick={() => {
-                    setMode(mode === 'manual' ? 'photo' : mode)
-                    setChangeKey(true)
-                  }}
-                >
-                  {hasKey ? 'Change key' : 'Add Gemini key'}
-                </Button>
-                {hasKey && (
-                  <Button
-                    variant="secondary"
-                    className={BTN}
-                    onClick={() => {
-                      apiKey.clear()
-                      setHasKey(false)
-                      setChangeKey(false)
-                      requestRefresh()
-                      toast('Key removed from this phone')
-                    }}
-                  >
-                    Remove key
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
         </HSection>
       </div>
     </HSheet>

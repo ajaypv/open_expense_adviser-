@@ -1,5 +1,6 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { onHomeViewRequest, takeWaitingHomeView } from './homeView'
+import { createPortal } from 'react-dom'
+import { onHomeViewRequest, takeWaitingHomeView, useHomeTabsSlot } from './homeView'
 
 export type HomeView = 'overview' | 'timeline' | 'next'
 
@@ -125,6 +126,8 @@ interface Props {
 export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'Next' }: Props) {
   const tabs: Tab[] = nextPage === undefined ? TABS : [...TABS, { id: 'next', label: nextLabel }]
   const last = tabs.length - 1
+  // On Health's Home the tabs sit on the top row, where the strip of days was, and the thumbnail goes on a row of its own.
+  const slot = useHomeTabsSlot()
   // Home opens on the overview, unless the bottom bar was just swiped from another screen towards the timeline.
   const [view, setView] = useState<HomeView>(() => {
     const asked = takeWaitingHomeView() ?? 'overview'
@@ -281,21 +284,7 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     return () => watch.disconnect()
   }, [view, rest, built, nextBuilt, nextPage !== undefined])
 
-  return (
-    <div
-      ref={box}
-      className="touch-pan-y"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finish}
-      onPointerCancel={() => finish(null)}
-      onClickCapture={(e) => {
-        if (!swallow.current) return
-        e.preventDefault()
-        e.stopPropagation()
-      }}
-    >
-      <div className="mt-4 flex items-center gap-3">
+  const strip = (
         <div role="group" aria-label="Home view" className={`relative grid min-w-0 flex-1 rounded-full bg-surface-2 p-1 shadow-[inset_0_0_0_1px_var(--ring)] ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           <span
             ref={pillEl}
@@ -310,14 +299,30 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
               type="button"
               aria-pressed={view === tab.id}
               onClick={() => go(tab.id)}
-              className={`relative min-h-10 rounded-full px-3 text-sm font-semibold transition-colors motion-reduce:transition-none ${view === tab.id ? 'text-btn-ink' : 'text-ink-2'}`}
+              className={`relative min-h-10 rounded-full px-2 text-sm font-semibold transition-colors motion-reduce:transition-none ${view === tab.id ? 'text-btn-ink' : 'text-ink-2'}`}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        {beside}
-      </div>
+  )
+
+  return (
+    <div
+      ref={box}
+      className="touch-pan-y"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finish}
+      onPointerCancel={() => finish(null)}
+      onClickCapture={(e) => {
+        if (!swallow.current) return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      {slot ? createPortal(strip, slot) : <div className="mt-4 flex items-center gap-3">{strip}{beside}</div>}
+      {slot && beside && <div className="mt-4 flex justify-end">{beside}</div>}
 
       {/* The pages are cut off at the sides as they slide, but not at the edge of the content: it is widened by the page's own
           margin and padded back, so a ring or a shadow reaching past the first column is not cut short on the left. */}

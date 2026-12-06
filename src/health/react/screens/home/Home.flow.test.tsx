@@ -14,7 +14,6 @@ import Home from '../Home'
 import { homeUi } from './homeData'
 import { resetLayout } from './homeLayout'
 import { StreakChip } from './StreakChip'
-import { WeekStrip } from './WeekStrip'
 
 const h = vi.hoisted(() => ({ data: null as unknown, setDays: vi.fn(), celebrate: vi.fn(() => true) }))
 vi.mock('../../HealthProvider', () => ({
@@ -66,12 +65,11 @@ function Probe() {
   const { tab, sheet } = useHealthUi()
   return <p data-testid="probe">{`${tab}|${sheet ? sheet.id : ''}`}</p>
 }
-// The days and the streak are in the shell's header on Home, not in the Home screen: they are drawn here beside it, as the shell does.
+// The streak is in the shell's header on Home, not in the Home screen: it is drawn here beside it, as the shell does.
 const mount = (over: Partial<AppData> = {}) => {
   h.data = makeData(over)
   return render(
     <HealthUiProvider>
-      <WeekStrip data={h.data as AppData} />
       <StreakChip compact />
       <Home />
       <Probe />
@@ -80,7 +78,6 @@ const mount = (over: Partial<AppData> = {}) => {
 }
 const probe = () => screen.getByTestId('probe').textContent
 const meal = (daysAgo: number, name: string, kcal = 400) => Food.addFood({ at: startOfDay(now).getTime() - daysAgo * DAY + 12 * 3_600_000, name, kcal, protein: 20, carbs: 40, fat: 10, source: 'photo' })
-const strip = () => within(screen.getByRole('group', { name: 'Pick a day' }))
 
 beforeEach(() => {
   homeUi.reset()
@@ -91,45 +88,6 @@ beforeEach(() => {
 afterEach(() => {
   walk.current = null
   for (const e of [...Food.foodEntries()]) Food.removeFood(e.id)
-})
-
-describe('Home: the day strip', () => {
-  it('shows five days back and today, with today picked', () => {
-    mount()
-    const buttons = strip().getAllByRole('button')
-    expect(buttons).toHaveLength(6)
-    expect(buttons[5]).toHaveAttribute('aria-pressed', 'true')
-    expect(buttons[5]).toHaveAccessibleName(/6,200 steps/)
-    expect(buttons[4]).toHaveAccessibleName(/nothing recorded$/)
-  })
-
-  it('shows another day below when it is tapped: its meals, its steps, and no rings', () => {
-    walk.current = { days: [{ date: startOfDay(new Date(now.getTime() - DAY)), steps: 3100 }], hourly: [], loadedAt: 0 }
-    meal(1, 'Yesterday curry', 520)
-    meal(0, 'Today toast', 180)
-    mount()
-    expect(screen.getByRole('heading', { name: 'Today at a glance' })).toBeInTheDocument()
-    expect(screen.getByText('Recently logged')).toBeInTheDocument()
-    expect(screen.getByText('Today toast')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Sleep, recovery and activity' })).toBeInTheDocument()
-
-    fireEvent.click(strip().getAllByRole('button')[4])
-    expect(screen.getByRole('heading', { name: 'Day at a glance' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /^Logged \w+day/ })).toBeInTheDocument()
-    expect(screen.getByText('Yesterday curry')).toBeInTheDocument()
-    expect(screen.queryByText('Today toast')).toBeNull()
-    expect(strip().getAllByRole('button')[4]).toHaveAccessibleName(/3,100 steps/)
-    expect(screen.queryByRole('region', { name: 'Sleep, recovery and activity' })).toBeNull()
-    expect(strip().getAllByRole('button')[4]).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('says when a day has no meals', () => {
-    mount()
-    fireEvent.click(strip().getAllByRole('button')[3])
-    expect(screen.getByText('No meals logged on this day')).toBeInTheDocument()
-    fireEvent.click(strip().getAllByRole('button')[5])
-    expect(screen.getByText('Tap + to add your first meal of the day')).toBeInTheDocument()
-  })
 })
 
 describe('Home: the three rings', () => {
@@ -293,26 +251,7 @@ describe('Home: the three pages', () => {
   })
 })
 
-describe('Home: the brief, the check-in, the body', () => {
-  it('invites a summary when there is none and opens the summary page', () => {
-    mount()
-    expect(screen.getByText('Add a Gemini key to get a plain summary of your day.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Read my day/ }))
-    const page = screen.getByRole('dialog', { name: 'Today’s summary' })
-    expect(within(page).getByRole('button', { name: 'Summarise my day' })).toBeInTheDocument()
-  })
-
-  it('shows the day score and headline of the summary that was kept', () => {
-    localStorage.setItem('h2ai.summary', JSON.stringify({ day: dayKey(now), at: Date.now(), summary: { score: 84, food: [], exercise: [], headline: 'A steady day.', today: 'Fine.', wins: [], watch: ['Water is low.'], todo: ['Walk after dinner.', 'Drink water.'], areas: [] } }))
-    mount()
-    const brief = screen.getByRole('button', { name: /A steady day\./ })
-    expect(brief).toHaveTextContent('A good day')
-    expect(brief).toHaveTextContent('84')
-    expect(brief).toHaveTextContent('2 to do · 1 to watch')
-    fireEvent.click(brief)
-    expect(screen.getByRole('dialog', { name: 'Today’s summary' })).toBeInTheDocument()
-  })
-
+describe('Home: the check-in, the body', () => {
   it('asks the three check-in questions for today, on the Next page, and keeps the answers', () => {
     mount()
     // Before its time of day the questions wait behind "Answer now"; later they are open.
@@ -351,15 +290,15 @@ describe('Home: Customise Home', () => {
 
   it('removes a section, and brings it back', () => {
     mount()
-    expect(screen.getByText('Add a Gemini key to get a plain summary of your day.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Food and water' })).toBeInTheDocument()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove Your day in one line' }))
-    expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).hidden).toEqual(['brief'])
-    expect(within(within(sheet).getByRole('region', { name: 'Not on Home' })).getByText('Your day in one line')).toBeInTheDocument()
-    expect(screen.queryByText('Add a Gemini key to get a plain summary of your day.')).toBeNull()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Add Your day in one line' }))
-    expect(screen.getByText('Add a Gemini key to get a plain summary of your day.')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove Food and water' }))
+    expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).hidden).toEqual(['pager'])
+    expect(within(within(sheet).getByRole('region', { name: 'Not on Home' })).getByText('Food and water')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Food and water' })).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add Food and water' }))
+    expect(screen.getByRole('region', { name: 'Food and water' })).toBeInTheDocument()
   })
 
   it('moves a section up and down, and puts it there on Home', () => {
@@ -380,7 +319,7 @@ describe('Home: Customise Home', () => {
     mount()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    for (const name of ['Sleep, recovery and activity rings', 'Food and water', 'Your day in one line', 'Recently logged', '3D body']) {
+    for (const name of ['Sleep, recovery and activity rings', 'Food and water', '3D body']) {
       fireEvent.click(within(sheet).getByRole('button', { name: `Remove ${name}` }))
     }
     expect(within(sheet).getByText('Nothing is on Home. Add a section below.')).toBeInTheDocument()
@@ -402,7 +341,7 @@ describe('Home: Overview and Timeline', () => {
 
     fireEvent.click(within(list).getByRole('button', { name: /^Yesterday, .*7,000 steps/ }))
     expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
-    expect(strip().getAllByRole('button')[4]).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Day at a glance' })).toBeInTheDocument()
     expect(screen.getByText(/^Logged /)).toBeInTheDocument()
     await waitFor(() => expect(localStorage.getItem('h2ai.home.view')).toBe('overview'))
 

@@ -2702,3 +2702,99 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
 .ai-scope [data-slot='switch'].switch-big[data-state='checked'] [data-slot='switch-thumb'] {
   transform: translateX(1.5rem);
 }
+
+/*
+ * The Coach chat wears the AI Elements look as it comes from shadcn: the neutral theme (white and black, grey for the user's message and the
+ * cards, one blue for the main button), the system font, and the sizes the parts come with. Not the app's own palette. It works by giving
+ * the app's colour names (the ones classes like bg-surface and text-ink read) shadcn's values, on the chat's own page, so every card and
+ * button in it follows without being rewritten. Dark values are declared twice, as above: for the OS setting and for a forced dark choice.
+ */
+.ai-chat {
+  --bg-art: linear-gradient(transparent, transparent);
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --ink: #0a0a0a;
+  --ink-2: #737373;
+  --line: #e5e5e5;
+  --edge: #d4d4d4;
+  --ring: #e5e5e5;
+  --btn: #0070f3;
+  --btn-ink: #ffffff;
+  --ai-muted-foreground: #737373;
+  --ai-popover: #ffffff;
+  --ai-popover-foreground: #0a0a0a;
+  --ai-primary: #0070f3;
+  --ai-primary-foreground: #ffffff;
+  --ai-secondary: #f5f5f5;
+  --ai-secondary-foreground: #0a0a0a;
+  --ai-input: #e5e5e5;
+  --ai-ring: #a3a3a3;
+  /* Geist, the face the AI Elements example is set in; it is already bundled with the app (see the @font-face above). */
+  --font-ui: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-ui);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ai-chat {
+    --bg: #0a0a0a;
+    --surface: #171717;
+    --surface-2: #262626;
+    --ink: #fafafa;
+    --ink-2: #a3a3a3;
+    --line: #262626;
+    --edge: #404040;
+    --ring: rgba(255, 255, 255, 0.1);
+    --btn: #0070f3;
+    --btn-ink: #ffffff;
+    --ai-muted-foreground: #a3a3a3;
+    --ai-popover: #171717;
+    --ai-popover-foreground: #fafafa;
+    --ai-primary: #0070f3;
+    --ai-primary-foreground: #ffffff;
+    --ai-secondary: #262626;
+    --ai-secondary-foreground: #fafafa;
+    --ai-input: rgba(255, 255, 255, 0.15);
+    --ai-ring: #737373;
+  }
+}
+:root[data-theme='dark'] .ai-chat {
+  --bg: #0a0a0a;
+  --surface: #171717;
+  --surface-2: #262626;
+  --ink: #fafafa;
+  --ink-2: #a3a3a3;
+  --line: #262626;
+  --edge: #404040;
+  --ring: rgba(255, 255, 255, 0.1);
+  --btn: #0070f3;
+  --btn-ink: #ffffff;
+  --ai-muted-foreground: #a3a3a3;
+  --ai-popover: #171717;
+  --ai-popover-foreground: #fafafa;
+  --ai-primary: #0070f3;
+  --ai-primary-foreground: #ffffff;
+  --ai-secondary: #262626;
+  --ai-secondary-foreground: #fafafa;
+  --ai-input: rgba(255, 255, 255, 0.15);
+  --ai-ring: #737373;
+}
+
+/* The shimmer on a figure while the AI is working it out (the overall score and the body age): a band of light that crosses the text. */
+@keyframes ai-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.ai-shimmer {
+  color: transparent !important;
+  text-shadow: none !important;
+  background-image: linear-gradient(110deg, var(--sh-lo) 35%, var(--sh-hi) 50%, var(--sh-lo) 65%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ai-shimmer 1.4s linear infinite;
+}
+.ai-shimmer-dark { --sh-lo: rgb(255 255 255 / 0.3); --sh-hi: #fff; }
+.ai-shimmer-light { --sh-lo: color-mix(in srgb, var(--ink) 28%, transparent); --sh-hi: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .ai-shimmer { animation: none; background-image: none; color: var(--sh-lo) !important; -webkit-background-clip: border-box; background-clip: border-box; }
+}

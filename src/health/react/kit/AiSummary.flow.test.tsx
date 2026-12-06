@@ -48,7 +48,7 @@ describe('AiSummaryPanel', () => {
     render(<AiSummaryPanel data={data} />)
     expect(screen.getByText(/A short look at what went well/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Summarise my day' })).toBeInTheDocument()
-    expect(screen.getByText(/to Google Gemini with your own key/)).toBeInTheDocument()
+    expect(screen.getByText(/sent to the AI model you set up/)).toBeInTheDocument()
     expect(summary.make).not.toHaveBeenCalled()
   })
 
@@ -56,7 +56,7 @@ describe('AiSummaryPanel', () => {
     summary.make.mockResolvedValue(stored())
     render(<AiSummaryPanel data={data} />)
     fireEvent.click(screen.getByRole('button', { name: 'Summarise my day' }))
-    expect(screen.getByText(/Add your Gemini key to use the summary/)).toBeInTheDocument()
+    expect(screen.getByText(/Add your Gemini key \(or an AI Gateway key under More\) to use the summary/)).toBeInTheDocument()
     expect(summary.make).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Gemini API key'), { target: { value: 'abc123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save key' }))
