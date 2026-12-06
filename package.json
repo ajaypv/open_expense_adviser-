@@ -23,6 +23,7 @@
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capgo/capacitor-health": "^8.14.1",
+    "@capgo/capacitor-pedometer": "^8.0.58",
     "@heroui/react": "^3.2.7",
     "@heroui/styles": "^3.2.7",
     "@internationalized/date": "^3.12.4",

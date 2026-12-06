@@ -24,6 +24,7 @@ import { HSection } from '../ui'
 import { AiStrands } from './ai/AiStrands'
 import { CoachMemory } from './ai/CoachMemory'
 import { CoachToday } from './ai/CoachToday'
+import { WeightPlanCard } from './ai/WeightPlanCard'
 import { ConnectionCheck } from './ai/ConnectionCheck'
 import { ContextCard } from './ai/ContextCard'
 
@@ -114,6 +115,8 @@ export default function AiScreen() {
       </Card>
 
       {data && <CoachToday data={data} />}
+
+      <WeightPlanCard />
 
       <HSection title="Ask your coach" intro="Tapping a question sends it straight to your coach.">
         <div className="grid gap-2 sm:grid-cols-2">

@@ -3,7 +3,9 @@ import '../../../test/dom'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { dayKey } from '../../core/util'
 import { addMemory, clearMemory, coachMemory, memoryOn, setMemoryOn } from '../../data/coachMemory'
+import { logWeight, removeWeight, setWeightGoal, weightEntries } from '../../data/weight'
 import { ctxHidden } from '../../data/aiContext'
 import type { AppData } from '../../data/health'
 import { Probe } from '../food/testing'
@@ -27,6 +29,8 @@ describe('The Coach page', () => {
   beforeEach(() => {
     localStorage.clear()
     clearMemory()
+    for (const e of [...weightEntries()]) removeWeight(e.day)
+    setWeightGoal(null)
   })
 
   it('says what the assistant does and whether a key is saved', () => {
@@ -59,6 +63,28 @@ describe('The Coach page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('start:doc')
     await user.click(screen.getByRole('button', { name: 'Plan my day' }))
     expect(screen.getByTestId('where')).toHaveTextContent('question:Plan my day')
+  })
+
+  it('shows the plan to goal from the latest weight and the goal, and asks the coach about it', async () => {
+    expect(screen.queryByText('Your plan to goal')).not.toBeInTheDocument()
+    logWeight(dayKey(new Date()), 90)
+    setWeightGoal(80)
+    const user = mount()
+    expect(screen.getByText('90 kg to 80 kg: 10 kg to go, about 77,000 kcal')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Ways to reach your goal' })
+    expect(within(list).getByText('Eat about 2,200 kcal a day and walk about 10,000 steps a day')).toBeInTheDocument()
+    expect(within(list).getByText('2.5 months')).toBeInTheDocument()
+    expect(within(list).getAllByText('5 months')).toHaveLength(2)
+    expect(screen.getByText(/A rule of thumb, not a promise/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ask your coach about this plan' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('question:Walk me through my plan to reach my goal')
+  })
+
+  it('has no plan card without a weight above the goal', () => {
+    logWeight(dayKey(new Date()), 70)
+    setWeightGoal(75)
+    mount()
+    expect(screen.queryByText('Your plan to goal')).not.toBeInTheDocument()
   })
 
   it('asks for a goal until the coach has one, then just talks', async () => {

@@ -23,6 +23,7 @@ const REGISTRY: Record<SheetId, LazyExoticComponent<ComponentType<SheetViewProps
   info: lazy(() => import('./InfoSheet')),
   water: lazy(() => import('./WaterSheet')),
   goals: lazy(() => import('./GoalsSheet')),
+  walk: lazy(() => import('./WalkSheet')),
 }
 
 export function HealthSheetHost() {

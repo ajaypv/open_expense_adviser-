@@ -69,6 +69,18 @@ describe('the weight in the digest', () => {
     expect(text).toContain('Goal 70 kg, 4 kg to lose; at this pace about 8 weeks')
   })
 
+  it('gives the weight plan by the rule of thumb, with its limits, and a question to ask about it', () => {
+    ;[28, 0].forEach((back, i) => logWeight(dayKey(ago(back)), 75 - i))
+    setWeightGoal(70)
+    const text = coachDigest(data()).join('\n')
+    expect(text).toContain('Weight plan (a rough rule of thumb, an estimate and not a promise): 74 kg to 70 kg is 4 kg, about 30,800 kcal')
+    expect(text).toContain('about 2,220 a day (weight x 30)')
+    expect(text).toMatch(/Never suggest a gap bigger than about 800 kcal a day/)
+    expect(coachSignals(data()).find((s) => s.id === 'goalplan')?.ask).toBe('Walk me through my plan to reach my goal')
+    setWeightGoal(74)
+    expect(coachDigest(data()).join('\n')).not.toContain('Weight plan')
+  })
+
   it('calls a very fast change fast, and says nothing of a trend from one reading', () => {
     ;[14, 7, 0].forEach((back, i) => logWeight(dayKey(ago(back)), 80 - i * 2))
     setWeightGoal(70)

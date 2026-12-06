@@ -21,6 +21,8 @@ import { clock } from './sleepNeed';
 import { currentWalking, statsFor, stepGoal } from './walking';
 import { WATER_GOAL, waterOn } from './water';
 import { weightEntries, weightGoal } from './weight';
+import { KCAL_PER_KG, KCAL_PER_10K_STEPS, MAINTENANCE_PER_KG, spanOf, weightPlan, wayText } from './weightPlan';
+import type { WeightPlan } from './weightPlan';
 
 const r0 = (n: number) => Math.round(n).toLocaleString('en-US');
 const r1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-US');
@@ -48,6 +50,8 @@ export interface Facts {
     todayProtein: number;
   };
   water?: { avg: number; days: number; goal: number };
+  /** How long the weight goal takes by the rule of thumb (see weightPlan.ts); only when the goal is below the weight. */
+  loss?: WeightPlan;
   weight?: { latest: number; first: number; span: number; perWeek: number | null; goal: number | null; toGo: number | null; weeksLeft: number | null; n: number };
   meds?: { taken: number; due: number };
   habits?: { answered: number; caffeine: number; alcohol: number; lateMeal: number };
@@ -138,6 +142,8 @@ export function coachFacts(d: AppData, now = Date.now()): Facts {
       const goal = weightGoal();
       const toGo = goal === null ? null : last.kg - goal;
       const toward = perWeek !== null && toGo !== null && perWeek !== 0 && Math.sign(perWeek) === -Math.sign(toGo);
+      const loss = goal === null ? null : weightPlan(last.kg, goal);
+      if (loss) f.loss = loss;
       f.weight = { latest: last.kg, first: first.kg, span, perWeek, goal, toGo, weeksLeft: toward ? Math.abs((toGo as number) / (perWeek as number)) : null, n: list.length };
     }
   }
@@ -215,6 +221,11 @@ export function coachDigest(d: AppData, now = Date.now()): string[] {
     if (w.goal !== null && w.toGo !== null) line += `. Goal ${r1(w.goal)} kg, ${r1(Math.abs(w.toGo))} kg ${w.toGo > 0 ? 'to lose' : w.toGo < 0 ? 'to gain' : 'reached'}${w.weeksLeft !== null ? `; at this pace about ${plural(Math.max(1, Math.round(w.weeksLeft)), 'week')}` : ''}`;
     L.push(`${line}.`);
   }
+  if (f.loss) {
+    const p = f.loss;
+    const ways = p.ways.map((w) => `${wayText(w)}: about ${spanOf(w.days)} (${w.kgPerWeek} kg a week)`);
+    L.push(`- Weight plan (a rough rule of thumb, an estimate and not a promise): ${r1(p.kg)} kg to ${r1(p.goal)} kg is ${r1(p.toLose)} kg, about ${r0(p.totalKcal)} kcal (1 kg of fat is about ${r0(KCAL_PER_KG)} kcal). Calories that keep the weight steady are about ${r0(p.maintenance)} a day (weight x ${MAINTENANCE_PER_KG}); 10,000 steps burn about ${KCAL_PER_10K_STEPS} kcal. The ways: ${ways.join(' | ')}. Never suggest a gap bigger than about ${r0(p.cap)} kcal a day (1% of body weight a week) or eating under 1,200 kcal.`);
+  }
   if (f.meds) L.push(`- Medicine doses marked taken: ${f.meds.taken} of ${f.meds.due} that were due in the last 7 days. Unmarked may just mean not logged. Never advise on medicines.`);
   if (f.habits) L.push(`- Daily check-in, ${plural(f.habits.answered, 'day')} answered of the last 7: caffeine late ${f.habits.caffeine}, alcohol ${f.habits.alcohol}, late meal ${f.habits.lateMeal}.`);
   if (f.plan) {
@@ -252,6 +263,10 @@ export function coachSignals(d: AppData, now = Date.now(), facts?: Facts): Signa
         ? { id: 'weight', text: `Weight is moving ${r1(Math.abs(w.perWeek))} kg a week, which is fast`, ask: 'Is my weight changing too fast?' }
         : { id: 'weight', text: w.weeksLeft !== null ? `Weight is heading to your goal, about ${plural(Math.max(1, Math.round(w.weeksLeft)), 'week')} at this pace` : `Weight is ${r1(Math.abs(w.toGo ?? 0))} kg from your goal and not moving toward it`, ask: 'Am I on track for my weight goal?' },
     );
+  }
+  if (f.loss) {
+    const both = f.loss.ways.find((w) => w.id === 'both');
+    if (both) out.push({ id: 'goalplan', text: `${r1(f.loss.kg)} kg to ${r1(f.loss.goal)} kg: about ${spanOf(both.days)} by walking and eating a little less`, ask: 'Walk me through my plan to reach my goal' });
   }
   if (f.food && f.food.days >= MIN_FOOD_DAYS && f.food.lateDays >= 3) out.push({ id: 'late', text: `You ate after 9 pm on ${f.food.lateDays} of ${f.food.days} days`, ask: 'Does eating late matter for me?' });
   if (f.water && f.water.avg < f.water.goal * 0.5) out.push({ id: 'water', text: `Water averages ${r0(f.water.avg)} ml on the days you log it`, ask: 'How do I drink more water through the day?' });
