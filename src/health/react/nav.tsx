@@ -78,9 +78,9 @@ export function HealthBottomNav({
   return (
     <nav
       aria-label="Main"
-      className="pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
     >
-      <div className="flex items-center justify-center gap-2">
+      <div className="pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center gap-2">
         <div
           className="flex min-w-0 max-w-[22rem] items-center rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)]"
         >

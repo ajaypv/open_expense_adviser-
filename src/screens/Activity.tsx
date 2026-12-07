@@ -50,12 +50,6 @@ interface Props {
   /** What to start on, such as the month a category was opened from on Home, or just the spending behind a figure there. */
   initialRange?: { from: string; to: string; kind?: KindFilter } | null
   onEdit: (tx: LedgerTx) => void
-  /** The round Settings button at the top. */
-  onOpenSettings?: () => void
-  /** Opens your year as reels, from the round button beside Settings. */
-  onOpenReels?: () => void
-  /** Opens the goals, from the round button at the top. */
-  onOpenGoals?: () => void
 }
 
 const PAGE = 80
@@ -112,7 +106,7 @@ const parseAmount = (text: string): number | null => {
   return text.trim() !== '' && Number.isFinite(n) && n >= 0 ? toMinor(n) : null
 }
 
-export const Activity = memo(function Activity({ ledger, today, categoryFilter, onCategoryFilter, initialRange = null, onEdit, onOpenSettings, onOpenReels, onOpenGoals }: Props) {
+export const Activity = memo(function Activity({ ledger, today, categoryFilter, onCategoryFilter, initialRange = null, onEdit }: Props) {
   const { txs, categories, categoryById, accountById, expenseCategories, currency } = ledger
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const toast = useToast()
@@ -322,7 +316,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
 
   return (
     <div className="pb-6">
-      <ScreenBar title="Activity" onOpenSettings={onOpenSettings} onOpenReels={onOpenReels} goals={ledger.goals} onOpenGoals={onOpenGoals} />
+      <ScreenBar title="Activity" />
 
       {/* Search and filters scroll with the list so they never cover it. */}
       <div className="relative mt-5">

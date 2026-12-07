@@ -1,5 +1,3 @@
-import type { Goal } from '../db/schema'
-import { GoalsButton } from './GoalsButton'
 import { Icon } from './Icon'
 import { ModeSwitch } from './ModeSwitch'
 
@@ -35,16 +33,12 @@ export function ReelsButton({ onClick }: { onClick: () => void }) {
 interface ActionProps {
   onOpenSettings?: () => void
   onOpenReels?: () => void
-  /** The goals, for what the Goals button says in words; with `onOpenGoals` it puts the Goals button first. */
-  goals?: Goal[]
-  onOpenGoals?: () => void
 }
 
-/** The top right of a screen: the round buttons for Goals and your year as reels (when there is a year to show), then the small Money / Health switch, which is always last. Settings is a tab in the bottom bar. */
-export function HeaderActions({ onOpenReels, goals, onOpenGoals }: ActionProps) {
+/** The top right of a screen: the round button for your year as reels (only Insights has one), then the small Money / Health switch, which is always last. Goals are a section of Home, and Settings is a tab in the bottom bar. */
+export function HeaderActions({ onOpenReels }: ActionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {onOpenGoals && <GoalsButton goals={goals ?? []} onClick={onOpenGoals} />}
       {onOpenReels && <ReelsButton onClick={onOpenReels} />}
       <ModeSwitch />
     </div>

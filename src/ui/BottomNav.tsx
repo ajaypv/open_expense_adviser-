@@ -37,7 +37,7 @@ export function BottomNav({ current, onSelect, onSwipe }: Props) {
   return (
     <nav
       aria-label="Main"
-      className={`border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] ${onSwipe ? 'touch-pan-y' : ''}`}
+      className={`pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-1 ${onSwipe ? 'touch-pan-y' : ''}`}
       onPointerDown={(e) => {
         if (!onSwipe || e.pointerType === 'mouse') return
         from.current = { x: e.clientX, y: e.clientY }
@@ -62,15 +62,17 @@ export function BottomNav({ current, onSelect, onSwipe }: Props) {
       }}
     >
       {/* beUI's Tabs (icons="selected"): the picked tab opens its icon beside its name on a sliding pill, and ticks when Sounds is on. */}
-      <Tabs<Tab> className="ai-scope py-1.5 short:py-1" icons="selected" sound={sounds.enabled()} value={current} onValueChange={onSelect}>
-        <TabsList className="mx-auto flex gap-0.5 bg-transparent p-0">
+      <div className="mx-auto w-fit max-w-full rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)]">
+      <Tabs<Tab> className="ai-scope" icons="selected" sound={sounds.enabled()} value={current} onValueChange={onSelect}>
+        <TabsList className="mx-auto flex gap-0 bg-transparent p-0" wrapperClassName="rounded-full">
           {TABS.map((tab) => (
-            <TabsTrigger key={tab.id} value={tab.id} icon={<Icon name={tab.icon} size={17} />} className="min-h-11 px-3.5 text-[0.8125rem]">
+            <TabsTrigger key={tab.id} value={tab.id} icon={<Icon name={tab.icon} size={17} />} className="min-h-12 px-3.5 text-[0.8125rem] short:min-h-11">
               {tab.label}
             </TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
+      </div>
     </nav>
   )
 }

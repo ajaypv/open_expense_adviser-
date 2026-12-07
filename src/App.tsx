@@ -504,11 +504,6 @@ function Shell({ onReady }: StartupProps) {
   const newGoal = useCallback(() => setGoalSheet((s) => ({ open: true, goal: null, n: s.n + 1 })), [])
   const editGoal = useCallback((goal: Goal) => setGoalSheet((s) => ({ open: true, goal, n: s.n + 1 })), [])
   const openGoals = useCallback(() => setGoalsOpen(true), [])
-  // The round button at the top of a screen: Settings as it is, on its list of pages, not on a page of it.
-  const openSettingsList = useCallback(() => {
-    setSettingsPage(null)
-    go('settings')
-  }, [go])
   const closeGoals = useCallback(() => setGoalsOpen(false), [])
   const openCards = useCallback(() => setCardsOpen(true), [])
   const closeCards = useCallback(() => setCardsOpen(false), [])
@@ -586,8 +581,6 @@ function Shell({ onReady }: StartupProps) {
             onPickCategory={pickCategory}
             onExample={fillChat}
             onOpenSettings={openSettings}
-            onOpenAppSettings={openSettingsList}
-            onOpenReels={reelsReady ? openReels : undefined}
             onSeeAll={seeAll}
             balanceShown={balanceShown}
             onToggleBalance={toggleBalance}
@@ -606,11 +599,11 @@ function Shell({ onReady }: StartupProps) {
           />
         )}
         {tab === 'activity' && (
-          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} onOpenSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onOpenGoals={openGoals} />
+          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} />
         )}
         {tab === 'insights' && (
           <Suspense fallback={<ScreenSkeleton label="Insights" />}>
-            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenAppSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onOpenGoals={openGoals} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
+            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenReels={reelsReady ? openReels : undefined} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
           </Suspense>
         )}
         {tab === 'settings' && (
