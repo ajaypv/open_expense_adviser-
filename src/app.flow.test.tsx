@@ -232,17 +232,16 @@ describe('Moving around', () => {
     const user = await open()
     await screen.findByText('Recent transactions')
     for (const [name, heading] of [['Activity', /Filters/], ['Insights', /./]] as const) {
-      await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name }))
-      expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+      await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name }))
+      expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
       expect(await screen.findByRole('heading', { name, level: 1 })).toBeInTheDocument()
       expect(heading).toBeDefined()
     }
-    // Settings is not in the bar: it is the round button at the top of a screen, and while it is open no tab of the bar is marked.
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    // Settings is the last tab of the bar, and is the one marked while it is open.
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }))
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('button', { current: 'page' })).toBeNull()
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('button', { name: 'Settings' })).toBeNull()
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Home' }))
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name: 'Home' }))
     expect(await screen.findByText('Recent transactions')).toBeInTheDocument()
   })
 
@@ -257,7 +256,7 @@ describe('Moving around', () => {
     await tx({ merchant: 'Cafe' })
     const user = await open()
     await user.click(await screen.findByRole('button', { name: 'Recent transactions' }))
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Activity' })).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true')
     await user.click(await screen.findByRole('button', { name: /Edit spent Cafe/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Edit transaction' })
     expect(within(sheet).getByLabelText('Merchant')).toHaveValue('Cafe')
@@ -281,7 +280,7 @@ describe('Hide amounts', () => {
     await tx({ merchant: 'Cafe', amountMinor: 45_000 })
     const user = await open()
     await screen.findByText('Recent transactions')
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }))
     // Hide amounts is on the Settings page itself, with the rest of Mode, text and numbers.
     const page = await screen.findByRole('heading', { name: 'Settings', level: 1 })
 
@@ -443,7 +442,7 @@ describe('The page title', () => {
     expect(document.title).toBe('Expense Tracker')
     await user.click(mainNav().getByRole('button', { name: 'Activity' }))
     await waitFor(() => expect(document.title).toBe('Activity - Expense Tracker'))
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }))
     await waitFor(() => expect(document.title).toBe('Settings - Expense Tracker'))
     await user.click(mainNav().getByRole('button', { name: 'Home' }))
     await waitFor(() => expect(document.title).toBe('Expense Tracker'))
@@ -607,7 +606,7 @@ describe('The redesigned Home', () => {
     await user.click(await screen.findByRole('button', { name: 'See insights' }))
     expect(await screen.findByRole('heading', { name: 'Insights' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Insights' })).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('greets by the time of day and shows the goal that matters, with what it means', async () => {
@@ -639,7 +638,7 @@ describe('The redesigned Home', () => {
     await tx({ merchant: 'Cafe' })
     const user = await open()
     await user.click(await screen.findByRole('button', { name: 'Where the money flows' }))
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Insights' })).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByRole('region', { name: 'Money flow' })).toBeInTheDocument()
   })
 });

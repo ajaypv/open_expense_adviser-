@@ -1,3 +1,5 @@
+import { Loader } from '../../components/motion/loader'
+import { TextShimmer } from '../../components/motion/text-shimmer'
 import { HButton, HCard } from './ui'
 import { useHealth } from './HealthProvider'
 
@@ -6,10 +8,18 @@ export function HealthNotice() {
   const health = useHealth()
   if (health.status === 'starting' || health.status === 'syncing') {
     return (
-      <div aria-busy="true" aria-label="Loading your health data" className="flex flex-col gap-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-3xl bg-surface-2 motion-reduce:animate-none" />
-        ))}
+      <div role="status" aria-busy="true" aria-label="Loading your health data" className="flex flex-col gap-3">
+        <div className="flex items-center justify-center gap-3 py-6 text-ink-2">
+          <span aria-hidden="true" className="flex">
+            <Loader variant="spinner" size={22} className="text-ink-2" />
+          </span>
+          <TextShimmer>{health.status === 'syncing' ? 'Reading your health data…' : 'Getting ready…'}</TextShimmer>
+        </div>
+        <div aria-hidden="true" className="flex flex-col gap-3 opacity-70">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-28 rounded-3xl bg-surface-2" />
+          ))}
+        </div>
       </div>
     )
   }

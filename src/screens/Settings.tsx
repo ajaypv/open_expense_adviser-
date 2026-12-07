@@ -1,4 +1,5 @@
 import { memo, useState } from 'react'
+import { ScreenBar } from '../ui/ScreenBar'
 import { useDisplay } from '../data/display'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getSuggestionPlacement } from '../data/preferences'
@@ -133,7 +134,7 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
 
   return (
     <div className="font-cred pb-8">
-      <h1 className="type-greeting pt-4">Settings</h1>
+      <ScreenBar title="Settings" />
 
       <div className="cred-panel mt-5">
         <BackupCard ledger={ledger} />

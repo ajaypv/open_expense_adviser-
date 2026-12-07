@@ -1,14 +1,16 @@
 import { useRef } from 'react'
+import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
+import { sounds } from '../health/core/sounds'
 import { Icon, type IconName } from './Icon'
-import { ModeSwitchTab } from './ModeSwitchTab'
 
 export type Tab = 'home' | 'activity' | 'insights' | 'settings'
 
-/** The tabs of the bottom bar. After them comes the Money/Health switch. Goals and Settings are reached from the round buttons at the top of a screen. */
-export const TABS: { id: Exclude<Tab, 'settings'>; label: string; icon: IconName }[] = [
+/** The tabs of the bottom bar, Settings last. Goals are reached from the round button at the top of a screen, and the Money/Health switch is at the top right. */
+export const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
   { id: 'insights', label: 'Insights', icon: 'bars' },
+  { id: 'settings', label: 'Settings', icon: 'sliders' },
 ]
 
 /** Every screen, in the order a switch between them slides: Settings is past Insights, to the right. */
@@ -59,35 +61,16 @@ export function BottomNav({ current, onSelect, onSwipe }: Props) {
         e.stopPropagation()
       }}
     >
-      <ul className="grid grid-cols-4">
-        {TABS.map((tab) => {
-          const active = tab.id === current
-          return (
-            <li key={tab.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(tab.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs font-medium short:min-h-11 ${
-                  active ? 'text-ink' : 'text-muted'
-                }`}
-              >
-                <span
-                  className={`flex h-7 w-12 items-center justify-center rounded-full ${
-                    active ? 'bg-surface-2' : ''
-                  }`}
-                >
-                  <Icon name={tab.icon} size={21} />
-                </span>
-                <span className="short:sr-only">{tab.label}</span>
-              </button>
-            </li>
-          )
-        })}
-        <li>
-          <ModeSwitchTab />
-        </li>
-      </ul>
+      {/* beUI's Tabs (icons="selected"): the picked tab opens its icon beside its name on a sliding pill, and ticks when Sounds is on. */}
+      <Tabs<Tab> className="ai-scope py-1.5 short:py-1" icons="selected" sound={sounds.enabled()} value={current} onValueChange={onSelect}>
+        <TabsList className="mx-auto flex gap-0.5 bg-transparent p-0">
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id} icon={<Icon name={tab.icon} size={17} />} className="min-h-11 px-3.5 text-[0.8125rem]">
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
     </nav>
   )
 }

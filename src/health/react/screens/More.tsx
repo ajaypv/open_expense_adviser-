@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAppMode } from '../../../ui/appMode'
 import { haptics } from '../../core/haptics'
+import { sounds } from '../../core/sounds'
 import { toast } from '../../core/notify'
 import { startOfDay } from '../../core/util'
 import { calorieGoal } from '../../data/goals'
@@ -75,6 +76,7 @@ export default function MoreScreen() {
   const { openSheet } = useHealthUi()
   const { setMode } = useAppMode()
   const [haptic, setHaptic] = useState(() => haptics.enabled())
+  const [sound, setSound] = useState(() => sounds.enabled())
   const now = useMinute()
 
   useEffect(() => registerRecordActions(openSheet), [openSheet])
@@ -155,6 +157,18 @@ export default function MoreScreen() {
                   haptics.set(v)
                   setHaptic(v)
                   haptics.tap()
+                }}
+              />
+            </li>
+            <li className="py-1">
+              <Switch
+                label="Sounds"
+                detail="A soft sound when you change tabs"
+                checked={sound}
+                onChange={(v) => {
+                  sounds.set(v)
+                  setSound(v)
+                  sounds.preview()
                 }}
               />
             </li>

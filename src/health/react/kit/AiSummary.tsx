@@ -3,6 +3,8 @@
  * tapped. The last summary of the day is kept, so opening the app again shows it for free.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader } from '../../../components/motion/loader'
+import { TextShimmer } from '../../../components/motion/text-shimmer'
 import { requestRefresh } from '../../core/events'
 import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
@@ -160,12 +162,10 @@ export function AiSummaryPanel({ data, auto = false, onArea }: AiSummaryPanelPro
   if (view.state === 'busy') {
     return (
       <div role="status" className="flex items-center gap-2 py-4 text-ink-2">
-        <span aria-hidden="true" className="flex gap-1">
-          {[0, 1, 2].map((i) => (
-            <i key={i} className="size-2 animate-pulse rounded-full bg-ink-2 motion-reduce:animate-none" style={{ animationDelay: `${i * 160}ms` }} />
-          ))}
+        <span aria-hidden="true" className="flex">
+          <Loader variant="dots" size={20} className="text-ink-2" />
         </span>
-        Reading your day…
+        <TextShimmer>Reading your day…</TextShimmer>
       </div>
     )
   }

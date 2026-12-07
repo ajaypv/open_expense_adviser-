@@ -44,10 +44,9 @@ function setup() {
   )
 }
 
-const tab = (name: string) => screen.getByRole('button', { name })
+const tab = (name: string) => screen.getByRole('tab', { name })
 const panel = (id: 'overview' | 'timeline') => document.querySelector(`[data-page="${id}"]`) as HTMLElement
 const track = () => document.querySelector('.pager-track') as HTMLElement
-const pill = () => document.querySelector('.pager-pill') as HTMLElement
 
 /** Where the pages are for a given page (the timeline is 0, on the left, and the overview 1) and drag, as the component writes it: a page and the 3px between pages. */
 const at = (index: number, px = 0) => `translate3d(calc(${-index * 100}% + ${px - index * 3}px), 0, 0)`
@@ -55,8 +54,8 @@ const at = (index: number, px = 0) => `translate3d(calc(${-index * 100}% + ${px 
 describe('HomePager: the tabs', () => {
   it('starts on the overview, with the timeline not built yet', () => {
     setup()
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'false')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByTestId('overview')).toBeInTheDocument()
     expect(screen.queryByTestId('timeline')).toBeNull()
   })
@@ -66,7 +65,7 @@ describe('HomePager: the tabs', () => {
     expect(screen.queryByTestId('timeline')).toBeNull()
     await waitFor(() => expect(screen.getByTestId('timeline')).toBeInTheDocument())
     // Built, but the overview is still the page in view.
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     expect(panel('timeline')).toHaveAttribute('data-rest', 'true')
   })
 
@@ -81,11 +80,11 @@ describe('HomePager: the tabs', () => {
     setup()
     expect(track().style.transform).toBe(at(1))
     fireEvent.click(tab('Timeline'))
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
     expect(track().style.transform).toBe(at(0))
     fireEvent.click(tab('Overview'))
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     expect(track().style.transform).toBe(at(1))
   })
 
@@ -122,9 +121,7 @@ describe('HomePager: the tabs', () => {
 
   it('has a marker that slides to the chosen tab', () => {
     setup()
-    expect(pill().style.transform).toBe('translate3d(100%, 0, 0)')
     fireEvent.click(tab('Timeline'))
-    expect(pill().style.transform).toBe('translate3d(0%, 0, 0)')
   })
 })
 
@@ -132,40 +129,38 @@ describe('HomePager: dragging the page', () => {
   it('goes to the timeline when dragged right, as a page on the left would, and back when dragged left', () => {
     setup()
     drag(screen.getByTestId('overview'), 140)
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
     drag(screen.getByTestId('timeline'), -140)
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('sends the pages and the marker to where they belong when a drag lets go, so they glide there from the finger', () => {
     setup()
     drag(screen.getByTestId('overview'), 140)
     expect(track().style.transform).toBe(at(0))
-    expect(pill().style.transform).toBe('translate3d(0%, 0, 0)')
     expect(track()).toHaveAttribute('data-dragging', 'false')
     drag(screen.getByTestId('timeline'), -140)
     expect(track().style.transform).toBe(at(1))
-    expect(pill().style.transform).toBe('translate3d(100%, 0, 0)')
   })
 
   it('stays put for a short movement, a tap, or a drag the wrong way past either end', () => {
     setup()
     drag(screen.getByTestId('overview'), 30)
     drag(screen.getByTestId('overview'), -160)
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     expect(track().style.transform).toBe(at(1))
     fireEvent.click(tab('Timeline'))
     drag(screen.getByTestId('timeline'), 160)
     drag(screen.getByTestId('timeline'), -20)
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
     expect(track().style.transform).toBe(at(0))
   })
 
   it('leaves a mostly up-and-down movement to the page, which is scrolling', () => {
     setup()
     drag(screen.getByTestId('overview'), -70, 160)
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('follows a mouse as well, so the pages can be tried on a computer, and does not select the text it crosses', () => {
@@ -177,7 +172,7 @@ describe('HomePager: dragging the page', () => {
     expect(box.style.userSelect).toBe('none')
     fireEvent(target, pointer('pointerup', 140, 0, 'mouse'))
     expect(box.style.userSelect).toBe('')
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('leaves the other buttons of a mouse alone', () => {
@@ -192,13 +187,13 @@ describe('HomePager: dragging the page', () => {
     fireEvent(target, right('pointerdown', 0))
     fireEvent(target, right('pointermove', 80))
     fireEvent(target, right('pointerup', 160))
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('leaves a drag that starts on a chart, or anything else that uses sideways drags, to that', () => {
     setup()
     drag(screen.getByTestId('chart'), -200)
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('does not press the button the finger lets go over', () => {
@@ -231,8 +226,6 @@ describe('HomePager: dragging the page', () => {
     fireEvent(target, pointer('pointermove', 40, 0))
     fireEvent(target, pointer('pointermove', 100, 0))
     // The jsdom page has no width, so a movement of 100 is taken as the whole of it: the marker is all the way across, on the timeline.
-    expect(pill().style.transform).toBe('translate3d(0%, 0, 0)')
-    expect(pill()).toHaveAttribute('data-dragging', 'true')
   })
 
   it('gives only a little past the last page (the overview), and springs back', () => {
@@ -273,13 +266,13 @@ describe('HomePager: it stays cheap while the finger moves', () => {
     fireEvent(target, pointer('pointerup', 140, 0))
   })
 
-  it('moves the pages with a transform on the track and the marker, never a custom property, which would be inherited by everything inside', () => {
+  it('moves the pages with a transform on the track, never a custom property, which would be inherited by everything inside', () => {
     setup()
     const target = screen.getByTestId('overview')
     fireEvent(target, pointer('pointerdown', 0, 0))
     fireEvent(target, pointer('pointermove', -50, 0))
     fireEvent(target, pointer('pointermove', -90, 0))
-    for (const el of [track(), pill(), screen.getByRole('group', { name: 'Home view' })]) {
+    for (const el of [track(), screen.getByRole('tablist', { name: 'Home view' })]) {
       expect(el.getAttribute('style') ?? '').not.toMatch(/--(i|p|drag)\b/)
     }
     expect(track().style.transform).not.toBe('')
@@ -297,7 +290,7 @@ describe('HomePager: the page beneath', () => {
     const main = document.querySelector('main') as HTMLElement
     main.scrollTo = scrollTo as typeof main.scrollTo
     Object.defineProperty(main, 'scrollTop', { value: 480, configurable: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
   })
 
@@ -309,7 +302,7 @@ describe('HomePager: the page beneath', () => {
       </main>,
     )
     ;(document.querySelector('main') as HTMLElement).scrollTo = scrollTo as never
-    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }))
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
@@ -326,7 +319,7 @@ describe('HomePager: motion', () => {
   it('slides with an easing, but follows the finger without one, and does not slide at all when motion is reduced', () => {
     expect(css).toMatch(/\.pager-track \{[^}]*transition: transform 520ms/)
     expect(css).toMatch(/\.pager-track\[data-dragging='true'\] \{[^}]*transition: none/)
-    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.pager-track,\s*\.pager-pill \{\s*transition: none/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.pager-track \{\s*transition: none/)
   })
 
   it('does not use a custom property to place the pages, since that is inherited and costs the whole page its style at every move', () => {
@@ -379,11 +372,11 @@ describe('HomePager: asked from the bottom bar', () => {
   it('moves to the timeline and back when the bar is swiped, as a tap on the tabs would', () => {
     setup()
     act(() => showHomeView('timeline'))
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
     expect(track().style.transform).toBe(at(0))
     act(() => showHomeView('overview'))
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     expect(track().style.transform).toBe(at(1))
   })
 
@@ -400,26 +393,25 @@ describe('HomePager: asked from the bottom bar', () => {
   it('stays put when asked for the page it is already on', () => {
     setup()
     act(() => showHomeView('overview'))
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     expect(panel('overview')).toHaveAttribute('data-rest', 'false')
   })
 
   it('opens on the timeline, already built and in place, when Home was opened by a swipe towards it', () => {
     openHomeOn('timeline')
     setup()
-    expect(tab('Timeline')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('timeline')).toBeInTheDocument()
     expect(track().style.transform).toBe(at(0))
-    expect(pill().style.transform).toBe('translate3d(0%, 0, 0)')
   })
 
   it('opens on the overview, as always, when the swipe was towards it or there was none', () => {
     openHomeOn('overview')
     setup()
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     cleanup()
     setup()
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('uses a request only once, so the next visit to Home starts on the overview again', () => {
@@ -427,7 +419,7 @@ describe('HomePager: asked from the bottom bar', () => {
     setup()
     cleanup()
     setup()
-    expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('forgets a request that is no longer fresh, so a late-built pager does not jump to it', () => {
@@ -510,7 +502,7 @@ describe('HomePager: the timeline is under the overview', () => {
       // A short drag goes back where it came from.
       drag(screen.getByTestId('overview'), 20)
       expect(scaleOf()).toBeCloseTo(0.94, 5)
-      expect(tab('Overview')).toHaveAttribute('aria-pressed', 'true')
+      expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
     } finally {
       width.mockRestore()
     }

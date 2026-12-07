@@ -34,13 +34,13 @@ beforeEach(async () => {
   } as never)
 })
 
-const pressed = (name: string) => within(screen.getByRole('group', { name: 'Home view' })).getByRole('button', { name }).getAttribute('aria-pressed')
+const pressed = (name: string) => within(screen.getByRole('tablist', { name: 'Home view' })).getByRole('tab', { name }).getAttribute('aria-selected')
 
 describe('the Timeline widget on the Android home screen', () => {
   it('opens Home on its Timeline, which is on the left of the Overview, when the app was opened from the widget', async () => {
     phone.view.mockResolvedValue('timeline')
     render(<App />)
-    await screen.findByRole('group', { name: 'Home view' })
+    await screen.findByRole('tablist', { name: 'Home view' })
     await waitFor(() => expect(pressed('Timeline')).toBe('true'))
     expect(pressed('Overview')).toBe('false')
     expect(await screen.findByRole('list', { name: 'Spending, day by day' })).toBeInTheDocument()

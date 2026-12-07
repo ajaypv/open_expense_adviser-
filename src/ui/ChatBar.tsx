@@ -1,4 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Button } from '../components/motion/button/base'
+import { sounds } from '../health/core/sounds'
 import type { Person } from '../db/schema'
 import { mentionAt } from '../ingest/mention'
 import { matchPeople, personNamed } from '../insights/people'
@@ -128,14 +130,9 @@ export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpe
         // Focus is shown by the pill's own edge getting firmer: no outline, no blur, no glow.
         className="flex items-end gap-2 rounded-[1.75rem] bg-surface p-1.5 shadow-[0_0_0_1px_var(--ring)] transition-shadow focus-within:shadow-[0_0_0_1.5px_var(--muted)]"
       >
-        <button
-          type="button"
-          onClick={onOpenForm}
-          aria-label="Add an expense"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2"
-        >
+        <Button type="button" size="icon" variant="ghost" sound={sounds.enabled()} onClick={onOpenForm} aria-label="Add an expense" className="ai-scope h-11 w-11 shrink-0 text-ink-2 hover:bg-surface-2">
           <Icon name="plus" />
-        </button>
+        </Button>
         <label htmlFor="chat-input" className="sr-only">
           Add a transaction
         </label>
@@ -159,14 +156,9 @@ export const ChatBar = memo(function ChatBar({ initialText = '', onSubmit, onOpe
           placeholder="Try “450 lunch at Cafe”"
           className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-1 py-[0.6875rem] leading-snug outline-none focus-visible:outline-none [field-sizing:content]"
         />
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Send"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-btn text-btn-ink transition-opacity disabled:opacity-30"
-        >
+        <Button type="submit" size="icon" variant="primary" sound={sounds.enabled()} disabled={!canSend} aria-label="Send" className="ai-scope h-11 w-11 shrink-0 transition-opacity disabled:opacity-30">
           <Icon name="send" />
-        </button>
+        </Button>
       </form>
     </div>
   )

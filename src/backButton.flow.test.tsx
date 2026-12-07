@@ -55,7 +55,7 @@ describe('The back button moves back through the app instead of leaving it', () 
     await screen.findByText('Recent transactions')
     // Settings is the round button at the top, not a tab of the bar.
     if (tab === 'Settings') {
-      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await user.click(await screen.findByRole('tab', { name: 'Settings' }))
       await screen.findByRole('heading', { name: 'Settings', level: 1 })
     } else {
       await user.click(mainNav().getByRole('button', { name: tab }))
@@ -81,7 +81,7 @@ describe('The back button moves back through the app instead of leaving it', () 
     await tx()
     const user = await open()
     await screen.findByText('Recent transactions')
-    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(await screen.findByRole('tab', { name: 'Settings' }))
     await user.click(mainNav().getByRole('button', { name: 'Home' }))
     await new Promise((r) => setTimeout(r, 40))
     expect(backDepth()).toBe(0)

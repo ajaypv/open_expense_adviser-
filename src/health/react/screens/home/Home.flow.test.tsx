@@ -234,10 +234,10 @@ describe('Home: food and water', () => {
 describe('Home: the three pages', () => {
   it('has Timeline, Overview and Next, and moves between them', () => {
     mount()
-    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Next' }))
+    expect(screen.getByRole('tab', { name: 'Next' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByRole('region', { name: 'What to do next' })).toBeInTheDocument()
   })
 
@@ -331,16 +331,16 @@ describe('Home: Overview and Timeline', () => {
   it('moves to the Timeline, opens a day on the Overview, and opens on the page it was left on', async () => {
     walk.current = { days: [{ date: startOfDay(new Date(now.getTime() - DAY)), steps: 7000 }], hourly: [], loadedAt: 0 }
     const first = mount()
-    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
-    expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }))
+    expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true')
     const list = await screen.findByRole('list', { name: 'Your days, day by day' })
     expect(within(list).getByRole('button', { name: /^Yesterday, .*7,000 steps/ })).toBeInTheDocument()
     // The page that was last open is kept once the pages have come to rest.
     await waitFor(() => expect(localStorage.getItem('h2ai.home.view')).toBe('timeline'))
 
     fireEvent.click(within(list).getByRole('button', { name: /^Yesterday, .*7,000 steps/ }))
-    expect(screen.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('heading', { name: 'Day at a glance' })).toBeInTheDocument()
     expect(screen.getByText(/^Logged /)).toBeInTheDocument()
     await waitFor(() => expect(localStorage.getItem('h2ai.home.view')).toBe('overview'))
@@ -349,6 +349,6 @@ describe('Home: Overview and Timeline', () => {
     first.unmount()
     localStorage.setItem('h2ai.home.view', 'timeline')
     mount()
-    expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true')
   })
 })

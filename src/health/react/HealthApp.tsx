@@ -1,5 +1,5 @@
 /**
- * The Health side of the app: its header (on Home the strip of days, then Refresh and More), the one bar at the bottom (Home, Vitals, AI, the
+ * The Health side of the app: its header (on Home the Timeline / Overview / Next tabs), and the small Money / Health switch at the top right, the one bar at the bottom (Home, Vitals, AI, the
  * Money switch, and Scan; Vitals is heart, sleep and activity on one page, with a switch at its top), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
@@ -18,7 +18,9 @@ import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
 import { VitalsSwitch } from './VitalsSwitch'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
-import { HIconButton } from './ui'
+import { RefreshButton } from '../../components/motion/refresh-button'
+import { sounds } from '../core/sounds'
+import { ModeSwitch } from '../../ui/ModeSwitch'
 
 const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   today: lazy(() => import('./screens/Home')),
@@ -75,7 +77,6 @@ function HealthShell({ onReady }: Props) {
   }, [tab])
 
   const Screen = SCREENS[tab]
-  const syncing = health.status === 'syncing'
 
   return (
     <div className="health-root font-gsans mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
@@ -90,16 +91,17 @@ function HealthShell({ onReady }: Props) {
           ) : (
             <div className="min-w-0">
               <h1 className="type-greeting truncate">{tab === 'today' ? greetingFor(today) : TAB_TITLES[tab]}</h1>
-              <p className="truncate text-sm text-ink-2" aria-live="polite">
-                {health.message || 'Health'}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
+                  {health.message || 'Health'}
+                </p>
+                {/* Refresh lives with the line that says when it was last read, not in the corner. */}
+                {ready && <RefreshChip />}
+              </div>
             </div>
           )}
-          <div className="flex shrink-0 items-center gap-2">
-            {ready && <HIconButton icon="refresh" label="Refresh" onClick={() => void health.refresh()} disabled={syncing} />}
-            {/* More is here, as Settings is at the top on the Money side: the bar at the bottom is for the places of the day. */}
-            {ready && <HIconButton icon="more" label="More" onClick={() => setTab('more')} />}
-          </div>
+          {/* The Money / Health switch is the corner of every screen, as on the Money side; More is a place in the bar below. */}
+          <ModeSwitch />
         </header>
 
         {ready && isVitals(tab) && (
@@ -119,6 +121,14 @@ function HealthShell({ onReady }: Props) {
             <HealthNotice />
           </div>
         )}
+
+        {/* Home has no line under a title, so its refresh sits at the end of the page, beside when it was last read. */}
+        {ready && tab === 'today' && (
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-sm text-ink-2">{health.message || 'Health'}</p>
+            <RefreshChip />
+          </div>
+        )}
       </main>
 
       {/* No floating "Add or ask" button over the content any more: Scan is beside the bar, the AI tab is where to ask or log, and water, food and
@@ -127,4 +137,10 @@ function HealthShell({ onReady }: Props) {
       <HealthSheetHost />
     </div>
   )
+}
+
+/** beUI's Refresh Button, reading Health again: the arrows spin until it is done, then it says Updated. */
+function RefreshChip() {
+  const health = useHealth()
+  return <RefreshButton className="ai-scope h-8 shrink-0 text-xs" sound={sounds.enabled()} onRefresh={() => health.refresh()} />
 }

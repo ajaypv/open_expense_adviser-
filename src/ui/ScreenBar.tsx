@@ -1,6 +1,7 @@
 import type { Goal } from '../db/schema'
 import { GoalsButton } from './GoalsButton'
 import { Icon } from './Icon'
+import { ModeSwitch } from './ModeSwitch'
 
 /** The round button at the top right of a screen that opens Settings: the one place Settings is reached from. */
 export function SettingsButton({ onClick }: { onClick: () => void }) {
@@ -39,14 +40,13 @@ interface ActionProps {
   onOpenGoals?: () => void
 }
 
-/** The round buttons at the top right of a screen: Goals, your year as reels (when there is a year to show), then Settings, which is always last. The Money/Health switch is in the bottom bar. */
-export function HeaderActions({ onOpenSettings, onOpenReels, goals, onOpenGoals }: ActionProps) {
-  if (!onOpenSettings && !onOpenReels && !onOpenGoals) return null
+/** The top right of a screen: the round buttons for Goals and your year as reels (when there is a year to show), then the small Money / Health switch, which is always last. Settings is a tab in the bottom bar. */
+export function HeaderActions({ onOpenReels, goals, onOpenGoals }: ActionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       {onOpenGoals && <GoalsButton goals={goals ?? []} onClick={onOpenGoals} />}
       {onOpenReels && <ReelsButton onClick={onOpenReels} />}
-      {onOpenSettings && <SettingsButton onClick={onOpenSettings} />}
+      <ModeSwitch />
     </div>
   )
 }

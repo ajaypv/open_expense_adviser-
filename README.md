@@ -69,6 +69,8 @@ The words live in their own file, [`src/ingest/keywords.ts`](src/ingest/keywords
 
 React 19, Vite, TypeScript, Tailwind CSS v4, Dexie (IndexedDB) and vite-plugin-pwa (Workbox).
 
+UI components come from [beUI](https://beui.dev) wherever it has one (installed with `npx shadcn add @beui/<name>`): see [docs/BEUI.md](docs/BEUI.md) for how, what is installed and where it fits.
+
 ## Run it
 
 ```

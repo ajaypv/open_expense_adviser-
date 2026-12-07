@@ -1,5 +1,7 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
+import { sounds } from '../health/core/sounds'
 import { onHomeViewRequest, takeWaitingHomeView, useHomeTabsSlot } from './homeView'
 
 export type HomeView = 'overview' | 'timeline' | 'next'
@@ -46,7 +48,6 @@ interface Gesture {
  * finger. A transform is not inherited, and moves on the graphics card without touching the pages at all.
  */
 const trackTransform = (index: number, px = 0) => `translate3d(calc(${-index * 100}% + ${px - index * GAP}px), 0, 0)`
-const pillTransform = (progress: number) => `translate3d(${progress * 100}%, 0, 0)`
 
 /**
  * How much of its way the timeline travels while the overview slides off it. The overview is the sheet on top and moves with the
@@ -141,7 +142,6 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
   const [moving, setMoving] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trackEl = useRef<HTMLDivElement>(null)
-  const pillEl = useRef<HTMLSpanElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const swallow = useRef(false)
   const timer = useRef(0)
@@ -183,7 +183,6 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     const beyond = (index === 0 && dx > 0) || (index === last && dx < 0)
     const px = beyond ? dx * 0.25 : dx
     if (trackEl.current) trackEl.current.style.transform = trackTransform(index, px)
-    if (pillEl.current) pillEl.current.style.transform = pillTransform(Math.min(last, Math.max(0, index - px / Math.max(width + GAP, 1))))
     placeTimeline(panels.current.timeline, 1 - index + px / Math.max(width + GAP, 1), width)
   }
 
@@ -210,7 +209,6 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
         }
         // The easing is switched off by the attribute straight away, in the same frame as the first movement.
         if (trackEl.current) trackEl.current.dataset.dragging = 'true'
-        if (pillEl.current) pillEl.current.dataset.dragging = 'true'
         // The other page is drawn and in place before the finger brings it in.
         if (view === 'overview') {
           setBuilt(true)
@@ -247,10 +245,6 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
       trackEl.current.dataset.dragging = 'false'
       trackEl.current.style.transform = trackTransform(to)
     }
-    if (pillEl.current) {
-      pillEl.current.dataset.dragging = 'false'
-      pillEl.current.style.transform = pillTransform(to)
-    }
     setDragging(false)
     if (dest !== view) go(dest)
   }
@@ -284,27 +278,18 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     return () => watch.disconnect()
   }, [view, rest, built, nextBuilt, nextPage !== undefined])
 
+  // The tabs are beUI's Tabs as a segment (see docs/BEUI.md): the marker springs to the page that is picked, whether by a tap, a swipe
+  // or the bottom bar, and `sound` plays its soft tick on a tap. `ai-scope` gives the beUI parts the app's own colours.
   const strip = (
-        <div role="group" aria-label="Home view" className={`relative grid min-w-0 flex-1 rounded-full bg-surface-2 p-1 shadow-[inset_0_0_0_1px_var(--ring)] ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          <span
-            ref={pillEl}
-            aria-hidden="true"
-            data-dragging={dragging}
-            className={`pager-pill absolute inset-y-1 left-1 rounded-full bg-btn ${tabs.length === 3 ? 'w-[calc((100%-0.5rem)/3)]' : 'w-[calc(50%-0.25rem)]'}`}
-            style={{ transform: pillTransform(index) }}
-          />
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={view === tab.id}
-              onClick={() => go(tab.id)}
-              className={`relative min-h-10 rounded-full px-2 text-sm font-semibold transition-colors motion-reduce:transition-none ${view === tab.id ? 'text-btn-ink' : 'text-ink-2'}`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+    <Tabs<HomeView> className="ai-scope min-w-0" variant="segment" sound={sounds.enabled()} value={view} onValueChange={(id) => go(id)}>
+      <TabsList aria-label="Home view" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
+        {tabs.map((tab) => (
+          <TabsTrigger key={tab.id} value={tab.id} className="min-h-10 px-3 text-[0.8125rem] font-semibold">
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 
   return (
