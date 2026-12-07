@@ -63,6 +63,8 @@ The shadcn alias `@/components` is taken as a real folder on this machine, so ev
 | Hold Action Button | `hold-action-button` | `src/components/motion/hold-action-button.tsx` | "Hold to take" on a medicine's card, so a dose is never logged by a stray tap. Its wave runs only while it is held |
 | Confetti | `confetti` | `src/components/motion/confetti.tsx` | One burst from the ring when the last thing of the day is done on Next. Draws nothing with reduced motion |
 
+Overview on Health's Home also has four sections of its own (`OverviewToday`, `OverviewWeek`, `OverviewQuick`, `OverviewUpNext` in `src/health/react/screens/home/`): concentric rings and pill bars drawn by hand (beUI has no component for either), the quick buttons use Click Burst, and Up next reuses the Next page's timeline stop. Each can be hidden or moved from "Customise Home".
+
 They also brought `digit-swap` (Donut Chart's centre readout), `number-ticker`, `text-shimmer` and `tooltip-surface` (in `src/components/motion/`) and `use-controllable` (in `src/lib/hooks/`).
 
 ## Where beUI fits in this app

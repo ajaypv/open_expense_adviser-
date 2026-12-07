@@ -26,12 +26,12 @@ import { useMinute } from '../more/placesInit'
 import { SlotsMonth } from './SlotsMonth'
 import './nextUp.css'
 
-const clockOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+export const clockOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Each kind of thing has its own colour, as it does elsewhere in the app: food amber, water blue, walking green, medicine red, sleep indigo, the check-in teal, breathing purple. */
-const HUE: Record<PlanItem['kind'], string> = {
+export const HUE: Record<PlanItem['kind'], string> = {
   meal: 'var(--h-nutrition)',
   water: 'var(--h-water)',
   walk: 'var(--h-activity)',
@@ -102,10 +102,11 @@ const DOT_AT = '1.46rem'
  * stop with a hollow dot and no tile. The line runs the full height of a stop, so stacked stops are one line; the first starts at its dot and
  * the last ends at its.
  */
-function TimelineStop({ id, state, kind, icon, title, detail, time, lit, first, last }: LineProps & { first?: boolean; last?: boolean }) {
+export function TimelineStop({ id, state, kind, icon, title, detail, time, lit, first, last, tone }: LineProps & { first?: boolean; last?: boolean; tone?: string }) {
   const missed = state === 'missed'
   const marker = state === 'marker'
-  const hue = missed ? 'var(--pin-watch)' : kind ? HUE[kind] : 'var(--ink-2)'
+  // `tone` puts every stop in one colour (the Overview's Up next); without it each kind has its own.
+  const hue = missed ? 'var(--pin-watch)' : (tone ?? (kind ? HUE[kind] : 'var(--ink-2)'))
   return (
     <div data-plan-id={id} className={`relative flex items-start gap-3 rounded-2xl px-2 py-3 ${lit ? 'bg-ink/[0.07]' : ''}`}>
       <span aria-hidden="true" className="absolute left-[1.04rem] w-px bg-ink/25" style={{ top: first ? DOT_AT : 0, bottom: last ? `calc(100% - ${DOT_AT})` : 0 }} />

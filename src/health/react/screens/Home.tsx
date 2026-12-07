@@ -27,6 +27,10 @@ import { VitalityCard } from './home/VitalityCard'
 import { NextUp } from './home/NextUp'
 import { OverviewRings } from './home/OverviewRings'
 import { OverviewReveal } from './home/OverviewReveal'
+import { OverviewQuick } from './home/OverviewQuick'
+import { OverviewToday } from './home/OverviewToday'
+import { OverviewUpNext } from './home/OverviewUpNext'
+import { OverviewWeek } from './home/OverviewWeek'
 import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
 import type { HomeView } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
@@ -102,6 +106,11 @@ export default function HomeScreen() {
   const shown: Record<HomeKey, ReactNode> = {
     // The line of the day fills the space above the card, under the heading; on another day there is no line.
     rings: isToday ? <OverviewRings data={data} onOpen={setDeep} lead={<DayLine data={data} />} /> : null,
+    // The day's own cards (what is left of it, today's goals, the quick things to log) only make sense for today.
+    today: isToday ? <OverviewToday data={data} /> : null,
+    week: isToday ? <OverviewWeek data={data} /> : null,
+    quick: isToday ? <OverviewQuick /> : null,
+    upnext: isToday ? <OverviewUpNext data={data} /> : null,
     vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
     weight: <WeightCard data={data} />,
