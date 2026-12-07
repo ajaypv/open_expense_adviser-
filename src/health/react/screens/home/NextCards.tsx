@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { ClickBurst } from '@/components/motion/click-burst'
+import { HoldActionButton } from '@/components/motion/hold-action-button'
 import { haptics } from '../../../core/haptics'
 import { syncReminders } from '../../../core/reminders'
 import { calorieGoal } from '../../../data/goals'
@@ -121,13 +123,16 @@ export function Scene({
               </p>
               <p className="mt-0.5 text-[0.9375rem] text-ink-2">{ml >= WATER_GOAL ? 'Goal reached. Well done.' : `${Math.max(0, Math.ceil((WATER_GOAL - ml) / WATER_STEP))} more glasses to go.`}</p>
               <div className="relative mt-3 flex items-center gap-2">
-                <HButton
-                  className="plan-press whitespace-nowrap"
-                  onClick={() => {
-                    setN((x) => x + 1)
-                    onWaterAdd()
-                  }}
-                >{`Add ${WATER_STEP} ml`}</HButton>
+                {/* A small burst of stars and dots from where the button is pressed: beUI's Click Burst. */}
+                <ClickBurst colors={['#2f7fd6', '#6ab0f5', '#1f9d62']} count={10} spread={30}>
+                  <HButton
+                    className="plan-press whitespace-nowrap"
+                    onClick={() => {
+                      setN((x) => x + 1)
+                      onWaterAdd()
+                    }}
+                  >{`Add ${WATER_STEP} ml`}</HButton>
+                </ClickBurst>
                 {ml > 0 && (
                   <HButton tone="soft" className={`plan-press ${SOFT}`} aria-label={`Remove ${WATER_STEP} ml of water`} onClick={onWaterRemove}>
                     −
@@ -187,16 +192,22 @@ export function Scene({
           </div>
           {!answer && due && item.dose && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <HButton
-                className="plan-press"
-                onClick={() => {
+              {/* Held for a moment, so a medicine is never logged by a stray tap: beUI's Hold Action Button, with the liquid in the app's green. */}
+              <HoldActionButton
+                type="horizontal"
+                holdDuration={800}
+                holdingLabel="Keep holding"
+                completeLabel="Taken"
+                className="ai-scope plan-press h-11 min-w-0 px-5 text-[0.9375rem]"
+                fillClassName="bg-[var(--pin-good)] [&_svg]:text-[var(--pin-good)]"
+                onHoldComplete={() => {
                   haptics.success()
                   logIntake(item.dose!.medId, item.dose!.at, 'taken')
                   onChange()
                 }}
               >
-                Take
-              </HButton>
+                Hold to take
+              </HoldActionButton>
               <HButton
                 tone="soft"
                 className={`plan-press ${SOFT}`}

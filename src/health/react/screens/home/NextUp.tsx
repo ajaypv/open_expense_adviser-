@@ -1,4 +1,7 @@
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { BouncyAccordion } from '@/components/motion/bouncy-accordion'
+import { confetti } from '@/components/motion/confetti'
+import { SwipeableList, type SwipeAction, type SwipeableListItem, type SwipeableListValue } from '@/components/motion/swipeable-list'
 import { useToday } from '../../../../data/useToday'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
@@ -8,16 +11,17 @@ import { HABITS, answersOn, setAnswer } from '../../../data/checkin'
 import { dayPlan, planProgress } from '../../../data/dayPlan'
 import type { PlanItem } from '../../../data/dayPlan'
 import type { AppData } from '../../../data/health'
+import { intakeFor, logIntake } from '../../../data/records'
+import { setSlotDone } from '../../../data/slots'
 import { WATER_STEP, addWater, waterOn } from '../../../data/water'
 import { HealthIcon } from '../../../ui/HealthIcon'
 import { bodyState } from '../../body/bodyState'
 import { useHealth } from '../../HealthProvider'
 import { useHealthUi } from '../../HealthUi'
-import { DetailBlock } from '../../kit/detail'
-import { RaysBackdrop } from '../../kit/RaysBackdrop'
-import { HButton, HMeter, HSegmented } from '../../ui'
+import { HButton, HSegmented } from '../../ui'
 import { AddBar, SCENE_KINDS, Scene, type AddKind } from './NextCards'
 import { Deck, type DeckCard } from './NextDeck'
+import { NextRing } from './NextRing'
 import { useMinute } from '../more/placesInit'
 import { SlotsMonth } from './SlotsMonth'
 import './nextUp.css'
@@ -55,13 +59,16 @@ const STATE_WORD: Record<PlanItem['state'], string> = { now: 'Now', done: 'Done'
  * and its time at the right ("Now" when it is due). The one whose card is in view at the top is lit with a soft background. A marker (where
  * the day has got to) is the same line with no time.
  */
-function PlanLine({ id, state, kind, icon, title, detail, time, lit }: { id?: string; state: PlanItem['state'] | 'marker'; kind?: PlanItem['kind']; icon: PlanItem['icon']; title: ReactNode; detail?: ReactNode; time?: string; lit?: boolean }) {
+type LineProps = { id?: string; state: PlanItem['state'] | 'marker'; kind?: PlanItem['kind']; icon: PlanItem['icon']; title: ReactNode; detail?: ReactNode; time?: string; lit?: boolean }
+
+/** What is inside a line: the icon, the words and the time. It is the whole line in a list, and the face of a row you can swipe. */
+function PlanLineBody({ id, state, kind, icon, title, detail, time }: LineProps) {
   const done = state === 'done'
   const missed = state === 'missed'
   const hue = done ? 'var(--pin-good)' : missed ? 'var(--pin-watch)' : kind ? HUE[kind] : 'var(--ink-2)'
   const marker = state === 'marker'
   return (
-    <li data-plan-id={id} className={`flex items-start gap-4 rounded-2xl py-2.5 ${lit ? '-mx-3 bg-surface-2 px-3' : ''}`}>
+    <div data-plan-id={id} className="flex items-start gap-4">
       <span aria-hidden="true" className="mt-0.5 flex w-7 shrink-0 justify-center" style={{ color: hue }}>
         <HealthIcon name={done ? 'check' : icon} size={24} />
       </span>
@@ -74,9 +81,61 @@ function PlanLine({ id, state, kind, icon, title, detail, time, lit }: { id?: st
         {detail && <p className="text-[0.9375rem] leading-snug text-ink-2">{detail}</p>}
       </div>
       {time && <span className={`num shrink-0 text-base ${state === 'now' ? 'font-semibold text-ink' : 'text-ink-2'}`}>{state === 'now' ? 'Now' : time}</span>}
+    </div>
+  )
+}
+
+function PlanLine({ lit, ...line }: LineProps) {
+  return (
+    <li className={`rounded-2xl py-2.5 ${lit ? '-mx-3 bg-surface-2 px-3' : ''}`}>
+      <PlanLineBody {...line} />
     </li>
   )
 }
+
+/** Where the middle of a dot is from the top of its row, so the line that joins the dots can start and end there. */
+const DOT_AT = '1.46rem'
+
+/**
+ * One stop on the timeline of what is still to do: a dot in the thing's colour on a line that joins it to the next, its time above its name
+ * (Now, in bold, when it is due), a line about it, and its icon in a round tile at the right. A marker (where the day has got to) is the same
+ * stop with a hollow dot and no tile. The line runs the full height of a stop, so stacked stops are one line; the first starts at its dot and
+ * the last ends at its.
+ */
+function TimelineStop({ id, state, kind, icon, title, detail, time, lit, first, last }: LineProps & { first?: boolean; last?: boolean }) {
+  const missed = state === 'missed'
+  const marker = state === 'marker'
+  const hue = missed ? 'var(--pin-watch)' : kind ? HUE[kind] : 'var(--ink-2)'
+  return (
+    <div data-plan-id={id} className={`relative flex items-start gap-3 rounded-2xl px-2 py-3 ${lit ? 'bg-ink/[0.07]' : ''}`}>
+      <span aria-hidden="true" className="absolute left-[1.04rem] w-px bg-ink/25" style={{ top: first ? DOT_AT : 0, bottom: last ? `calc(100% - ${DOT_AT})` : 0 }} />
+      <span
+        aria-hidden="true"
+        className="relative z-[1] ml-1 mt-[0.4rem] size-2.5 shrink-0 rounded-full bg-surface-2"
+        style={marker ? { boxShadow: 'inset 0 0 0 1.5px var(--ink-2)' } : { background: hue }}
+      />
+      <div className="min-w-0 flex-1">
+        {!marker && <span className="sr-only">{`${STATE_WORD[state]}. `}</span>}
+        {!marker && (
+          <p className={`text-[0.8125rem] leading-tight ${state === 'now' ? 'font-semibold text-ink' : 'text-ink-2'}`}>
+            {state === 'now' ? 'Now' : time}
+            {missed && <span className="ml-2 font-semibold text-[var(--pin-watch)]">Missed</span>}
+          </p>
+        )}
+        <p className={marker ? 'text-[0.9375rem] leading-snug text-ink-2' : 'mt-0.5 text-[1.0625rem] font-medium leading-snug text-ink'}>{title}</p>
+        {detail && <p className="text-[0.875rem] leading-snug text-ink-2">{detail}</p>}
+      </div>
+      {!marker && (
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full text-white" style={{ background: hue }}>
+          <HealthIcon name={icon} size={18} />
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** How a swipeable stop sits in the card: flat, on the card's own colour, so the timeline reads as one list; the actions show on a soft rail. */
+const ROW_LOOK = { root: 'gap-0', item: 'rounded-none bg-ink/10', rail: 'rounded-none', surface: 'min-h-0 rounded-none border-0 bg-surface-2 p-0 shadow-none' }
 
 /** A number in a line of words that counts up to its new value ("1,500 of 2,000 ml" to "1,750 of 2,000 ml") instead of switching. */
 const NUMBER = /\d[\d,]*/g
@@ -165,11 +224,14 @@ function CheckinInline({ onAnswered }: { onAnswered: () => void }) {
  */
 export function NextUp({ data }: { data: AppData }) {
   const { version } = useHealth()
-  const { openSheet } = useHealthUi()
+  const { openSheet, setTab } = useHealthUi()
   const now = useMinute()
   const [tick, bump] = useReducer((n: number) => n + 1, 0)
-  const [doneOpen, setDoneOpen] = useState(false)
   const [askEarly, setAskEarly] = useState(false)
+  // The row that is swiped open, shared by the lists so only one is open at a time, and the box the cards are in (to bring into view).
+  const [swiped, setSwiped] = useState<SwipeableListValue | null>(null)
+  const deckBox = useRef<HTMLDivElement>(null)
+  const ringBox = useRef<HTMLDivElement>(null)
   // The card in view at the top, and the form open on the last card: the line of the day that belongs to the card is lit.
   const [deckAt, setDeckAt] = useState(0)
   const [adding, setAdding] = useState<AddKind | null>(null)
@@ -204,42 +266,128 @@ export function NextUp({ data }: { data: AppData }) {
   void tick
   const ml = waterOn(new Date(now))
   const firstLater = open.findIndex((i) => i.state === 'later')
-  const firstLaterId = open[firstLater]?.id
   const anyNow = open.some((i) => i.state === 'now')
   const changed = () => {
     requestRefresh()
     bump()
   }
 
-  // A count that has gone up bumps, and the phone gives a firm tap for something finished.
+  // The phone gives a firm tap for something finished (the number in the ring rolls up by itself).
   const prevDone = useRef(doneCount)
-  const up = doneCount > prevDone.current
   useEffect(() => {
     if (doneCount > prevDone.current) haptics.success()
     prevDone.current = doneCount
   }, [doneCount])
 
-  // The last thing of the day done: light comes down from the top for a few seconds, then fades. Only when it happens here, not on every visit.
+  // The last thing of the day done: one burst of confetti from the ring. Only when it happens here, not on every visit. It draws nothing with
+  // reduced motion, and nothing is left running once the pieces have gone.
   const allDone = total > 0 && open.length === 0
   const wasAllDone = useRef(allDone)
-  const [rays, setRays] = useState<'off' | 'on' | 'fading'>('off')
   useEffect(() => {
-    const before = wasAllDone.current
-    const finished = allDone && !before
+    const finished = allDone && !wasAllDone.current
     wasAllDone.current = allDone
-    if (!finished) {
-      // Something was added or undone after the day was complete: the light goes.
-      if (before && !allDone) setRays('off')
-      return
-    }
-    setRays('on')
-    const fade = window.setTimeout(() => setRays('fading'), 6000)
-    const gone = window.setTimeout(() => setRays('off'), 7500)
-    return () => {
-      window.clearTimeout(fade)
-      window.clearTimeout(gone)
-    }
+    if (finished) void confetti({ origin: ringBox.current ?? undefined, count: 70 })
   }, [allDone])
+
+  /** One segment of the ring for each thing in the day: its colour once done, a faint trace of it before. */
+  const segments = items.map((i) => ({ id: i.id, name: i.title, value: 1, color: i.state === 'done' ? HUE[i.kind] : i.state === 'now' ? `color-mix(in oklab, ${HUE[i.kind]} 72%, var(--bg))` : `color-mix(in oklab, ${HUE[i.kind]} 40%, var(--bg))` }))
+  const segmentTimes = Object.fromEntries(items.map((i) => [i.id, clockOf(i.at)]))
+  const upNext = open[0] ? `Next: ${open[0].title}, ${open[0].state === 'now' ? 'now' : clockOf(open[0].at)}` : 'All done. Nicely done.'
+
+  /** Brings the card a line belongs to into view, at the top of the page's cards. */
+  const showCard = (i: PlanItem) => {
+    const card = stack.findIndex((c) => c.ids.includes(i.id))
+    if (card < 0) return
+    haptics.select()
+    setDeckAt(card)
+    deckBox.current?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }
+
+  /** What a swipe to the right does on a line: the one thing that can be done about it right there, the same as its card offers. */
+  const quick = (i: PlanItem): SwipeAction | undefined => {
+    const act = (id: string, label: string, icon: PlanItem['icon'], onClick: () => void, tone?: SwipeAction['tone']): SwipeAction => ({ id, label, tone, onClick, icon: <HealthIcon name={icon} size={18} /> })
+    switch (i.kind) {
+      case 'water':
+        return act('water', `Add ${WATER_STEP} ml`, i.icon, () => {
+          addWater(new Date(now), WATER_STEP)
+          haptics.success()
+          changed()
+        }, 'primary')
+      case 'dose':
+        return i.dose && !intakeFor(i.dose.medId, i.dose.at)
+          ? act('take', 'Take', 'check', () => {
+              haptics.success()
+              logIntake(i.dose!.medId, i.dose!.at, 'taken')
+              changed()
+            }, 'success')
+          : undefined
+      case 'gym':
+        return i.slot
+          ? act('done', 'Mark done', 'check', () => {
+              haptics.success()
+              setSlotDone(i.slot!, new Date(now), true)
+              changed()
+            }, 'success')
+          : undefined
+      case 'meal':
+        return act('meal', 'Log a meal', i.icon, () => openSheet('food', { mode: 'search' }))
+      case 'walk':
+      case 'commute':
+        return act('activity', 'See activity', i.icon, () => setTab('activity'))
+      case 'breathe':
+      case 'bed':
+        return act('breathe', 'Breathe', i.icon, () => openSheet('breathing'))
+      case 'checkin':
+        return act('answer', 'Answer now', 'check', () => {
+          setAskEarly(true)
+          showCard(i)
+        })
+      default:
+        return undefined
+    }
+  }
+
+  /** A line of what is still to do as a row: swipe right to do it, left to see its card. */
+  const rowOf = (i: PlanItem, first: boolean, last: boolean): SwipeableListItem => {
+    const q = quick(i)
+    return {
+      id: i.id,
+      title: i.title,
+      leftActions: q ? [q] : undefined,
+      rightActions: [
+        {
+          id: 'show',
+          label: 'Show its card',
+          icon: (
+            <span className="-rotate-90">
+              <HealthIcon name="chevron" size={18} />
+            </span>
+          ),
+          onClick: () => showCard(i),
+        },
+      ],
+      content: (
+        <TimelineStop
+          id={i.id}
+          state={i.state}
+          kind={i.kind}
+          icon={i.icon}
+          title={i.title}
+          detail={i.kind === 'water' ? <Tween text={i.detail} /> : i.detail}
+          time={clockOf(i.at)}
+          lit={lit.has(i.id)}
+          first={first}
+          last={last}
+        />
+      ),
+    }
+  }
+  // Where the day has got to, when nothing is due this minute, sits between what has gone by and what is still to come.
+  const cut = anyNow || firstLater === -1 ? open.length : firstLater
+  const marker = open.length === 0 ? null : anyNow ? null : firstLater === -1 ? `${clockOf(now)}. Nothing else is due today.` : `${clockOf(now)}. Nothing is due right now.`
+  const afterN = open.length - cut
+  const before = open.slice(0, cut).map((i, k) => rowOf(i, k === 0, k === cut - 1 && !marker && afterN === 0))
+  const after = open.slice(cut).map((i, k) => rowOf(i, cut === 0 && !marker && k === 0, k === afterN - 1))
 
   const nudges = remindersAvailable() ? prefs().coach : null
   const turnOnNudges = async () => {
@@ -343,23 +491,18 @@ export function NextUp({ data }: { data: AppData }) {
 
   return (
     <section aria-label="What to do next" className="relative isolate pt-4">
-      {rays !== 'off' && (
-        <div className={`absolute -inset-x-5 -top-6 -z-10 h-80 transition-opacity duration-[1400ms] ${rays === 'on' ? 'opacity-100' : 'opacity-0'}`}>
-          <RaysBackdrop color="#1f9d62" darkColor="#3ec486" strength={1} className="size-full" />
+      {/* The day as a ring beside its heading: one segment for each thing, filled as it is done. */}
+      <div className="flex items-center gap-4">
+        {total > 0 && (
+          <div ref={ringBox} className="shrink-0">
+            <NextRing segments={segments} times={segmentTimes} done={doneCount} total={total} />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[1.375rem] font-medium leading-tight text-ink">Today’s plan</h2>
+          <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2">{`${doneCount} of ${total} done`}</p>
+          <p className="mt-1.5 text-[0.9375rem] font-medium leading-snug text-ink">{upNext}</p>
         </div>
-      )}
-      <h2 className="text-[1.375rem] font-medium leading-tight text-ink">Today’s plan</h2>
-      <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-ink-2">
-        <HealthIcon name="check" size={16} />
-        <span>
-          <span key={doneCount} className={`tabular-nums ${up ? 'plan-bump' : 'inline-block'}`}>
-            {doneCount}
-          </span>
-          {` of ${total} done`}
-        </span>
-      </p>
-      <div className="plan-meter mt-3">
-        <HMeter label={`${doneCount} of ${total} things done today`} fraction={total ? doneCount / total : 0} tone="var(--pin-good)" />
       </div>
 
       {nudges === false && (
@@ -372,58 +515,44 @@ export function NextUp({ data }: { data: AppData }) {
       )}
       {nudges === true && <p className="mt-3 text-[0.9375rem] leading-snug text-ink-2">Nudges are on, at your usual times. Change them in More.</p>}
 
-      <div className="mt-5">
+      <div ref={deckBox} className="mt-5">
         <Deck cards={cards} index={at} onIndex={setDeckAt} />
       </div>
 
-      <DetailBlock title="Still to do" className="mt-9">
-        <ul aria-label="Still to do" className="mt-2">
-          {open.map((i, k) => (
-            <Fragment key={i.id}>
-              {/* Where the day has got to, when nothing is due this minute: between what has gone by and what is still to come. */}
-              {!anyNow && i.id === firstLaterId && <PlanLine state="marker" icon="timer" title={`${clockOf(now)}. Nothing is due right now.`} />}
-              <PlanLine
-                id={i.id}
-                lit={lit.has(i.id)}
-                state={i.state}
-                kind={i.kind}
-                icon={i.icon}
-                title={i.title}
-                detail={i.kind === 'water' ? <Tween text={i.detail} /> : i.detail}
-                time={clockOf(i.at)}
-              />
-              {k === open.length - 1 && !anyNow && firstLater === -1 && <PlanLine state="marker" icon="timer" title={`${clockOf(now)}. Nothing else is due today.`} />}
-            </Fragment>
-          ))}
+      {/* What is still to do, as rows: swipe one right to do the one thing that can be done about it, or left to bring up its card. */}
+      <section aria-labelledby="still-to-do" className="mt-9 rounded-3xl bg-surface-2 px-3 pb-2 pt-4">
+        <h3 id="still-to-do" className="px-2 text-[1.0625rem] font-medium leading-tight text-ink">
+          Still to do
+        </h3>
+        <div role="group" aria-label="Still to do" className="ai-scope mt-1">
+          {before.length > 0 && <SwipeableList items={before} value={swiped} onValueChange={setSwiped} classNames={ROW_LOOK} />}
+          {marker && <TimelineStop state="marker" icon="timer" title={marker} first={cut === 0} last={afterN === 0} />}
+          {after.length > 0 && <SwipeableList items={after} value={swiped} onValueChange={setSwiped} classNames={ROW_LOOK} />}
           {/* The day ahead is done: say so, not with a gap. */}
-          {open.length === 0 && <PlanLine state="marker" icon="check" title="Everything is done for today. Nicely done." />}
-        </ul>
-      </DetailBlock>
+          {open.length === 0 && <TimelineStop state="marker" icon="check" title="Everything is done for today. Nicely done." first last />}
+        </div>
+      </section>
 
       {done.length > 0 && (
-        <DetailBlock title="Done today" className="mt-8">
-          <button
-            type="button"
-            aria-expanded={doneOpen}
-            onClick={() => {
-              haptics.select()
-              setDoneOpen((o) => !o)
-            }}
-            className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-2xl text-left text-[0.9375rem] text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            <span className="min-w-0 flex-1">{doneOpen ? 'Hide what is done' : `Show the ${done.length} done`}</span>
-            <span aria-hidden="true" className={`shrink-0 transition-transform motion-reduce:transition-none ${doneOpen ? 'rotate-90' : ''}`}>
-              <HealthIcon name="chevron" size={18} />
-            </span>
-          </button>
-          {doneOpen && (
-            <ul aria-label="Done today" className="mt-1">
-              {done.map((i) => (
-                <PlanLine key={i.id} id={i.id} lit={lit.has(i.id)} state="done" kind={i.kind} icon={i.icon} title={i.title} detail={i.detail} time={clockOf(i.at)} />
-              ))}
-            </ul>
-          )}
-        </DetailBlock>
+        <div className="ai-scope mt-8">
+          <BouncyAccordion
+            onValueChange={() => haptics.select()}
+            items={[
+              {
+                id: 'done',
+                title: `Done today, ${done.length}`,
+                icon: <HealthIcon name="check" size={16} />,
+                description: (
+                  <ul aria-label="Done today">
+                    {done.map((i) => (
+                      <PlanLine key={i.id} id={i.id} lit={lit.has(i.id)} state="done" kind={i.kind} icon={i.icon} title={i.title} detail={i.detail} time={clockOf(i.at)} />
+                    ))}
+                  </ul>
+                ),
+              },
+            ]}
+          />
+        </div>
       )}
 
       <SlotsMonth today={new Date(now)} />

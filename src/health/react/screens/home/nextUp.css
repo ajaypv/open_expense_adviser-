@@ -69,23 +69,6 @@
   animation: plan-tick 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
-/* A number that has just gone up gives a small bump. */
-@keyframes plan-bump {
-  0% {
-    transform: scale(1);
-  }
-  35% {
-    transform: scale(1.18);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-.plan-bump {
-  display: inline-block;
-  animation: plan-bump 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-}
-
 /* "+250 ml" lifts off the button and fades, so the tap is seen to have counted. */
 @keyframes plan-float {
   0% {
@@ -118,21 +101,14 @@
   transform: scale(0.95);
 }
 
-/* The progress bar fills smoothly (HeroUI's own fill does not move). */
-.plan-meter .meter__fill {
-  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .plan-row[data-phase],
   .plan-reveal,
   .plan-tick,
-  .plan-bump,
   .plan-float {
     animation: none;
   }
-  .plan-press,
-  .plan-meter .meter__fill {
+  .plan-press {
     transition: none !important;
   }
   .plan-row[data-phase='out'] {

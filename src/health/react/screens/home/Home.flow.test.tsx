@@ -80,6 +80,23 @@ const probe = () => screen.getByTestId('probe').textContent
 const meal = (daysAgo: number, name: string, kcal = 400) => Food.addFood({ at: startOfDay(now).getTime() - daysAgo * DAY + 12 * 3_600_000, name, kcal, protein: 20, carbs: 40, fat: 10, source: 'photo' })
 
 beforeEach(() => {
+  // jsdom has no IntersectionObserver, and beUI's Donut Chart and Number Ticker (the ring on Next) need one: a stand-in that says at once that
+  // what is watched is on screen.
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private readonly cb: IntersectionObserverCallback) {}
+      observe(el: Element) {
+        // Not at once: the watcher that asked is not finished being made yet.
+        queueMicrotask(() => this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], this as unknown as IntersectionObserver))
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+    },
+  )
   homeUi.reset()
   resetLayout()
   h.celebrate.mockClear()
@@ -245,7 +262,8 @@ describe('Home: the three pages', () => {
     mount()
     const next = within(screen.getByRole('region', { name: 'What to do next' }))
     expect(next.getByRole('heading', { name: 'Today’s plan' })).toBeInTheDocument()
-    expect(next.getByRole('meter', { name: /things done today$/ })).toBeInTheDocument()
+    // The day as a ring (beUI's Donut Chart): its name says how many things are done.
+    expect(next.getByRole('img', { name: /things done today$/ })).toBeInTheDocument()
     expect(next.getByText('Daily check-in')).toBeInTheDocument()
     expect(next.getByText('Dinner')).toBeInTheDocument()
   })
