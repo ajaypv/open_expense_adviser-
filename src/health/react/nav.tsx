@@ -4,6 +4,7 @@
  * at its top), AI, and last the Money/Health switch; beside it, apart, a round Scan button. (More is the round button at the top of the screen, as Settings is on the Money side.)
  */
 import { Button } from '../../components/motion/button/base'
+import { useAppSwipe, useBarSwipe } from '../../ui/barSwipe'
 import { Tabs, TabsList, TabsTrigger } from '../../components/motion/tabs'
 import { haptics } from '../core/haptics'
 import { sounds } from '../core/sounds'
@@ -70,6 +71,7 @@ export function HealthBottomNav({
   onScan?: () => void
   switchOnly?: boolean
 }) {
+  const swipe = useBarSwipe(useAppSwipe())
   if (isVitals(current)) lastVitals = current
   // Until there is something to go to the bar is not drawn; the Money / Health switch at the top is always there.
   if (switchOnly) return null
@@ -80,7 +82,7 @@ export function HealthBottomNav({
       aria-label="Main"
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
     >
-      <div className="pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center gap-2">
+      <div className={`pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center gap-2 ${swipe.className}`} {...swipe.handlers}>
         <div
           className="flex min-w-0 max-w-[22rem] items-center rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)]"
         >

@@ -47,6 +47,7 @@ import { AddSheet } from './ui/AddSheet'
 import { QuickAdd, type QuickEntry } from './ui/QuickAdd'
 import { useBackClose } from './ui/backStack'
 import { spendIcon } from './ui/categoryIcon'
+import { useAppSwipe } from './ui/barSwipe'
 import { BottomNav, TAB_LABELS, TAB_ORDER, type Tab } from './ui/BottomNav'
 import { openHomeOn, showHomeView } from './ui/homeView'
 import { ChatBar } from './ui/ChatBar'
@@ -286,9 +287,8 @@ function Shell({ onReady }: StartupProps) {
     document.startViewTransition({ update, types: [direction] } as unknown as () => void)
   }, [])
 
-  // Swiping along the bottom bar moves between Home's two pages, which sit like the pages of a phone's home screen: to the right for
-  // the timeline, which is on the left, and to the left for the overview. From another screen it opens Home on that page. It never goes
-  // to Activity, Insights or Settings; those are for tapping.
+  // Swiping along the bottom bar goes between Money and Health (left for Health, right for Money). Home's two pages are swiped on the page itself.
+  const swipeApp = useAppSwipe()
   // A page is shown on the pager if there is one on screen. If there is not (Home is another screen, or is still loading), the request is
   // left for the pager about to be built, which opens on it.
   const showHomePage = useCallback(
@@ -302,7 +302,6 @@ function Shell({ onReady }: StartupProps) {
     },
     [go],
   )
-  const swipeBar = useCallback((direction: 'left' | 'right') => showHomePage(direction === 'right' ? 'timeline' : 'overview'), [showHomePage])
 
   // A touch on the Timeline widget on the Android home screen opens Home on its timeline, also when that touch started the app.
   useWidgetLaunch(useCallback(() => showHomePage('timeline'), [showHomePage]))
@@ -670,7 +669,7 @@ function Shell({ onReady }: StartupProps) {
           )}
           <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} />
         </div>
-        <BottomNav current={tab} onSelect={go} onSwipe={swipeBar} />
+        <BottomNav current={tab} onSelect={go} onSwipe={swipeApp} />
       </div>
 
       <AddSheet
