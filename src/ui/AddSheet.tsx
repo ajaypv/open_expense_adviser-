@@ -304,7 +304,9 @@ export const AddSheet = memo(function AddSheet({
     const noPerson = sentTo ? {} : { personId: undefined, delivery: undefined, receivedAt: undefined }
       if (editing) {
         // A transaction that stopped being a transfer must forget its second account.
-        await updateTransaction(editing.id, transfer ? { ...fields, ...noPerson } : { ...fields, toAccountId: undefined, ...noPerson })
+        // An entry logged from a notification stops saying "Auto" once it has been looked at and saved.
+        const looked = editing.auto ? { auto: { ...editing.auto, checked: true } } : {}
+        await updateTransaction(editing.id, transfer ? { ...fields, ...noPerson, ...looked } : { ...fields, toAccountId: undefined, ...noPerson, ...looked })
         // A new category for a name is worth offering to the others with that name; it is also what the chat bar learns from.
         const categoryChanged = !transfer && fields.merchant !== '' && editing.categoryId !== selectedCategory
         const others = categoryChanged

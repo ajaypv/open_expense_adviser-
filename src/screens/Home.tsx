@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { setDisplay, useDisplay } from '../data/display'
 import { CategoryBars } from '../charts/CategoryBars'
 import { CategoryFolders } from '../ui/CategoryFolders'
@@ -55,6 +55,8 @@ interface Props {
   onQuickAddSuggestion?: (s: Suggestion) => void | Promise<void>
   /** Past the reminder time with nothing logged today. */
   logNudge: boolean
+  /** The one-time card offering to log payments from notifications, or nothing. */
+  autoLogCard?: ReactNode
   /** Opens the add form. */
   onAdd: () => void
   /** Opens the goals, from the button in the top-right corner. */
@@ -109,6 +111,7 @@ export const Home = memo(function Home({
   onSuggestion,
   onQuickAddSuggestion,
   logNudge,
+  autoLogCard,
   onAdd,
   onOpenGoals,
   onOpenUpcoming,
@@ -195,6 +198,7 @@ export const Home = memo(function Home({
             {isCurrent && <BackupNudge transactionCount={txs.length} />}
             {isCurrent && <DueCard ledger={ledger} today={today} />}
             {isCurrent && logNudge && <LogNudge onAdd={onAdd} />}
+            {isCurrent && autoLogCard}
 
             <SpendingOverview
               monthName={name}

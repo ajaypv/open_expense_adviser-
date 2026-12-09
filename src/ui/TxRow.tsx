@@ -62,7 +62,7 @@ export const TxRow = memo(function TxRow({ tx, category, currency, accountById, 
   const foreign = tx.originalCurrency !== undefined && tx.originalCurrency !== currency
   const converted = foreign && !tx.unconverted ? `≈ ${formatMoney(tx.amountMinor, currency)}` : null
 
-  const spoken = `${selecting ? (selected ? 'Selected' : 'Select') : 'Edit'} ${transfer ? 'transfer' : received ? 'received' : 'spent'} ${title}, ${paid}${showCategory ? `, ${categoryName}` : ''}${delivery ? `, ${delivery.toLowerCase()}` : ''}${showDate ? `, ${shortDate(tx.date)}` : ''}${tx.note ? `, note: ${tx.note}` : ''}${tx.source === 'recurring' ? ', added from a regular payment' : ''}`
+  const spoken = `${selecting ? (selected ? 'Selected' : 'Select') : 'Edit'} ${transfer ? 'transfer' : received ? 'received' : 'spent'} ${title}, ${paid}${showCategory ? `, ${categoryName}` : ''}${delivery ? `, ${delivery.toLowerCase()}` : ''}${showDate ? `, ${shortDate(tx.date)}` : ''}${tx.note ? `, note: ${tx.note}` : ''}${tx.source === 'recurring' ? ', added from a regular payment' : ''}${tx.source === 'auto' && !tx.auto?.checked ? ', logged automatically from a notification' : ''}${tx.auto?.maybeRepeat && !tx.auto.checked ? ', may be a repeat of one you typed' : ''}`
 
   return (
     <button
@@ -110,6 +110,11 @@ export const TxRow = memo(function TxRow({ tx, category, currency, accountById, 
           {tx.paymentMethod && <span className="shrink-0 rounded-full bg-surface-2 px-2 py-px text-sm">{tx.paymentMethod}</span>}
           {/* An entry added by a regular payment says so, so a change you did not make is easy to spot. Imported ones and the place an entry was made are not shown on the row. */}
           {tx.source === 'recurring' && <span className="shrink-0 rounded-full bg-surface-2 px-2 py-px text-sm">Recurring</span>}
+          {/* Logged from a notification: marked until you have looked at it, so a wrong reading is easy to spot. Changing it clears the mark. */}
+          {tx.source === 'auto' && !tx.auto?.checked && <span className="shrink-0 rounded-full bg-surface-2 px-2 py-px text-sm">Auto</span>}
+          {tx.source === 'auto' && tx.auto?.maybeRepeat && !tx.auto.checked && (
+            <span className="shrink-0 rounded-full px-2 py-px text-sm text-ink shadow-[inset_0_0_0_1px_var(--warn-ui)]">Maybe a repeat</span>
+          )}
         </span>
         {tx.note && <span className="mt-0.5 block truncate text-sm text-muted">{tx.note}</span>}
         {foreign && tx.unconverted && <span className="mt-0.5 block text-sm text-critical">No {tx.originalCurrency} rate set</span>}

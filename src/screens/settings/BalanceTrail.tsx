@@ -10,7 +10,7 @@ import type { IconName } from '../../ui/Icon'
 import { card, cardTitle, HowItWorks, IconCircle, type Ledger } from './parts'
 
 /** The round icon of each place an entry can come from. */
-const SOURCE_ICONS: Record<Transaction['source'], IconName> = { manual: 'list', chat: 'spark', import: 'download', recurring: 'repeat' }
+const SOURCE_ICONS: Record<Transaction['source'], IconName> = { manual: 'list', chat: 'spark', import: 'download', recurring: 'repeat', auto: 'bell' }
 
 let enteredFormat: Intl.DateTimeFormat | undefined
 const enteredAt = (ms: number) =>

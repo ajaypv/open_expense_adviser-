@@ -7,13 +7,23 @@ android {
         applicationId "com.expensetracker.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 40
-        versionName "2.28"
+        versionCode 41
+        versionName "2.29"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Auto-log (reading payment notifications) needs one manifest entry, the notification reader, kept in src/autolog and merged in
+    // only when autoLog is on (the default, in gradle.properties). Google Play Protect can refuse to install an app with that entry when it
+    // comes from a browser or a file manager rather than the Play Store; build with -PautoLog=false for an APK that installs everywhere,
+    // and the app then simply does not offer the feature. See docs/AUTO_LOG.md.
+    if ((project.findProperty('autoLog') ?: 'true').toString() != 'false') {
+        sourceSets {
+            debug.manifest.srcFile 'src/autolog/AndroidManifest.xml'
+            release.manifest.srcFile 'src/autolog/AndroidManifest.xml'
         }
     }
     buildTypes {

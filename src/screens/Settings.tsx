@@ -20,6 +20,7 @@ import { PeopleSection } from './settings/PeopleSection'
 import { RecurringSection } from './settings/RecurringSection'
 import { PAYMENT_POPUPS_ENABLED } from '../payments/enabled'
 import { PaymentsSection } from './settings/PaymentsSection'
+import { AutoLogSection } from './settings/AutoLogSection'
 import { RemindersSection } from './settings/RemindersSection'
 import { SecuritySection } from './settings/SecuritySection'
 import { GestureSection } from './settings/GestureSection'
@@ -109,6 +110,7 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
         {open.id === 'auto' && (
           <>
             <RecurringSection ledger={ledger} onOpenUpcoming={onOpenUpcoming} />
+            <AutoLogSection />
             <RemindersSection />
             {PAYMENT_POPUPS_ENABLED && <PaymentsSection />}
             <WidgetSection ledger={ledger} />

@@ -26,6 +26,10 @@ import { describeDay, parseMany, type ParsedExpense } from './ingest/localParser
 import { paymentEntry } from './payments/entry'
 import type { PendingPayment } from './payments/native'
 import { usePayments } from './payments/usePayments'
+import { AutoLogCard } from './autolog/AutoLogCard'
+import { AutoLogSheet } from './autolog/AutoLogSheet'
+import { updateAutoLogPrefs, useAutoLogPrefs } from './autolog/prefs'
+import { useAutoLog } from './autolog/useAutoLog'
 import { suggest, type Suggestion } from './insights/suggestions'
 import type { SettingsPage } from './screens/Settings'
 import { handleNativeBack } from './native/back'
@@ -499,6 +503,27 @@ function Shell({ onReady }: StartupProps) {
   }, [])
   // After you pay in a payment app, the Android app offers to add it; what you answered there is put in here.
   usePayments(logEntries, openPayment)
+
+  // Log payments from notifications (Android app only, and only if the person opts in). The offer is made once, after the welcome and
+  // "what's new" are out of the way. "Not now" is remembered and never asked again; closing it without choosing leaves one quiet card
+  // on Home; the switch in Settings is always there.
+  const autoPrefs = useAutoLogPrefs()
+  const changeAuto = useCallback((id: number) => {
+    const added = dataRef.current.txs.find((t) => t.id === id)
+    if (added) setSheet({ open: true, editing: added, prefill: null, startKind: added.kind })
+  }, [])
+  const autoLog = useAutoLog({ prefs: autoPrefs, learned: learnedFor, onChange: changeAuto })
+  const [autoSheet, setAutoSheet] = useState(false)
+  const autoOfferDue = ready && notice === null && !whatsNewByHand && autoPrefs?.offer === undefined && autoLog.status?.supported === true && !autoLog.status.access
+  useEffect(() => {
+    if (!autoOfferDue) return
+    setAutoSheet(true)
+    void updateAutoLogPrefs({ offer: 'later' }) // shown once; what they answer replaces this
+  }, [autoOfferDue])
+  const autoLogCard =
+    autoPrefs?.offer === 'later' && !autoSheet && autoLog.status?.supported === true && !autoLog.status.access ? (
+      <AutoLogCard onSetUp={() => setAutoSheet(true)} onNoThanks={() => void updateAutoLogPrefs({ offer: 'declined' })} />
+    ) : null
   const closeSheet = useCallback(() => setSheet((s) => ({ ...s, open: false })), [])
 
   const newGoal = useCallback(() => setGoalSheet((s) => ({ open: true, goal: null, n: s.n + 1 })), [])
@@ -589,6 +614,7 @@ function Shell({ onReady }: StartupProps) {
             onQuickAddSuggestion={addSuggestion}
             onOpenAi={openAi}
             logNudge={logNudge}
+            autoLogCard={autoLogCard}
             onAdd={openAddDefault}
             onOpenGoals={openGoals}
             onOpenCards={openCards}
@@ -687,6 +713,16 @@ function Shell({ onReady }: StartupProps) {
       <Intro open={notice === 'welcome' && introSeen === false} onDone={() => void markIntroSeen()} theme={theme.pref} onTheme={theme.setPref} />
       <Welcome open={notice === 'welcome' && introSeen === true} currency={ledger.currency} accounts={ledger.accounts} />
       <WhatsNew open={notice === 'whats-new' || whatsNewByHand} onClose={closeWhatsNew} />
+      <AutoLogSheet
+        open={autoSheet}
+        access={autoLog.status?.access === true}
+        onEnable={() => void updateAutoLogPrefs({ on: true, offer: 'accepted' }).then(autoLog.refresh)}
+        onNotNow={() => void updateAutoLogPrefs({ offer: 'declined' })}
+        onClose={() => {
+          setAutoSheet(false)
+          void autoLog.refresh()
+        }}
+      />
     </div>
   )
 }

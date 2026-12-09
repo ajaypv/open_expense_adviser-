@@ -91,6 +91,8 @@ npm run android:debug   # ...then build a debug APK: android/app/build/outputs/a
 
 In the app, reminders are set with the phone so they arrive with the app closed, contacts open the phone's own picker, and Android's back button closes what is open before it leaves the app.
 
+Auto-log (Settings > Automatic > Log from notifications) adds the payments your bank and UPI apps announce, on the phone, with nothing sent anywhere; it is off until you switch it on. How it works, what it reads and the Play Protect catch: [docs/AUTO_LOG.md](docs/AUTO_LOG.md).
+
 Payment pop-ups ("Add ₹250 to Swiggy?" after you pay in PhonePe, Google Pay and the like) are written but switched off in this build, because they need Notification access and Google Play Protect blocks installing an app that asks for it from outside the Play Store. See `src/payments/enabled.ts` to bring them back.
 
 It has a Spending widget for the home screen (touch and hold the home screen, choose Widgets): the same figures as the Windows widget, left for it by the app whenever they change. Both Android widgets turn their pages by themselves, each page rising in as the last lifts away. Spending goes from the month's figure, to the month's days as a half circle of bars, one for each day, to the next payment and what can be spent a day. A second, Timeline, goes from the last six days (each a dot with its date and a bar as long as the day, in the Timeline's own colours), to those days as a chart, to a few facts about them; touching it opens the app on its Timeline. The widget picker shows a preview of each.
