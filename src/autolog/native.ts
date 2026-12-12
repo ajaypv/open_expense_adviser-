@@ -20,6 +20,8 @@ export interface AutoLogStatus {
   enabled: boolean
   /** How many notifications are waiting to be read. */
   waiting: number
+  /** Why the reader is not available, in plain words, for the person to read out when something is wrong. */
+  why?: string
 }
 
 /** The Android side (android/.../AutoLogBridgePlugin.java). */
@@ -49,8 +51,8 @@ export async function readStatus(): Promise<AutoLogStatus> {
   if (!isNativeApp()) return NOT_AVAILABLE
   try {
     return await plugin.status()
-  } catch {
-    return NOT_AVAILABLE
+  } catch (e) {
+    return { ...NOT_AVAILABLE, why: `The app could not ask the phone: ${e instanceof Error ? e.message : String(e)}` }
   }
 }
 

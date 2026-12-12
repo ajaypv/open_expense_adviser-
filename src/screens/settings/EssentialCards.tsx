@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { App } from '@capacitor/app'
+import { useEffect, useRef, useState } from 'react'
 import { backUpNow } from '../../data/backupNow'
 import { describeAge, getLastBackup } from '../../data/backupState'
+import { readStatus } from '../../autolog/native'
 import { isNativeApp } from '../../native/platform'
 import type { Backup, ImportSummary } from '../../data/importBackup'
 import type { UpdateCheck } from '../../pwa/checkForUpdate'
@@ -145,10 +147,32 @@ interface UpdateProps {
   onShowWhatsNew: () => void
 }
 
+/** What the phone itself says is installed: the version name and the build number (versionCode), and whether this build can read notifications. */
+function useInstalledBuild(): string | null {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isNativeApp()) return undefined
+    let live = true
+    void (async () => {
+      try {
+        const [info, status] = await Promise.all([App.getInfo(), readStatus()])
+        if (live) setText(`${info.version} (build ${info.build}), notification reader ${status.supported ? 'included' : 'not included'}`)
+      } catch {
+        /* the phone would not say: the page's own version is shown */
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+  return text
+}
+
 /** The running version, whether there is a newer one, and the button that gets it. What's new is one small link away. */
 export function UpdateCard({ updateReady, onApplyUpdate, onCheckUpdate, onShowWhatsNew }: UpdateProps) {
   const [update, setUpdate] = useState<UpdateCheck | 'idle' | 'checking'>('idle')
   const waiting = updateReady || update === 'available'
+  const installed = useInstalledBuild()
 
   async function check() {
     setUpdate('checking')
@@ -159,7 +183,7 @@ export function UpdateCard({ updateReady, onApplyUpdate, onCheckUpdate, onShowWh
   if (isNativeApp()) {
     return (
       <section aria-label="App update" className={`${card} p-4`}>
-        <CardHead icon="arrowUp" title="App update" detail={`Version ${APP_VERSION}`} />
+        <CardHead icon="arrowUp" title="App update" detail={installed ? `Installed: ${installed}` : `Version ${APP_VERSION}`} />
         <p className="mt-3 text-sm text-ink-2">A new version of this app arrives as a new download. Install it over this one and your data stays on this phone.</p>
         <button type="button" onClick={onShowWhatsNew} className="mt-1 min-h-11 w-full rounded-full text-sm font-medium underline underline-offset-2">
           What’s new in this version

@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AUTO_LOG_DOC_URL, AutoLogSheet } from '../../autolog/AutoLogSheet'
 import { clearWaiting, openAccessSettings, openAppInfo, readStatus, type AutoLogStatus } from '../../autolog/native'
 import { readNotification, type IgnoreReason } from '../../autolog/parser'
 import { updateAutoLogPrefs, useAutoLogPrefs } from '../../autolog/prefs'
+import { BouncyAccordion } from '../../components/motion/bouncy-accordion'
+import { Button } from '../../components/motion/button/base'
+import { Switch } from '../../components/motion/switch'
 import { formatMoney } from '../../db/money'
+import { haptics } from '../../health/core/haptics'
+import { sounds } from '../../health/core/sounds'
 import { isNativeApp } from '../../native/platform'
-import { card, Group, secondaryButton, Status, Switch } from './parts'
+import { Icon } from '../../ui/Icon'
+import { card, IconCircle, Status } from './parts'
 
 const WHY: Record<IgnoreReason, string> = {
   'unknown-app': 'This app is not one that is read.',
@@ -20,10 +26,83 @@ const WHY: Record<IgnoreReason, string> = {
   'unclear-direction': 'It does not say whether money went out or came in.',
 }
 
+
+/** One setting: its words on the left, beUI's Switch on the right. `ai-scope` gives the switch the app's colours. */
+function SwitchRow({ label, detail, checked, disabled, onChange }: { label: string; detail?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-4 py-1">
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{label}</span>
+        {detail && <span className="mt-0.5 block text-sm text-ink-2">{detail}</span>}
+      </span>
+      <Switch
+        className="ai-scope shrink-0"
+        ariaLabel={label}
+        checked={checked}
+        disabled={disabled}
+        sound={sounds.enabled()}
+        onCheckedChange={(next) => {
+          haptics.select()
+          onChange(next)
+        }}
+      />
+    </div>
+  )
+}
+
+/** The two things worth reading about, folded away: how it is handled, and a box to try a message. */
+function Folds({ income, waiting, onForget }: { income: boolean; waiting: number; onForget: () => void }) {
+  return (
+    <div className="ai-scope mt-4">
+      <BouncyAccordion
+        onValueChange={() => haptics.select()}
+        items={[
+          {
+            id: 'handled',
+            title: 'How it is handled',
+            icon: <Icon name="shield" size={16} />,
+            description: (
+              <div>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-2">
+                  <li>Only the apps listed above are looked at. Every other notification is ignored the moment it arrives and is never stored.</li>
+                  <li>A one-time code, an offer, a reminder, a failed payment or a balance alert is dropped, not logged.</li>
+                  <li>A short copy of a money alert waits in the app’s private storage for a few seconds until the app reads it, then is deleted. Only the amount, who, the day, and the last four digits of the account or a reference number are saved.</li>
+                  <li>Nothing is sent over the internet. You can turn this off here, or take the access away in your phone’s Settings, at any time.</li>
+                </ul>
+                <p className="mt-3 text-sm">
+                  <a href={AUTO_LOG_DOC_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline">
+                    Read the full explanation
+                  </a>
+                </p>
+                {waiting > 0 && (
+                  <Button type="button" variant="secondary" size="md" onClick={onForget} className="mt-3">
+                    Forget the {waiting} waiting
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: 'try',
+            title: 'Try a message',
+            icon: <Icon name="spark" size={16} />,
+            description: <TryAMessage income={income} />,
+          },
+        ]}
+      />
+    </div>
+  )
+}
+
+/** A soft panel with a heading line, for what is said under the switch. */
+function Panel({ children, tone }: { children: ReactNode; tone?: 'attention' }) {
+  return <div className={`mt-4 rounded-3xl p-4 ${tone === 'attention' ? 'bg-surface-2 shadow-[inset_0_0_0_1px_var(--edge)]' : card}`}>{children}</div>
+}
+
 /**
- * Settings → Automatic → "Log from notifications". The switch, where the person gives (or finds they have taken away) Notification
- * access, which kinds of app are read, whether money received is logged too, and a box to try how a message would be read, which
- * runs on the phone like everything else here. Only in the Android app.
+ * The "Log from notifications" page of Settings. The switch and what it says about itself, where the person gives (or finds they have
+ * taken away) Notification access, which kinds of app are read, whether money received is logged too, and a box to try how a message would
+ * be read, which runs on the phone like everything else here. The reading itself is only in the Android app.
  */
 export function AutoLogSection() {
   const native = isNativeApp()
@@ -41,24 +120,37 @@ export function AutoLogSection() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [native, refresh])
 
+  const intro = (
+    <div className="flex items-start gap-4">
+      <IconCircle icon="bell" size={44} />
+      <p className="min-w-0 flex-1 text-[0.9375rem] leading-relaxed">
+        Adds your payments for you when your bank or UPI app says you paid or received money. Each one is marked “Auto” in your list, so a wrong one is easy to change or delete. Typing a payment still works
+        exactly as before.
+      </p>
+    </div>
+  )
+
   if (!native || (status !== null && !status.supported)) {
     return (
-      <Group id="autolog-h" title="Log from notifications" status={<Status on={false}>Not available</Status>}>
-        <div className={`${card} space-y-3 p-4`}>
-          <p>
-            In the Android app, Lifebook can add your payments for you when your bank or UPI app says you paid or received money.
-          </p>
-          <p className="text-sm text-ink-2">
+      <div className="mt-4">
+        <div className="flex items-center justify-between gap-3 px-1">
+          <h2 className="type-title">Not available</h2>
+          <Status on={false}>Off</Status>
+        </div>
+        <Panel>
+          {intro}
+          <p className="mt-3 text-sm text-ink-2">
             {native
-              ? 'This copy of the app was built without it, because Google Play Protect can refuse to install an app that reads notifications when it comes from outside the Play Store.'
+              ? 'This copy of the app does not include the notification reader. The Google Play version does.'
               : 'A web page cannot read your phone’s notifications, so this needs the Android app.'}{' '}
             <a href={AUTO_LOG_DOC_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline">
               How it works
             </a>
           </p>
-          <TryAMessage income={false} />
-        </div>
-      </Group>
+          {native && status?.why && <p className="mt-2 text-xs text-ink-2">Details: {status.why}</p>}
+        </Panel>
+        <Folds income={false} waiting={0} onForget={() => undefined} />
+      </div>
     )
   }
 
@@ -77,99 +169,71 @@ export function AutoLogSection() {
   }
 
   return (
-    <Group id="autolog-h" title="Log from notifications" status={<Status on={working}>{working ? 'On' : on ? 'Needs access' : 'Off'}</Status>}>
-      <div className={`${card} space-y-4 p-4`}>
-        <p>
-          Adds your payments for you when your bank or UPI app says you paid or received money. Each one is marked “Auto” in your list, so a wrong one is easy to change or delete. Typing
-          a payment still works exactly as before.
+    <div className="mt-4">
+      <Panel>
+        {intro}
+        <div className="mt-3 border-t border-line pt-2">
+          <SwitchRow label="Log payments from notifications" checked={on} disabled={prefs === undefined || status === null} onChange={(next) => void toggle(next)} />
+        </div>
+        <p className="mt-1 flex items-center gap-2 text-sm text-ink-2" role="status">
+          <Status on={working}>{working ? 'On and reading' : on ? 'Needs access' : 'Off'}</Status>
         </p>
+      </Panel>
 
-        <Switch label="Log payments from notifications" checked={on} disabled={prefs === undefined || status === null} onChange={(next) => void toggle(next)} />
-
-        {needsAccess && (
-          <div className="space-y-2 border-t border-line pt-3">
-            <p role="status" className="font-medium">
-              Waiting for notification access.
-            </p>
-            <p className="text-sm text-ink-2">It is switched on here, but not yet in your phone’s Settings (or it was switched off there). Nothing is read until it is.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => void openAccessSettings()} className="min-h-12 rounded-full bg-btn px-5 font-semibold text-btn-ink">
-                Open notification access
-              </button>
-              <button type="button" onClick={() => void openAppInfo()} className={secondaryButton}>
-                Open App info
-              </button>
-            </div>
-            <p className="text-sm text-ink-2">If the switch there is greyed out, open App info, touch the three dots and choose “Allow restricted settings”.</p>
+      {needsAccess && (
+        <Panel tone="attention">
+          <p role="status" className="font-semibold">
+            Waiting for notification access
+          </p>
+          <p className="mt-1 text-sm text-ink-2">It is switched on here, but not yet in your phone’s Settings (or it was switched off there). Nothing is read until it is.</p>
+          <div className="ai-scope mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="lg" sound={sounds.enabled()} onClick={() => void openAccessSettings()}>
+              Open notification access
+            </Button>
+            <Button type="button" size="lg" variant="secondary" onClick={() => void openAppInfo()}>
+              Open App info
+            </Button>
           </div>
-        )}
+          <p className="mt-3 text-sm text-ink-2">If the switch there is greyed out, open App info, touch the three dots and choose “Allow restricted settings”.</p>
+        </Panel>
+      )}
 
-        {working && status && !status.connected && (
-          <p className="border-t border-line pt-3 text-sm text-ink-2">
+      {working && status && !status.connected && (
+        <Panel tone="attention">
+          <p className="text-sm text-ink-2">
             Android has paused the reader to save battery. It is asked to start again each time you open the app. If this keeps happening, set the app’s battery use to “Unrestricted” in App info.
           </p>
-        )}
+        </Panel>
+      )}
 
-        {on && (
-          <>
-            <div className="space-y-1 border-t border-line pt-3">
-              <p className="text-sm text-ink-2">What it reads</p>
-              <Switch
-                label="Payment apps"
-                detail="PhonePe, Google Pay, Paytm, BHIM, CRED"
-                checked={prefs?.groups.upi ?? true}
-                onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, upi: v } })}
-              />
-              <Switch
-                label="Bank apps"
-                detail="HDFC, SBI YONO, ICICI iMobile, Axis, Kotak, IDFC FIRST, Canara"
-                checked={prefs?.groups.bank ?? true}
-                onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, bank: v } })}
-              />
-              <Switch
-                label="Bank text messages"
-                detail="Only messages from a bank’s sender name. Your chats are never read."
-                checked={prefs?.groups.sms ?? true}
-                onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, sms: v } })}
-              />
-            </div>
-            <div className="border-t border-line pt-3">
-              <Switch
-                label="Also log money received"
-                detail="Off: only money going out is logged. On: money coming in is logged as income."
-                checked={prefs?.income ?? false}
-                onChange={(v) => void updateAutoLogPrefs({ income: v })}
-              />
-            </div>
-          </>
-        )}
+      {on && (
+        <Panel>
+          <h2 className="type-title">What it reads</h2>
+          <div className="mt-2 divide-y divide-line">
+            <SwitchRow label="Payment apps" detail="PhonePe, Google Pay, Paytm, BHIM, CRED" checked={prefs?.groups.upi ?? true} onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, upi: v } })} />
+            <SwitchRow
+              label="Bank apps"
+              detail="HDFC, SBI YONO, ICICI iMobile, Axis, Kotak, IDFC FIRST, Canara"
+              checked={prefs?.groups.bank ?? true}
+              onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, bank: v } })}
+            />
+            <SwitchRow
+              label="Bank text messages"
+              detail="Only messages from a bank’s sender name. Your chats are never read."
+              checked={prefs?.groups.sms ?? true}
+              onChange={(v) => void updateAutoLogPrefs({ groups: { ...prefs!.groups, sms: v } })}
+            />
+            <SwitchRow
+              label="Also log money received"
+              detail="Off: only money going out is logged. On: money coming in is logged as income."
+              checked={prefs?.income ?? false}
+              onChange={(v) => void updateAutoLogPrefs({ income: v })}
+            />
+          </div>
+        </Panel>
+      )}
 
-        <details className="border-t border-line pt-3">
-          <summary className="min-h-11 cursor-pointer font-medium">How your notifications are handled</summary>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-ink-2">
-            <li>Only the apps listed above are looked at. Every other notification is ignored the moment it arrives and is never stored.</li>
-            <li>A one-time code, an offer, a reminder, a failed payment or a balance alert is dropped, not logged.</li>
-            <li>A short copy of a money alert waits in the app’s private storage for a few seconds until the app reads it, then is deleted. Only the amount, who, the day, and the last four digits of the account or a reference number are saved.</li>
-            <li>Nothing is sent over the internet. You can turn this off here, or take the access away in your phone’s Settings, at any time.</li>
-          </ul>
-          <p className="mt-2 text-sm">
-            <a href={AUTO_LOG_DOC_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline">
-              Read the full explanation
-            </a>
-          </p>
-          {status && status.waiting > 0 && (
-            <button
-              type="button"
-              onClick={() => void clearWaiting().then(refresh)}
-              className={`mt-3 ${secondaryButton}`}
-            >
-              Forget the {status.waiting} waiting
-            </button>
-          )}
-        </details>
-
-        <TryAMessage income={prefs?.income ?? false} />
-      </div>
+      <Folds income={prefs?.income ?? false} waiting={status?.waiting ?? 0} onForget={() => void clearWaiting().then(refresh)} />
 
       <AutoLogSheet
         open={sheet}
@@ -181,7 +245,7 @@ export function AutoLogSection() {
           void refresh()
         }}
       />
-    </Group>
+    </div>
   )
 }
 
@@ -195,9 +259,8 @@ function TryAMessage({ income }: { income: boolean }) {
   const tx = reading?.transaction
 
   return (
-    <details className="border-t border-line pt-3">
-      <summary className="min-h-11 cursor-pointer font-medium">Try a message</summary>
-      <p className="mt-2 text-sm text-ink-2">Paste a bank message to see what would be logged. It is not saved.</p>
+    <div>
+      <p className="text-sm text-ink-2">Paste a bank message to see what would be logged. It is not saved.</p>
       <label className="mt-2 block">
         <span className="sr-only">A bank message to try</span>
         <textarea
@@ -217,6 +280,6 @@ function TryAMessage({ income }: { income: boolean }) {
             : `Would be ignored. ${WHY[reading.ignored]}`}
         </p>
       )}
-    </details>
+    </div>
   )
 }

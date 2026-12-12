@@ -59,6 +59,8 @@ The shadcn alias `@/components` is taken as a real folder on this machine, so ev
 | Donut Chart | `donut-chart` | `src/components/charts/donut-chart.tsx`, `charts/donut-chart/*` | The ring at the top of Health's Next page (`NextRing.tsx`): one segment for each thing in the day, filled as it is done. No legend: the list is the legend |
 | Swipeable List | `swipeable-list` | `src/components/motion/swipeable-list.tsx` | "Still to do" on Next (`NextUp.tsx`): swipe a row right for the one thing that can be done about it (add water, take a dose, log a meal), left to bring up its card. The rail needs `bg-ink/10`, since beUI's own `bg-muted` is dark here |
 | Bouncy Accordion | `bouncy-accordion` | `src/components/motion/bouncy-accordion.tsx` | "Done today" on Next |
+| Dynamic Island | `dynamic-island` | `src/components/motion/dynamic-island.tsx` | The pop-up that confirms what just happened (`src/ui/toast.tsx`): it blooms out of a pill under the top edge, with Undo or Change, and folds back up |
+| Switch | `switch` | `src/components/motion/switch.tsx`, `src/lib/sounds/toggle.ts` | The Log from notifications page (`AutoLogSection.tsx`), with `ai-scope` and the Sounds setting |
 | Click Burst | `click-burst` | `src/components/motion/click-burst.tsx` | The "Add 250 ml" button on the water card |
 | Hold Action Button | `hold-action-button` | `src/components/motion/hold-action-button.tsx` | "Hold to take" on a medicine's card, so a dose is never logged by a stray tap. Its wave runs only while it is held |
 | Confetti | `confetti` | `src/components/motion/confetti.tsx` | One burst from the ring when the last thing of the day is done on Next. Draws nothing with reduced motion |

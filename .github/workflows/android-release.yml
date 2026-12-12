@@ -1,7 +1,7 @@
 name: Android release
 
 # Push a tag like android-v2.34 (after bumping versionCode and versionName in android/app/build.gradle) and this builds the signed
-# files, sends the bundle to Google Play's Internal testing track, and publishes everything as a GitHub pre-release.
+# files, sends the bundle (with the notification reader) to Google Play's Internal testing track, and publishes an APK without the reader as a GitHub pre-release.
 on:
   push:
     tags: ['android-v*']
@@ -58,19 +58,21 @@ jobs:
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > android/keystore.properties
 
-      - name: Build with the notification reader (the Play bundle, and an APK to install with adb)
+      # The Play bundle has the notification reader. It goes to Google Play only, never to GitHub.
+      - name: Build the Play bundle (with the notification reader)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew bundleRelease assembleRelease -PautoLog=true --no-daemon
-          mkdir -p "$RUNNER_TEMP/out"
-          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/lifebook-${TAG#android-v}.aab"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/lifebook-${TAG#android-v}-reader.apk"
+          ./gradlew bundleRelease -PautoLog=true --no-daemon
+          mkdir -p "$RUNNER_TEMP/play"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/play/lifebook-${TAG#android-v}.aab"
 
-      - name: Build without the notification reader (an APK that installs from a browser)
+      # The file on GitHub is always without the reader, so it installs from a browser.
+      - name: Build the GitHub APK (without the notification reader)
         working-directory: android
         run: |
           ./gradlew assembleRelease -PautoLog=false --no-daemon
+          mkdir -p "$RUNNER_TEMP/out"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/lifebook-${TAG#android-v}.apk"
 
       # Sends the bundle to Google Play's Internal testing track. Skipped, without failing, until the PLAY_SERVICE_ACCOUNT_JSON secret exists.
@@ -85,7 +87,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.opendots.lifebook
-          releaseFiles: ${{ runner.temp }}/out/*.aab
+          releaseFiles: ${{ runner.temp }}/play/*.aab
           track: internal
           status: completed
           releaseName: ${{ env.TAG }}
@@ -98,9 +100,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           **Lifebook $VERSION**
 
-          - \`lifebook-$VERSION.apk\`: installs anywhere. No notification reader.
-          - \`lifebook-$VERSION-reader.apk\`: with the notification reader (log payments from bank and UPI notifications). Google Play Protect may refuse it from a browser; install with \`adb install\`.
-          - \`lifebook-$VERSION.aab\`: the bundle for Google Play (no reader).
+          - \`lifebook-$VERSION.apk\`: installs anywhere. It does not read notifications; the Google Play version does.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RUNNER_TEMP"/out/* --clobber

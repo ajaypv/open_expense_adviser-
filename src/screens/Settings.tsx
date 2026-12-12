@@ -20,6 +20,7 @@ import { PeopleSection } from './settings/PeopleSection'
 import { RecurringSection } from './settings/RecurringSection'
 import { PAYMENT_POPUPS_ENABLED } from '../payments/enabled'
 import { PaymentsSection } from './settings/PaymentsSection'
+import { useAutoLogPrefs } from '../autolog/prefs'
 import { AutoLogSection } from './settings/AutoLogSection'
 import { RemindersSection } from './settings/RemindersSection'
 import { SecuritySection } from './settings/SecuritySection'
@@ -28,7 +29,7 @@ import { SuggestionsSection } from './settings/SuggestionsSection'
 import { WidgetSection } from './settings/WidgetSection'
 
 /** The pages Settings leads to. */
-export type SettingsPage = 'money' | 'auto' | 'suggestions' | 'look' | 'privacy'
+export type SettingsPage = 'money' | 'auto' | 'notifications' | 'suggestions' | 'look' | 'privacy'
 
 interface Props {
   ledger: Ledger
@@ -51,6 +52,7 @@ interface Props {
 const PAGES: { id: SettingsPage; title: string; summary: string; icon: IconName }[] = [
   { id: 'money', title: 'Money', summary: 'Currency, accounts and balance, people, monthly budget', icon: 'bank' },
   { id: 'auto', title: 'Automatic', summary: 'Regular payments, reminders, widget', icon: 'autopay' },
+  { id: 'notifications', title: 'Log from notifications', summary: 'Add payments from your bank and UPI alerts, on this phone only', icon: 'bell' },
   { id: 'suggestions', title: 'Suggestions', summary: 'Your regulars, on Home or above the input bar', icon: 'spark' },
   { id: 'look', title: 'Appearance', summary: 'Colour theme, in light or dark, and how to switch with the phone', icon: 'palette' },
   { id: 'privacy', title: 'Privacy and data', summary: 'App lock, location, export, recently deleted', icon: 'shield' },
@@ -59,7 +61,7 @@ const PAGES: { id: SettingsPage; title: string; summary: string; icon: IconName 
 /** The pages, in groups under a quiet title each. */
 const GROUPS: { title: string; pages: SettingsPage[] }[] = [
   { title: 'Your money', pages: ['money'] },
-  { title: 'Make it work for you', pages: ['auto', 'suggestions', 'look'] },
+  { title: 'Make it work for you', pages: ['auto', 'notifications', 'suggestions', 'look'] },
   { title: 'Safe and private', pages: ['privacy'] },
 ]
 
@@ -74,6 +76,7 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
   const [page, setPage] = useState<SettingsPage | null>(initialPage)
   // Nothing is said on the row until the choice has been read, rather than a moment of "Off" for someone who has it on.
   const suggestionPlacement = useLiveQuery(getSuggestionPlacement, [])
+  const autoLog = useAutoLogPrefs()
   // The phone's back button returns to the list, as the button at the top of a page does.
   useBackClose(page !== null, () => setPage(null))
 
@@ -86,6 +89,7 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
     money: ledger.currency,
     auto: regularCount > 0 ? `${regularCount} set up` : undefined,
     suggestions: suggestionPlacement ? { home: 'On Home', input: 'By the input', off: 'Off' }[suggestionPlacement] : undefined,
+    notifications: autoLog?.on ? 'On' : undefined,
     look: PALETTES.find((p) => p.id === palette)?.name,
   }
 
@@ -110,12 +114,12 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
         {open.id === 'auto' && (
           <>
             <RecurringSection ledger={ledger} onOpenUpcoming={onOpenUpcoming} />
-            <AutoLogSection />
             <RemindersSection />
             {PAYMENT_POPUPS_ENABLED && <PaymentsSection />}
             <WidgetSection ledger={ledger} />
           </>
         )}
+        {open.id === 'notifications' && <AutoLogSection />}
         {open.id === 'suggestions' && <SuggestionsSection />}
         {open.id === 'look' && (
           <>

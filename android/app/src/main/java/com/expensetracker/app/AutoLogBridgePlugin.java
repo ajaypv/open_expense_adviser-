@@ -53,20 +53,38 @@ public class AutoLogBridgePlugin extends Plugin {
      * with -PautoLog=false (see docs/AUTO_LOG.md, "Play Protect"), and the app then does not offer the feature.
      */
     private boolean supported() {
+        return why() == null;
+    }
+
+    /** Null when the reader is in this build; otherwise, in plain words, why not. */
+    private String why() {
+        Context context = getContext();
+        PackageManager pm = context.getPackageManager();
         try {
-            getContext().getPackageManager().getServiceInfo(reader(), 0);
-            return true;
+            pm.getServiceInfo(reader(), PackageManager.MATCH_DISABLED_COMPONENTS);
+            return null;
         } catch (PackageManager.NameNotFoundException e) {
-            return false;
+            // Fall through to the broader question below, so a naming difference cannot hide a reader that is there.
+        } catch (RuntimeException e) {
+            return "The phone would not say: " + e.getMessage();
         }
+        try {
+            Intent probe = new Intent("android.service.notification.NotificationListenerService").setPackage(context.getPackageName());
+            if (!pm.queryIntentServices(probe, 0).isEmpty()) return null;
+        } catch (RuntimeException ignored) {
+            // Treated as not found.
+        }
+        return "No notification reader is declared in this copy (package " + context.getPackageName() + ", looked for " + reader().getClassName() + ").";
     }
 
     @PluginMethod
     public void status(PluginCall call) {
         Context context = getContext();
-        boolean supported = supported();
+        String why = why();
+        boolean supported = why == null;
         JSObject out = new JSObject();
         out.put("supported", supported);
+        if (why != null) out.put("why", why);
         out.put("access", supported && NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.getPackageName()));
         out.put("connected", AutoLogListenerService.connected);
         out.put("enabled", AutoLogQueue.enabled(context));
