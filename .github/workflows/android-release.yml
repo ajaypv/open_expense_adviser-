@@ -1,0 +1,113 @@
+name: Android release
+
+# Push a tag like android-v2.34 (after bumping versionCode and versionName in android/app/build.gradle) and this builds the signed
+# files, sends the bundle to Google Play's Internal testing track, and publishes everything as a GitHub pre-release.
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, for example android-v2.33'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Needs the owner to approve each release before it can use the signing key.
+    environment: release
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+
+      # The upload key lives in repository secrets, never in git.
+      - name: Write the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Secret ANDROID_KEYSTORE_BASE64 is missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } > android/keystore.properties
+
+      - name: Build with the notification reader (the Play bundle, and an APK to install with adb)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease -PautoLog=true --no-daemon
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/lifebook-${TAG#android-v}.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/lifebook-${TAG#android-v}-reader.apk"
+
+      - name: Build without the notification reader (an APK that installs from a browser)
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease -PautoLog=false --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/lifebook-${TAG#android-v}.apk"
+
+      # Sends the bundle to Google Play's Internal testing track. Skipped, without failing, until the PLAY_SERVICE_ACCOUNT_JSON secret exists.
+      - name: Check for the Play key
+        id: play
+        env:
+          KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: echo "ready=$([ -n "$KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Upload to Google Play (Internal testing)
+        if: steps.play.outputs.ready == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.opendots.lifebook
+          releaseFiles: ${{ runner.temp }}/out/*.aab
+          track: internal
+          status: completed
+          releaseName: ${{ env.TAG }}
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${TAG#android-v}"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Lifebook $VERSION**
+
+          - \`lifebook-$VERSION.apk\`: installs anywhere. No notification reader.
+          - \`lifebook-$VERSION-reader.apk\`: with the notification reader (log payments from bank and UPI notifications). Google Play Protect may refuse it from a browser; install with \`adb install\`.
+          - \`lifebook-$VERSION.aab\`: the bundle for Google Play (no reader).
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP"/out/* --clobber
+          else
+            gh release create "$TAG" "$RUNNER_TEMP"/out/* --prerelease --title "Lifebook $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --target "${{ github.sha }}"
+          fi
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" android/keystore.properties
