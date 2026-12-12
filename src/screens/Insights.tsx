@@ -769,7 +769,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
           <Section
             id="where-h"
             title="Where you spent"
-            intro={spots.length > 0 ? `Where your ${name} spending was recorded, on a globe you can turn. Tap a place to find it, or open the map.` : undefined}
+            intro={spots.length > 0 ? `Where your ${name} spending was recorded, on the map and on a globe you can turn. Tap a place to find it.` : undefined}
           >
             {spots.length > 0 ? (
               <PlacesMap spots={spots} currency={currency} monthName={name} />

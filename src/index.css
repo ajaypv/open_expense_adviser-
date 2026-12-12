@@ -3,6 +3,7 @@
 @import 'tw-animate-css';
 @import '../styles/typography.css';
 
+
 /* BoardUI semantic names bridge to the app's existing light/dark palettes. */
 @theme inline {
   --color-text-primary: var(--ink);
@@ -13,6 +14,44 @@
   --color-separator-border: var(--line);
   --color-border-focus-ring: var(--c-accent, var(--accent));
   --color-accent-500: var(--c-accent, var(--accent));
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --color-border-strong: var(--border-strong);
+  --color-neon: var(--neon);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --animate-marquee: marquee 30s linear infinite;
+  --animate-marquee-vertical: marquee-vertical 30s linear infinite;
+  --animate-shimmer: shimmer 2.5s linear infinite;
+  --color-glass-thin-bg: var(--glass-thin-bg);
+  --color-glass-strong-bg: var(--glass-strong-bg);
+  --color-glass-border: var(--glass-border);
+  --color-glass-bg: var(--glass-bg);
+  @keyframes marquee {
+  from {
+    transform: translateX(0);
+    }
+  to {
+    transform: translateX(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+    }
+  to {
+    transform: translateY(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes shimmer {
+  from {
+    background-position: 200% 0;
+    }
+  to {
+    background-position: -200% 0;
+    }
+  }
 }
 
 /*
@@ -255,6 +294,9 @@
   --glass-border: oklch(15% 0 0 / 0.08);
   --glass-strong-bg: rgb(255 255 255 / 0.7);
   --glass-thin-bg: rgb(255 255 255 / 0.45);
+  /* The lit top edge of a glass card, and a soft panel inset in one. */
+  --cg-hi: rgb(255 255 255 / 0.55);
+  --cg-inset: rgb(255 255 255 / 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -270,6 +312,12 @@
     --edge: #787a7d;
     --ring: rgba(255, 255, 255, 0.1);
     --scrim: rgba(0, 0, 0, 0.6);
+    --glass-bg: rgb(28 28 28 / 0.55);
+    --glass-border: rgb(255 255 255 / 0.08);
+    --glass-strong-bg: rgb(28 28 28 / 0.72);
+    --glass-thin-bg: rgb(21 21 21 / 0.55);
+    --cg-hi: rgb(255 255 255 / 0.1);
+    --cg-inset: rgb(255 255 255 / 0.06);
     --btn: #eeeeee;
     --btn-ink: #121314;
     --island: #2a2b2e;
@@ -313,6 +361,12 @@
   --edge: #787a7d;
   --ring: rgba(255, 255, 255, 0.1);
   --scrim: rgba(0, 0, 0, 0.6);
+  --glass-bg: rgb(28 28 28 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-strong-bg: rgb(28 28 28 / 0.72);
+  --glass-thin-bg: rgb(21 21 21 / 0.55);
+  --cg-hi: rgb(255 255 255 / 0.1);
+  --cg-inset: rgb(255 255 255 / 0.06);
   --btn: #eeeeee;
   --btn-ink: #121314;
   --island: #2a2b2e;
@@ -649,6 +703,33 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
   ::view-transition-old(tab),
   ::view-transition-new(tab) {
     animation: none !important;
+  }
+}
+
+/* ---------- Switching between Money, Health and Connect ---------- */
+
+/* The new side eases in from the direction of the switch. Only the new screen moves, so the switch costs nothing beyond drawing it. */
+@keyframes mode-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@keyframes mode-in-backward {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+html[data-mode-dir='forward'] .mode-root {
+  animation: mode-in-forward 0.18s ease-out both;
+}
+html[data-mode-dir='backward'] .mode-root {
+  animation: mode-in-backward 0.18s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-mode-dir] .mode-root {
+    animation: none;
   }
 }
 

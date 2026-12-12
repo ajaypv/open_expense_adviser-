@@ -70,3 +70,9 @@ export function pointAlong(line: [number, number][], t: number): [number, number
   }
   return line[line.length - 1]
 }
+
+/** The sample routes moved so they start where the person really is: every line shifted by how far the real place is from the sample one. */
+export function shiftRoutes(routes: Route[], dx: number, dy: number): Route[] {
+  if (dx === 0 && dy === 0) return routes
+  return routes.map((r) => ({ ...r, line: r.line.map(([x, y]) => [x + dx, y + dy] as [number, number]) }))
+}

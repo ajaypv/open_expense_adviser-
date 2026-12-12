@@ -1,5 +1,4 @@
-import { flushSync } from 'react-dom'
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEMO } from '../health/core/util'
 
 /**
@@ -40,13 +39,13 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
     const from = modeRef.current
     if (next === from) return
     modeRef.current = next
-    // The whole screen glides across, as the tabs of Money do: forward along the switch (Money, Health, Connect) or back.
-    const types = [MODES.indexOf(next) > MODES.indexOf(from) ? 'forward' : 'backward']
-    if (typeof document !== 'undefined' && document.startViewTransition) {
-      document.startViewTransition({ update: () => flushSync(() => setModeState(next)), types } as unknown as () => void)
-    } else {
-      setModeState(next)
-    }
+    // The new side fades and slides in a little, in the direction of the switch (Money, Health, Connect, or back). That is a short animation of the new
+    // screen alone: a page-wide view transition, which photographs the old and the new screen whole, made a switch take about three times as long.
+    // The change is a low-priority update, so the tap answers at once and the old screen stays usable until the new one is ready.
+    const root = document.documentElement
+    root.dataset.modeDir = MODES.indexOf(next) > MODES.indexOf(from) ? 'forward' : 'backward'
+    window.setTimeout(() => delete root.dataset.modeDir, 400)
+    startTransition(() => setModeState(next))
     try {
       localStorage.setItem(KEY, next)
     } catch {

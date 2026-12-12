@@ -24,11 +24,9 @@ describe('Gather people', () => {
     await user.click(field.getByRole('button', { name: 'Kabir Shah, 0.9 km away, 88% match' }))
     expect(await field.findByRole('heading', { name: 'Kabir Shah' })).toBeInTheDocument()
 
-    field.getByRole('tab', { name: 'Gather', exact: true }).focus()
-    await user.keyboard('{ArrowRight}')
-    expect(field.getByRole('tab', { name: 'Map', exact: true })).toHaveAttribute('aria-selected', 'true')
-    expect(field.getByText('Sample locations, not live positions.')).toBeInTheDocument()
-    await user.keyboard('{ArrowLeft}')
+    // Gather and Streets are hidden for now, so there is a single view and no switch; the selection and the actions are what is left to check.
+    expect(field.queryByRole('tab', { name: 'Gather', exact: true })).toBeNull()
+    expect(field.getByText(/Sample locations, not live positions/)).toBeInTheDocument()
     expect(field.getByRole('button', { name: 'Kabir Shah, 0.9 km away, 88% match' })).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(field.getByRole('button', { name: 'Wave at Kabir Shah' }))

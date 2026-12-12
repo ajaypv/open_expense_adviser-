@@ -21,7 +21,7 @@ export function PersonDock({ person, onOpenProfile }: { person: Person; onOpenPr
   const t = calm ? { duration: 0 } : SPRING
 
   return (
-    <motion.div layout transition={t} className="glass-card pointer-events-auto mx-auto flex max-w-[22rem] flex-col overflow-hidden rounded-3xl" style={{ borderRadius: 24 }}>
+    <motion.div layout transition={t} className="glass-card glass-blur pointer-events-auto mx-auto flex max-w-[22rem] flex-col overflow-hidden rounded-3xl" style={{ borderRadius: 24 }}>
       <div className="flex items-center gap-3 p-3">
         <button
           type="button"
@@ -86,7 +86,7 @@ export function PersonDock({ person, onOpenProfile }: { person: Person; onOpenPr
                   { n: profile.monthKm, l: 'km this month' },
                   { n: profile.totalKm, l: 'km in all' },
                 ].map((s) => (
-                  <div key={s.l} className="rounded-2xl bg-white/45 px-1 py-2 shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">
+                  <div key={s.l} className="rounded-2xl bg-[var(--cg-inset)] px-1 py-2 shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">
                     <p className="text-lg font-bold leading-none tabular-nums">{s.n.toLocaleString()}</p>
                     <p className="mt-1 text-[0.6875rem] text-ink-2">{s.l}</p>
                   </div>

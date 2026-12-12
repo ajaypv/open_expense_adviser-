@@ -159,11 +159,11 @@ describe('PlacesGlobe', () => {
 describe('PlacesMap with the globe', () => {
   const mount = () => render(<PlacesMap spots={spots} currency="INR" monthName="October" />)
 
-  it('shows the globe with the list, before any map is asked for', async () => {
+  it('shows the globe with the list, and no button to ask for the map, which is open already', async () => {
     mount()
     await made()
     expect(screen.getByRole('img', { name: /^Globe with 2 places/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Show map' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show map' })).toBeNull()
   })
 
   it('turns the globe to a place when its row is tapped, and lets go when tapped again', async () => {

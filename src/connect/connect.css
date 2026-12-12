@@ -39,11 +39,9 @@
 /* The map's frosted glass for cards on the Nearby page: a see-through white (or dark) fill that blurs what is behind it, a hair-thin edge, and a soft lift. */
 .glass-card {
   background: var(--glass-strong-bg);
-  -webkit-backdrop-filter: blur(6px) saturate(1.3);
-  backdrop-filter: blur(6px) saturate(1.3);
   box-shadow:
     inset 0 0 0 0.5px var(--glass-border),
-    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 1px 0 var(--cg-hi, rgb(255 255 255 / 0.55)),
     0 1px 8px rgb(0 0 0 / 0.06);
 }
 
@@ -51,8 +49,8 @@
    shift, the colour and the marker line below all read it, so they move together. */
 .line-rail {
   --accent-color: #3b86e8;
-  --text-color: #4a4a52;
-  --marker-color: #8b8b94;
+  --text-color: color-mix(in srgb, var(--ink) 78%, transparent);
+  --marker-color: color-mix(in srgb, var(--ink) 45%, transparent);
   --marker-length: 14px;
   --max-shift: 12px;
   --item-gap: 14px;
@@ -120,4 +118,15 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .line-rail__label { will-change: auto; }
+}
+
+/* Blurring what is behind a card costs the phone work on every frame it scrolls, so a plain glass card has none (over a flat page it would show
+   nothing anyway). Cards that float over a moving map ask for it with this. */
+.glass-blur {
+  -webkit-backdrop-filter: blur(6px) saturate(1.3);
+  backdrop-filter: blur(6px) saturate(1.3);
+}
+
+@keyframes sky-in {
+  from { opacity: 0; }
 }

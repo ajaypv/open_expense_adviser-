@@ -22,9 +22,10 @@ import { ConnectSheets } from './Sheets'
 import { ConnectProvider, useConnect, type ConnectTab } from './store'
 import { WeatherSky } from '../components/weather/WeatherSky'
 import { WeatherIcon } from '../components/weather/WeatherIcon'
-import { MOCK_PLACE, mockTemps, skyAt } from './skyOfDay'
+import { MOCK_PLACE, mockTemps, skyAt, weatherFromCode } from './skyOfDay'
+import { homeOf, hourAt, useLivePlace } from './livePlace'
 import { INTERESTS, PEOPLE } from './data'
-import { ROUTES } from './routes'
+import { ROUTES, shiftRoutes } from './routes'
 import { PersonDock } from './PersonDock'
 
 const PLACES: { id: ConnectTab; label: string; title: string; sub: string; Icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>; Screen: ComponentType }[] = [
@@ -53,8 +54,14 @@ export default function ConnectApp({ onReady }: { onReady?: () => void }) {
 function ConnectShell({ onReady }: { onReady?: () => void }) {
   const { tab, setTab, focus, setFocus, radius, filter, setFilter, openSheet } = useConnect()
   const [showRoutes, setShowRoutes] = useState(false)
-  const mapRoutes = useMemo(() => (showRoutes ? ROUTES.filter((r) => filter === 'all' || r.kind === filter) : []), [showRoutes, filter])
+
   const onMap = tab === 'map'
+  // The sky's graphics program takes a moment to build, so the page is drawn first and the sky fades in a few frames later.
+  const [skyReady, setSkyReady] = useState(false)
+  useEffect(() => {
+    const id = window.setTimeout(() => setSkyReady(true), 250)
+    return () => window.clearTimeout(id)
+  }, [])
   const mapPeople = useMemo(() => PEOPLE.filter((p) => p.km <= radius && (filter === 'all' || p.interests.includes(filter))), [radius, filter])
   const picked = onMap ? mapPeople.find((p) => p.id === focus) ?? null : null
   const calm = useReducedMotion()
@@ -68,10 +75,22 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
     const id = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(id)
   }, [])
-  const hour = preview ?? now.getHours() + now.getMinutes() / 60
-  const sky = useMemo(() => skyAt(hour, weather), [hour, weather])
-  const temps = useMemo(() => mockTemps(hour, weather), [hour, weather])
-  const dark = !onMap && sky.condition !== 'cloudy' || hour < MOCK_PLACE.sunrise - 0.5 || hour > MOCK_PLACE.sunset + 1
+  // The real place and weather when they are known (and the person has not turned them off); otherwise the sample Bandra West.
+  const liveState = useLivePlace()
+  const live = liveState.enabled ? liveState.live : null
+  const lon = homeOf(liveState)[0]
+  const lat = homeOf(liveState)[1]
+  const home = useMemo<[number, number]>(() => [lon, lat], [lon, lat])
+  const placeName = live?.name ?? MOCK_PLACE.name
+  const sunTimes = useMemo(() => (live ? { sunrise: live.sunrise, sunset: live.sunset } : undefined), [live])
+  const hour = preview ?? (live ? hourAt(live.utcOffset, now) : now.getHours() + now.getMinutes() / 60)
+  // Auto weather follows the forecast; a weather picked in You wins over it.
+  const skyWeather: typeof weather = weather === 'clear' && live ? weatherFromCode(live.code) : weather
+  const sky = useMemo(() => skyAt(hour, skyWeather, sunTimes), [hour, skyWeather, sunTimes])
+  const temps = useMemo(() => (live && preview === null && weather === 'clear' ? { now: live.temp, high: live.high, low: live.low } : mockTemps(hour, skyWeather)), [live, preview, weather, hour, skyWeather])
+  // The sample routes start from where the person really is.
+  const mapRoutes = useMemo(() => (showRoutes ? shiftRoutes(ROUTES, lon - MOCK_PLACE.lon, lat - MOCK_PLACE.lat).filter((r) => filter === 'all' || r.kind === filter) : []), [showRoutes, filter, lon, lat])
+  const dark = !onMap && sky.condition !== 'cloudy' || hour < (sunTimes?.sunrise ?? MOCK_PLACE.sunrise) - 0.5 || hour > (sunTimes?.sunset ?? MOCK_PLACE.sunset) + 1
   const Screen = place.Screen
 
   useEffect(() => {
@@ -98,18 +117,14 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
 
   return (
     <div
-      className="connect-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl"
+      className="connect-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl"
       style={{ viewTransitionName: 'tab' }}
     >
-      {/* The weather widget's moving clouds, kept to the top of the page and faded out below the header. */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
-        <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} />
-      </div>
       {/* The Map tab: the street map fills the whole page, full view, with the header and the bar floating over it. */}
       {onMap && (
         <div className="absolute inset-0">
           <Suspense fallback={null}>
-            <StreetMap page people={mapPeople} radius={radius} focus={focus} onPick={setFocus} routes={mapRoutes} />
+            <StreetMap page people={mapPeople} radius={radius} focus={focus} onPick={setFocus} routes={mapRoutes} home={home} />
           </Suspense>
         </div>
       )}
@@ -120,7 +135,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
             type="button"
             aria-pressed={showRoutes}
             onClick={() => setShowRoutes((v) => !v)}
-            className={`glass-card inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${showRoutes ? '!bg-[var(--c-accent)] !text-[var(--c-accent-ink)]' : ''}`}
+            className={`glass-card glass-blur inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${showRoutes ? '!bg-[var(--c-accent)] !text-[var(--c-accent-ink)]' : ''}`}
           >
             <RouteIcon size={16} aria-hidden="true" />
             Routes
@@ -133,7 +148,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                 type="button"
                 aria-pressed={on}
                 onClick={() => setFilter(f.id as typeof filter)}
-                className={`glass-card min-h-10 shrink-0 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${on ? '!bg-[var(--ink)] !text-[var(--bg)]' : ''}`}
+                className={`glass-card glass-blur min-h-10 shrink-0 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${on ? '!bg-[var(--ink)] !text-[var(--bg)]' : ''}`}
               >
                 {f.label}
               </button>
@@ -143,8 +158,16 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
       )}
       <main
         ref={main}
-        className={`relative z-[2] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${onMap ? 'pointer-events-none' : ''}`}
+        className={`relative z-[2] flex-1 pt-[env(safe-area-inset-top)] overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${onMap ? 'pointer-events-none' : ''}`}
       >
+        {/* The weather widget's moving clouds. They are part of the page, so they scroll away with it, and a sky that has scrolled out of sight stops
+            drawing. It is drawn at a little over half resolution and 24 frames a second, which a soft sky does not miss, and not at all on the Map tab, where
+            the map covers it. */}
+        {!onMap && skyReady && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 animate-[sky-in_0.6s_ease-out_both] overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
+            <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} quality={0.6} fps={24} />
+          </div>
+        )}
         {/* The Map tab has no title and no switch: the map is the whole page. */}
         {!onMap && (
         <header className="flex items-center justify-between gap-3 pt-3">
@@ -161,7 +184,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                   <>
                     <p className={`truncate text-xs font-medium leading-none ${dark ? 'text-white/90' : 'text-ink-2'}`}>{place.title}</p>
                     <div className="mt-1 flex min-w-0 items-center gap-2">
-                      <h1 className={`shrink-0 text-xl font-bold leading-tight ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{place.sub}</h1>
+                      <h1 className={`shrink-0 text-xl font-bold leading-tight ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{placeName}</h1>
                       <div
                         aria-label={`${temps.now} degrees, high ${temps.high}, low ${temps.low}`}
                         className={`flex shrink-0 items-center gap-1 rounded-full bg-white/20 py-0.5 pl-1 pr-2 text-xs font-semibold backdrop-blur-md ${dark ? 'text-white' : 'text-ink'}`}

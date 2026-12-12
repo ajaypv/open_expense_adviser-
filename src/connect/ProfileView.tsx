@@ -53,7 +53,7 @@ export function ProfileView({ person }: { person: Person }) {
           </span>
         </div>
 
-        <p className="mt-4 rounded-2xl bg-white/45 px-3.5 py-2.5 text-[0.9375rem] leading-relaxed shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{person.about}</p>
+        <p className="mt-4 rounded-2xl bg-[var(--cg-inset)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{person.about}</p>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {person.interests.map((i) => (
             <InterestTag key={i} id={i} />

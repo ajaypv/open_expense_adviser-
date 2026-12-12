@@ -914,6 +914,8 @@ void main() {
       condition: e = "sunny",
       sun: o = [0.58, 0.17],
       grade: G = { tint: [1, 1, 1], lift: [0, 0, 0] },
+      quality: Q = 0,
+      fps: maxFps = 30,
       appear: i = !0,
       className: s,
     }) {
@@ -983,7 +985,7 @@ void main() {
             x = 0,
             b = 1,
             k = () => {
-              ((b = Math.min(window.devicePixelRatio || 1, 2)),
+              ((b = Q > 0 ? Q : Math.min(window.devicePixelRatio || 1, 2)),
                 (d = Math.max(1, t.clientWidth)),
                 (x = Math.max(1, t.clientHeight)));
               let e = Math.round(d * b),
@@ -1010,7 +1012,7 @@ void main() {
             j = !1,
             A = (e) => {
               ((S = requestAnimationFrame(A)),
-                e - T < 1e3 / 30 || ((T = e), _()));
+                e - T < 1e3 / maxFps || ((T = e), _()));
             },
             F = () => {
               (cancelAnimationFrame(S), (S = 0));
@@ -1039,7 +1041,7 @@ void main() {
                 a.deleteShader(i));
             }
           );
-        }, [e, c]),
+        }, [e, c, Q, maxFps]),
         (0, a.useEffect)(() => {
           ((p.current = [h, d]), (gr.current = G), m.current());
         }, [h, d, G]),

@@ -3,21 +3,22 @@ import { sounds } from '../health/core/sounds'
 import { useBarSwipe } from './barSwipe'
 import { Icon, type IconName } from './Icon'
 
-export type Tab = 'home' | 'activity' | 'insights' | 'settings'
+export type Tab = 'home' | 'activity' | 'insights' | 'map' | 'settings'
 
 /** The tabs of the bottom bar, Settings last. Goals are reached from the round button at the top of a screen, and the Money/Health switch is at the top right. */
 export const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
   { id: 'insights', label: 'Insights', icon: 'bars' },
+  { id: 'map', label: 'Map', icon: 'pin' },
   { id: 'settings', label: 'Settings', icon: 'sliders' },
 ]
 
 /** Every screen, in the order a switch between them slides: Settings is past Insights, to the right. */
-export const TAB_ORDER: Tab[] = ['home', 'activity', 'insights', 'settings']
+export const TAB_ORDER: Tab[] = ['home', 'activity', 'insights', 'map', 'settings']
 
 /** What the bar says of a screen, for the title of the page. */
-export const TAB_LABELS: Record<Tab, string> = { home: 'Home', activity: 'Activity', insights: 'Insights', settings: 'Settings' }
+export const TAB_LABELS: Record<Tab, string> = { home: 'Home', activity: 'Activity', insights: 'Insights', map: 'Map', settings: 'Settings' }
 
 interface Props {
   current: Tab
@@ -40,7 +41,7 @@ export function BottomNav({ current, onSelect, onSwipe }: Props) {
       <Tabs<Tab> className="ai-scope" icons="selected" sound={sounds.enabled()} value={current} onValueChange={onSelect}>
         <TabsList className="mx-auto flex gap-0 bg-transparent p-0" wrapperClassName="rounded-full">
           {TABS.map((tab) => (
-            <TabsTrigger key={tab.id} value={tab.id} icon={<Icon name={tab.icon} size={17} />} className="min-h-12 px-3.5 text-[0.8125rem] short:min-h-11">
+            <TabsTrigger key={tab.id} value={tab.id} icon={<Icon name={tab.icon} size={17} />} className="min-h-12 px-2.5 text-[0.8125rem] min-[420px]:px-3.5 short:min-h-11">
               {tab.label}
             </TabsTrigger>
           ))}

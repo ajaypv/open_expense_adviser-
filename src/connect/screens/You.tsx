@@ -9,6 +9,7 @@ import { haptics } from '../../health/core/haptics'
 import { sounds } from '../../health/core/sounds'
 import { WeatherIcon } from '../../components/weather/WeatherIcon'
 import { PREVIEW_HOURS, PREVIEW_WEATHER, type Weather } from '../skyOfDay'
+import { setLiveEnabled, useLiveState } from '../livePlace'
 import { INTERESTS, ME, type InterestId, type Person } from '../data'
 import { KIND_ICON } from '../activityIcons'
 import { ProfileTabs } from '../ProfileView'
@@ -16,7 +17,7 @@ import { useConnect } from '../store'
 import { Block, PersonAvatar } from '../ui'
 
 const KIND_HINT: Record<InterestId, string> = { running: 'Runs and jogs', walking: 'Walks and hikes', yoga: 'Yoga and stretching', gym: 'Strength and training', other: 'Anything else' }
-const SKY_ICON: Record<Weather, 'sunny' | 'rain' | 'storm' | 'snow' | 'fog'> = { clear: 'sunny', drizzle: 'rain', rain: 'storm', snow: 'snow', fog: 'fog' }
+const SKY_ICON: Record<Weather, 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog'> = { clear: 'sunny', cloudy: 'cloudy', drizzle: 'rain', rain: 'storm', snow: 'snow', fog: 'fog' }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const SLOTS = { early: { label: 'Early', at: '6:30 am' }, midday: { label: 'Midday', at: '12:30 pm' }, evening: { label: 'Evening', at: '6:30 pm' } } as const
 
@@ -25,6 +26,7 @@ const SLOTS = { early: { label: 'Early', at: '6:30 am' }, midday: { label: 'Midd
  * choose here is what they will find), and under it the choices that make it: your name, what you do, when you are free, and who can find you.
  */
 export default function You() {
+  const liveS = useLiveState()
   const { name, setName, interests, toggleInterest, freeDays, toggleDay, slot, setSlot, visible, setVisible, waved, joined, skyHour, setSkyHour, skyWeather, setSkyWeather } = useConnect()
 
   // You, as a person like the others, so the same profile parts can draw you.
@@ -131,6 +133,23 @@ export default function You() {
 
       <Block title="Sky" hint="What the Near you page looks like behind the header. Auto follows your real time of day and the weather.">
         <div className="glass-card rounded-3xl p-4">
+          <div className="mb-4 flex items-center gap-3 border-b border-[var(--glass-border)] pb-4">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Use my real location and weather</span>
+              <span className="mt-0.5 block text-sm text-ink-2">
+                {!liveS.enabled
+                  ? 'Off: the page shows a sample day in Bandra West.'
+                  : liveS.status === 'denied'
+                    ? 'Location is blocked, so the sample day shows. Allow location for this app to use it.'
+                    : liveS.status === 'locating' && !liveS.live
+                      ? 'Finding where you are…'
+                      : liveS.live
+                        ? `${liveS.live.name}, ${liveS.live.temp}°. Your rounded position goes to Open-Meteo for the forecast and to BigDataCloud for the area name.`
+                        : 'Could not reach the weather service, so the sample day shows.'}
+              </span>
+            </span>
+            <Switch className="ai-scope" sound={sounds.enabled()} checked={liveS.enabled} onCheckedChange={setLiveEnabled} ariaLabel="Use my real location and weather" />
+          </div>
           <p className="mb-2 text-sm font-semibold text-ink-2">Time of day</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Time of day">
             {[{ label: 'Auto', hour: null as number | null }, ...PREVIEW_HOURS].map((o) => {

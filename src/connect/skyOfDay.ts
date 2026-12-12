@@ -2,7 +2,7 @@
  * What the Connect sky looks like at a given hour: a colour grade and where the sun sits. For now the place is a mock (Bandra West, Mumbai)
  * with fixed December sunrise and sunset, so the sky can be tried out without asking for location.
  */
-export const MOCK_PLACE = { name: 'Bandra West', lat: 19.06, lon: 72.83, sunrise: 6.9, sunset: 18.2 }
+export const MOCK_PLACE = { name: 'Bandra West', lat: 19.0596, lon: 72.8295, sunrise: 6.9, sunset: 18.2 }
 
 export type Grade = { tint: [number, number, number]; lift: [number, number, number] }
 export interface SkyOfDay { label: string; sun: [number, number]; grade: Grade; condition: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog' }
@@ -28,19 +28,32 @@ const mix3 = (a: number[], b: number[], t: number) => [mix(a[0], b[0], t), mix(a
 
 /** `hour` is a local time as a decimal (13.5 is 1:30 pm). Blends between the neighbouring keyframes so the sky drifts rather than jumps. */
 /** `drizzle` is light rain (the widget's rain sky); `rain` is heavy rain or thunder (its storm sky). */
-export type Weather = 'clear' | 'drizzle' | 'rain' | 'snow' | 'fog'
+export type Weather = 'clear' | 'cloudy' | 'drizzle' | 'rain' | 'snow' | 'fog'
 
 export const PREVIEW_WEATHER: { id: Exclude<Weather, 'clear'>; label: string }[] = [
+  { id: 'cloudy', label: 'Cloudy' },
   { id: 'drizzle', label: 'Drizzle' },
   { id: 'rain', label: 'Rain' },
   { id: 'snow', label: 'Snow' },
   { id: 'fog', label: 'Fog' },
 ]
 
-const SKY_FOR: Record<Exclude<Weather, 'clear'>, SkyOfDay['condition']> = { drizzle: 'rain', rain: 'storm', snow: 'snow', fog: 'fog' }
+const SKY_FOR: Record<Exclude<Weather, 'clear'>, SkyOfDay['condition']> = { cloudy: 'cloudy', drizzle: 'rain', rain: 'storm', snow: 'snow', fog: 'fog' }
 
-export function skyAt(hour: number, weather: Weather = 'clear'): SkyOfDay {
-  const h = ((hour % 24) + 24) % 24
+/**
+ * `sun` is when the sun really rises and sets where the person is (decimal hours). The keyframes above are written for 6:54 and 18:12, so the
+ * clock is stretched or squeezed to put real sunrise and sunset on those marks; with no `sun`, the clock is used as it is.
+ */
+export function skyAt(hour: number, weather: Weather = 'clear', sun?: { sunrise: number; sunset: number }): SkyOfDay {
+  let h = ((hour % 24) + 24) % 24
+  if (sun && sun.sunset > sun.sunrise) {
+    const noon = (sun.sunrise + sun.sunset) / 2
+    const from = [0, sun.sunrise, noon, sun.sunset, 24]
+    const to = [0, 6.9, 12.55, 18.2, 24]
+    let k = from.findIndex((x) => x > h)
+    if (k < 1) k = 1
+    h = to[k - 1] + ((h - from[k - 1]) / (from[k] - from[k - 1])) * (to[k] - to[k - 1])
+  }
   let i = KEYS.findIndex((k) => k.h > h)
   if (i < 1) i = 1
   const a = KEYS[i - 1]
@@ -72,4 +85,14 @@ export function mockTemps(hour: number, weather: Weather): { now: number; high: 
   const low = 23 + cool
   const wave = (Math.cos(((hour - 14.5) / 24) * Math.PI * 2) + 1) / 2
   return { now: Math.round(low + (high - low) * wave), high, low }
+}
+
+/** What Open-Meteo's weather code means for the sky: 'clear' is "nothing special", which the sky turns into sun by day and cloud by night. */
+export function weatherFromCode(code: number): Weather {
+  if (code === 3) return 'cloudy'
+  if (code === 45 || code === 48) return 'fog'
+  if (code >= 51 && code <= 57) return 'drizzle'
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain'
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow'
+  return 'clear'
 }

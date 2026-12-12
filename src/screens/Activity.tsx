@@ -49,6 +49,9 @@ interface Props {
   onCategoryFilter: (id: number | null) => void
   /** What to start on, such as the month a category was opened from on Home, or just the spending behind a figure there. */
   initialRange?: { from: string; to: string; kind?: KindFilter } | null
+  /** Only the entries spent at one place (from the Map tab), with a chip that lets go of it. */
+  placeFilter?: { name: string; ids: number[] } | null
+  onClearPlace?: () => void
   onEdit: (tx: LedgerTx) => void
 }
 
@@ -106,7 +109,7 @@ const parseAmount = (text: string): number | null => {
   return text.trim() !== '' && Number.isFinite(n) && n >= 0 ? toMinor(n) : null
 }
 
-export const Activity = memo(function Activity({ ledger, today, categoryFilter, onCategoryFilter, initialRange = null, onEdit }: Props) {
+export const Activity = memo(function Activity({ ledger, today, categoryFilter, onCategoryFilter, initialRange = null, placeFilter = null, onClearPlace, onEdit }: Props) {
   const { txs, categories, categoryById, accountById, expenseCategories, currency } = ledger
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const toast = useToast()
@@ -178,12 +181,16 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
   )
   // In the month view the month's dates stand in for any dates chosen, which come back when the list view does.
   const inForce = useMemo(() => (view === 'month' ? { ...filters, ...monthRange(viewMonth) } : filters), [filters, view, viewMonth])
+  const placeIds = useMemo(() => (placeFilter ? new Set(placeFilter.ids) : null), [placeFilter])
   const filtered = useMemo(
     () =>
       applyFilters(sorted, inForce).filter(
-        (t) => (categoryFilter === null || t.categoryId === categoryFilter) && (!searchText || matchesSearch(searchText.get(t.id) ?? '', deferredQuery)),
+        (t) =>
+          (categoryFilter === null || t.categoryId === categoryFilter) &&
+          (placeIds === null || (t.id !== undefined && placeIds.has(t.id))) &&
+          (!searchText || matchesSearch(searchText.get(t.id) ?? '', deferredQuery)),
       ),
-    [sorted, searchText, deferredQuery, categoryFilter, inForce],
+    [sorted, searchText, deferredQuery, categoryFilter, inForce, placeIds],
   )
 
   // A day's total counts the whole day, not just the rows on screen so far.
@@ -240,6 +247,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
     setMinText('')
     setMaxText('')
     onCategoryFilter(null)
+    onClearPlace?.()
   }
 
   /* ----- swipe actions ----- */
@@ -507,6 +515,16 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
             </button>
           )}
         </section>
+      )}
+
+      {placeFilter && (
+        <div className="mt-3 flex">
+          <button type="button" onClick={onClearPlace} aria-label={`At ${placeFilter.name}. Show everything again`} className={`${chip} inline-flex items-center gap-2`}>
+            <Icon name="pin" size={15} />
+            <span className="truncate">At {placeFilter.name}</span>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
       )}
 
       {/* py-0.5 stops the scroller clipping each chip's 1px border; the right edge fades to hint

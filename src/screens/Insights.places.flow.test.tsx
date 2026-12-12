@@ -44,7 +44,8 @@ describe('Insights: Where you spent', () => {
     expect(list).toHaveTextContent('Cafe')
     expect(list).toHaveTextContent('2 times')
     expect(list).toHaveTextContent('₹270')
-    expect(within(section()).getByRole('button', { name: 'Show map' })).toBeInTheDocument()
+    // The map is open as soon as the section is, with no button to ask for it.
+    expect(within(section()).queryByRole('button', { name: 'Show map' })).toBeNull()
   })
 
   it('comes after everything else on the screen', () => {

@@ -9,10 +9,11 @@ import { CollapseIcon, ExpandIcon, GlassRim, GlassSweep, InfoIcon, ClusterPin, M
 import { useProximity } from './proximity'
 import { LocateFixed } from 'lucide-react'
 import type { Route } from './routes'
+import { MOCK_PLACE } from './skyOfDay'
 import { streetStyle } from './streetStyle'
 
 /** The mock "you": Bandra West, Mumbai. People are placed from their distance and direction, so this is a sample, not a live location feed. */
-export const HOME: [number, number] = [72.8295, 19.0596]
+export const HOME: [number, number] = [MOCK_PLACE.lon, MOCK_PLACE.lat]
 
 /** The point `km` away from `from` in the direction `bearing` (degrees clockwise from north). Flat-earth is exact enough at a few km. */
 export function offset(from: [number, number], km: number, bearing: number): [number, number] {
@@ -40,7 +41,7 @@ const isDark = () => document.documentElement.dataset.theme === 'dark' || (!docu
  * cards, glass controls (expand, zoom) and a map-credits button that stays folded until it is tapped. It is loaded only when this view is picked.
  * One finger scrolls the page and two move the map, so the map never traps a scroll.
  */
-export function StreetMap({ people, radius, focus, onPick, page = false, routes = [] }: { people: Person[]; radius: number; focus: string | null; onPick: (id: string | null) => void; page?: boolean; routes?: Route[] }) {
+export function StreetMap({ people, radius, focus, onPick, page = false, routes = [], home = HOME }: { people: Person[]; radius: number; focus: string | null; onPick: (id: string | null) => void; page?: boolean; routes?: Route[]; home?: [number, number] }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
   const lib = useRef<typeof import('maplibre-gl') | null>(null)
@@ -83,7 +84,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
         const m = new ml.Map({
           container: box.current,
           style: streetStyle(isDark()),
-          center: HOME,
+          center: home,
           zoom: 13,
           minZoom: 11,
           maxZoom: 18,
@@ -148,14 +149,14 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
     const me = document.createElement('div')
     me.className = 'size-4 rounded-full border-[3px] border-white bg-[#3b86e8] shadow-[0_0_0_6px_rgba(59,134,232,0.25)]'
     me.setAttribute('aria-label', 'You')
-    pins.current.push({ marker: new ml.Marker({ element: me, anchor: 'center' }).setLngLat(HOME).addTo(m), root: null })
+    pins.current.push({ marker: new ml.Marker({ element: me, anchor: 'center' }).setLngLat(home).addTo(m), root: null })
 
     const animate = firstBuild.current
     firstBuild.current = false
 
     // Pins closer than this many pixels on the screen are gathered into one numbered bubble. The picked person is never gathered.
     const GATHER = 46
-    const spot = people.map((p) => ({ p, ll: offset(HOME, p.km, p.bearing), pt: m.project(offset(HOME, p.km, p.bearing)) }))
+    const spot = people.map((p) => ({ p, ll: offset(home, p.km, p.bearing), pt: m.project(offset(home, p.km, p.bearing)) }))
     const used = new Set<string>()
     const groups: (typeof spot)[] = []
     for (const a of spot) {
@@ -210,14 +211,14 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
         )
       }
     })
-  }, [ready, people, focus, onPick, dark, zoomTick, calm])
+  }, [ready, people, focus, onPick, dark, zoomTick, calm, home[0], home[1]])
 
   // A dashed route from you to the person picked, drawn under the pins.
   useEffect(() => {
     const m = map.current
     if (!ready || !m) return
     const p = people.find((x) => x.id === focus)
-    const data = { type: 'FeatureCollection' as const, features: p ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: [HOME, offset(HOME, p.km, p.bearing)] } }] : [] }
+    const data = { type: 'FeatureCollection' as const, features: p ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: [home, offset(home, p.km, p.bearing)] } }] : [] }
     const src = m.getSource('me-route') as { setData: (d: unknown) => void } | undefined
     if (src) {
       src.setData(data)
@@ -226,7 +227,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
     m.addSource('me-route', { type: 'geojson', data })
     m.addLayer({ id: 'me-route-casing', type: 'line', source: 'me-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#1c1c1f' : '#ffffff', 'line-width': 7, 'line-opacity': 0.9 } })
     m.addLayer({ id: 'me-route', type: 'line', source: 'me-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#3392ff' : '#1f7aff', 'line-width': 3.5, 'line-dasharray': [1.2, 1.6] } })
-  }, [ready, people, focus, dark])
+  }, [ready, people, focus, dark, home[0], home[1]])
 
   // Walking and running routes, when the Routes chip is on: each drawn in its activity's colour under the pins.
   useEffect(() => {
@@ -249,11 +250,11 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
     const m = map.current
     const ml = lib.current
     if (!ready || !m || !ml) return
-    const bounds = new ml.LngLatBounds(offset(HOME, radius, 225), offset(HOME, radius, 45))
-    for (const p of people) bounds.extend(offset(HOME, p.km, p.bearing))
+    const bounds = new ml.LngLatBounds(offset(home, radius, 225), offset(home, radius, 45))
+    for (const p of people) bounds.extend(offset(home, p.km, p.bearing))
     m.resize()
     m.fitBounds(bounds, { padding: page ? { top: 130, bottom: 190, left: 30, right: 100 } : { top: 70, bottom: 40, left: 40, right: 100 }, maxZoom: 16, duration: 0 })
-  }, [ready, people, radius, expanded, page, refit])
+  }, [ready, people, radius, expanded, page, refit, home[0], home[1]])
 
   // A picked person glides into the clear part of the map, below the controls and above the cards, so the card that opens is never cut off.
   useEffect(() => {
@@ -263,11 +264,11 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
     // Shifted with an offset, not with padding: MapLibre keeps padding, and a kept padding leaves later zooms no room to fit anything.
     const pad = page ? { top: 290, bottom: 200, left: 20, right: 94 } : { top: 190, bottom: 20, left: 20, right: 94 }
     m.easeTo({
-      center: offset(HOME, p.km, p.bearing),
+      center: offset(home, p.km, p.bearing),
       offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2],
       duration: calm ? 0 : 450,
     })
-  }, [ready, focus, people, calm, page])
+  }, [ready, focus, people, calm, page, home[0], home[1]])
 
   // The rail leans toward its middle (or the finger) from the start, and keeps the picked person leaning in.
   const { aim: aimRail, setActive: setRailActive } = rail
@@ -348,7 +349,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
                       <img src={photoOf(p.id)} alt="" draggable={false} className="size-full object-cover object-center" onError={(e) => (e.currentTarget.style.display = 'none')} />
                     </span>
                   </span>
-                  <span className="line-rail__name max-w-full truncate rounded-full bg-white/80 px-1.5 text-[0.6875rem] font-semibold leading-4">{p.name.split(' ')[0]}</span>
+                  <span className="line-rail__name max-w-full truncate rounded-full bg-[var(--glass-strong-bg)] px-1.5 text-[0.6875rem] font-semibold leading-4">{p.name.split(' ')[0]}</span>
                 </button>
               </motion.li>
             ))}

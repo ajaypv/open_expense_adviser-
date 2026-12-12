@@ -40,6 +40,7 @@ import { APP_VERSION } from './pwa/version'
 import { useReminders } from './reminders/useReminders'
 import { Activity } from './screens/Activity'
 import { Home } from './screens/Home'
+import { MapScreen } from './screens/MapScreen'
 import { LockScreen } from './security/LockScreen'
 import { useLockState, watchVisibility } from './security/lock'
 import { useTheme } from './theme/useTheme'
@@ -154,6 +155,8 @@ function Shell({ onReady }: StartupProps) {
   const [draft, setDraft] = useState({ text: '', n: 0 })
   const [categoryFilter, setCategoryFilter] = useState<number | null>(null)
   // The dates Activity opens on when a category is picked from Home: the month Home was showing.
+  // A place picked on the Map tab: Activity shows just the entries spent there, until it is left or the chip is cleared.
+  const [placeFilter, setPlaceFilter] = useState<{ name: string; ids: number[] } | null>(null)
   const [activityRange, setActivityRange] = useState<{ from: string; to: string; kind?: 'expense' } | null>(null)
   const monthRef = useRef(month)
   monthRef.current = month
@@ -211,6 +214,9 @@ function Shell({ onReady }: StartupProps) {
     const fetchScreens = () => {
       void loadInsights()
       void loadSettings()
+      // The other two sides, so the first switch to either does not wait for its code to arrive.
+      void import('./connect/ConnectApp')
+      void import('./health/react/HealthApp')
     }
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(fetchScreens, { timeout: 4000 })
@@ -286,6 +292,7 @@ function Shell({ onReady }: StartupProps) {
     if (current === 'activity') {
       setCategoryFilter(null)
       setActivityRange(null)
+      setPlaceFilter(null)
     }
     const direction = TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? 'forward' : 'backward'
     const update = () => {
@@ -570,6 +577,15 @@ function Shell({ onReady }: StartupProps) {
     },
     [go],
   )
+  const pickPlace = useCallback(
+    (spot: { name: string; ids: number[] }) => {
+      setCategoryFilter(null)
+      setActivityRange({ ...monthRange(monthRef.current), kind: 'expense' })
+      setPlaceFilter({ name: spot.name, ids: spot.ids })
+      go('activity')
+    },
+    [go],
+  )
   const seeAll = useCallback(() => {
     setCategoryFilter(null)
     setActivityRange(null)
@@ -598,7 +614,7 @@ function Shell({ onReady }: StartupProps) {
   const fillChat = useCallback((text: string) => setDraft((d) => ({ text, n: d.n + 1 })), [])
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
+    <div className="mode-root mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
       <PwaBanner pwa={pwa} />
 
       <main
@@ -633,13 +649,14 @@ function Shell({ onReady }: StartupProps) {
           />
         )}
         {tab === 'activity' && (
-          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} />
+          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} placeFilter={placeFilter} onClearPlace={() => setPlaceFilter(null)} onEdit={openEdit} />
         )}
         {tab === 'insights' && (
           <Suspense fallback={<ScreenSkeleton label="Insights" />}>
             <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenReels={reelsReady ? openReels : undefined} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
           </Suspense>
         )}
+        {tab === 'map' && <MapScreen ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenPlace={pickPlace} />}
         {tab === 'settings' && (
           <Suspense fallback={<ScreenSkeleton label="Settings" />}>
             <Settings
@@ -660,7 +677,7 @@ function Shell({ onReady }: StartupProps) {
       </main>
 
       <div ref={bottomStack}>
-        <div className="group pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 short:pt-1">
+        <div className={`group pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 short:pt-1 ${tab === 'map' ? 'hidden' : ''}`}>
           {/* Regulars for right now, one swipe away. Hidden only while the chat box itself has focus
               (the keyboard is up) and on short screens. Not group-focus-within: focusing a chip would
               then hide the row mid-tap and swallow the tap. */}

@@ -6,7 +6,9 @@ import { haptics } from '../health/core/haptics'
 import { AnimatedKindIcon, KIND_VERB } from './activityIcons'
 import { INTERESTS, interestOf, personById, type InterestId } from './data'
 import { GlassRim, walkMinutes } from './mapParts'
-import { pointAlong, ROUTES, type Route } from './routes'
+import { pointAlong, ROUTES, shiftRoutes, type Route } from './routes'
+import { homeOf, useLiveState } from './livePlace'
+import { MOCK_PLACE } from './skyOfDay'
 import { streetStyle } from './streetStyle'
 import { PersonAvatar } from './ui'
 
@@ -25,7 +27,10 @@ const collection = (routes: Route[]) => ({
 export function RoutesBoard() {
   const [filter, setFilter] = useState<InterestId | 'all'>('all')
   const [selected, setSelected] = useState<string | null>('carter')
-  const visible = useMemo(() => ROUTES.filter((r) => filter === 'all' || r.kind === filter), [filter])
+  // The sample routes start from wherever the person really is.
+  const [lon, lat] = homeOf(useLiveState())
+  const routes = useMemo(() => shiftRoutes(ROUTES, lon - MOCK_PLACE.lon, lat - MOCK_PLACE.lat), [lon, lat])
+  const visible = useMemo(() => routes.filter((r) => filter === 'all' || r.kind === filter), [routes, filter])
   const route = visible.find((r) => r.id === selected) ?? null
 
   const box = useRef<HTMLDivElement>(null)
@@ -138,7 +143,7 @@ export function RoutesBoard() {
               onClick={() => {
                 haptics.select()
                 setFilter(f.id)
-                setSelected(ROUTES.find((r) => f.id === 'all' || r.kind === f.id)?.id ?? null)
+                setSelected(routes.find((r) => f.id === 'all' || r.kind === f.id)?.id ?? null)
               }}
               className="min-h-10 shrink-0 rounded-full px-4 text-sm font-medium outline-none transition-[background-color,color] duration-200 focus-visible:ring-2 active:scale-95"
               style={on ? { background: 'var(--ink)', color: 'var(--bg)' } : { background: 'color-mix(in oklab, var(--ink) 6%, transparent)', color: 'var(--ink)' }}

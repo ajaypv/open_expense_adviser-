@@ -394,7 +394,7 @@ export function PeopleField({ people }: { people: Person[] }) {
                   <span className="text-caption-2-regular">match</span>
                 </span>
               </div>
-              <p className="mt-3 rounded-2xl bg-white/45 px-3.5 py-2.5 text-body-medium leading-snug shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{picked.match}</p>
+              <p className="mt-3 rounded-2xl bg-[var(--cg-inset)] px-3.5 py-2.5 text-body-medium leading-snug shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{picked.match}</p>
               <p className="mt-2.5 flex items-center gap-1.5 text-body-2-regular text-text-secondary">
                 <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{picked.status.replace(/^Out now · /, '')}</span>
