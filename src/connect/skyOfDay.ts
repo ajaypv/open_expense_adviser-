@@ -1,0 +1,75 @@
+/**
+ * What the Connect sky looks like at a given hour: a colour grade and where the sun sits. For now the place is a mock (Bandra West, Mumbai)
+ * with fixed December sunrise and sunset, so the sky can be tried out without asking for location.
+ */
+export const MOCK_PLACE = { name: 'Bandra West', lat: 19.06, lon: 72.83, sunrise: 6.9, sunset: 18.2 }
+
+export type Grade = { tint: [number, number, number]; lift: [number, number, number] }
+export interface SkyOfDay { label: string; sun: [number, number]; grade: Grade; condition: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog' }
+
+const g = (tint: [number, number, number], lift: [number, number, number] = [0, 0, 0]): Grade => ({ tint, lift })
+
+/** Keyframes by hour: [hour, sun x, sun y, grade]. The sun is below the top edge (y > 1) or above it (y < 0) when it is not up. */
+const KEYS: { h: number; sun: [number, number]; grade: Grade; label: string }[] = [
+  { h: 0, sun: [0.5, -0.6], grade: g([0.2, 0.26, 0.5], [0.0, 0.01, 0.04]), label: 'Night' },
+  { h: 5, sun: [0.1, -0.5], grade: g([0.3, 0.34, 0.6], [0.02, 0.01, 0.05]), label: 'Before dawn' },
+  { h: 6.9, sun: [0.15, 0.3], grade: g([1.0, 0.82, 0.78], [0.1, 0.04, 0.0]), label: 'Sunrise' },
+  { h: 9, sun: [0.3, 0.2], grade: g([1.0, 0.97, 0.9], [0.03, 0.02, 0.0]), label: 'Morning' },
+  { h: 12.5, sun: [0.58, 0.14], grade: g([1, 1, 1]), label: 'Midday' },
+  { h: 16, sun: [0.78, 0.2], grade: g([1.0, 0.95, 0.86], [0.03, 0.01, 0.0]), label: 'Afternoon' },
+  { h: 18.2, sun: [0.88, 0.32], grade: g([1.0, 0.7, 0.6], [0.14, 0.04, 0.0]), label: 'Sunset' },
+  { h: 19.5, sun: [0.95, 0.6], grade: g([0.45, 0.4, 0.62], [0.03, 0.0, 0.05]), label: 'Dusk' },
+  { h: 21, sun: [0.5, -0.6], grade: g([0.22, 0.27, 0.52], [0.0, 0.01, 0.04]), label: 'Night' },
+  { h: 24, sun: [0.5, -0.6], grade: g([0.2, 0.26, 0.5], [0.0, 0.01, 0.04]), label: 'Night' },
+]
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const mix3 = (a: number[], b: number[], t: number) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)] as [number, number, number]
+
+/** `hour` is a local time as a decimal (13.5 is 1:30 pm). Blends between the neighbouring keyframes so the sky drifts rather than jumps. */
+/** `drizzle` is light rain (the widget's rain sky); `rain` is heavy rain or thunder (its storm sky). */
+export type Weather = 'clear' | 'drizzle' | 'rain' | 'snow' | 'fog'
+
+export const PREVIEW_WEATHER: { id: Exclude<Weather, 'clear'>; label: string }[] = [
+  { id: 'drizzle', label: 'Drizzle' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'snow', label: 'Snow' },
+  { id: 'fog', label: 'Fog' },
+]
+
+const SKY_FOR: Record<Exclude<Weather, 'clear'>, SkyOfDay['condition']> = { drizzle: 'rain', rain: 'storm', snow: 'snow', fog: 'fog' }
+
+export function skyAt(hour: number, weather: Weather = 'clear'): SkyOfDay {
+  const h = ((hour % 24) + 24) % 24
+  let i = KEYS.findIndex((k) => k.h > h)
+  if (i < 1) i = 1
+  const a = KEYS[i - 1]
+  const b = KEYS[i]
+  const t = (h - a.h) / (b.h - a.h)
+  return {
+    label: t < 0.5 ? a.label : b.label,
+    // The sun is only drawn while it is up; at night the clouds take over.
+    // Rain of any kind uses the widget's storm sky, day or night; the time-of-day grade still tints it.
+    condition: weather !== 'clear' ? SKY_FOR[weather] : h >= 6 && h < 19.3 ? 'sunny' : 'cloudy',
+    sun: [mix(a.sun[0], b.sun[0], t), mix(a.sun[1], b.sun[1], t)],
+    grade: { tint: mix3(a.grade.tint, b.grade.tint, t), lift: mix3(a.grade.lift, b.grade.lift, t) },
+  }
+}
+
+export const PREVIEW_HOURS: { label: string; hour: number }[] = [
+  { label: 'Night', hour: 2 },
+  { label: 'Sunrise', hour: 6.9 },
+  { label: 'Morning', hour: 9 },
+  { label: 'Noon', hour: 12.5 },
+  { label: 'Sunset', hour: 18.2 },
+  { label: 'Dusk', hour: 19.5 },
+]
+
+/** Mock numbers for the one-day weather chip: a temperature that follows the hour, and the day's high and low. Real values come later. */
+export function mockTemps(hour: number, weather: Weather): { now: number; high: number; low: number } {
+  const cool = weather === 'snow' ? -9 : weather === 'rain' || weather === 'drizzle' ? -5 : weather === 'fog' ? -4 : 0
+  const high = 31 + cool
+  const low = 23 + cool
+  const wave = (Math.cos(((hour - 14.5) / 24) * Math.PI * 2) + 1) / 2
+  return { now: Math.round(low + (high - low) * wave), high, low }
+}

@@ -5,7 +5,7 @@
  */
 import { MessageCircle, MapPin, CalendarDays, UserRound } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
@@ -20,6 +20,9 @@ import Plans from './screens/Plans'
 import You from './screens/You'
 import { ConnectSheets } from './Sheets'
 import { ConnectProvider, useConnect, type ConnectTab } from './store'
+import { WeatherSky } from '../components/weather/WeatherSky'
+import { WeatherIcon } from '../components/weather/WeatherIcon'
+import { MOCK_PLACE, mockTemps, PREVIEW_HOURS, PREVIEW_WEATHER, skyAt, type Weather } from './skyOfDay'
 
 const PLACES: { id: ConnectTab; label: string; title: string; sub: string; Icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>; Screen: ComponentType }[] = [
   { id: 'nearby', label: 'Nearby', title: 'Near you', sub: 'Bandra West', Icon: MapPin, Screen: Nearby },
@@ -42,6 +45,18 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
   const main = useRef<HTMLElement>(null)
   const was = useRef(tab)
   const place = PLACES.find((p) => p.id === tab) ?? PLACES[0]
+  const [preview, setPreview] = useState<number | null>(null)
+  // Mock weather for now: tap Rain in the dev chips. Real weather will come from the forecast later.
+  const [weather, setWeather] = useState<Weather>('clear')
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const hour = preview ?? now.getHours() + now.getMinutes() / 60
+  const sky = useMemo(() => skyAt(hour, weather), [hour, weather])
+  const temps = useMemo(() => mockTemps(hour, weather), [hour, weather])
+  const dark = sky.condition !== 'cloudy' || hour < MOCK_PLACE.sunrise - 0.5 || hour > MOCK_PLACE.sunset + 1
   const Screen = place.Screen
 
   useEffect(() => {
@@ -71,6 +86,24 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
       className="connect-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl"
       style={{ viewTransitionName: 'tab' }}
     >
+      {/* The weather widget's moving clouds, kept to the top of the page and faded out below the header. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
+        <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} />
+      </div>
+      {import.meta.env.DEV && (
+        <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+17rem)] z-20 flex gap-1 overflow-x-auto px-3 text-xs">
+          {PREVIEW_HOURS.map((p) => (
+            <button key={p.label} type="button" onClick={() => setPreview(preview === p.hour ? null : p.hour)} className={`shrink-0 rounded-full px-2 py-0.5 ${preview === p.hour ? "bg-black text-white" : "bg-white/70"}`}>
+              {p.label}
+            </button>
+          ))}
+          {PREVIEW_WEATHER.map((w) => (
+            <button key={w.id} type="button" onClick={() => setWeather(weather === w.id ? 'clear' : w.id)} className={`shrink-0 rounded-full px-2 py-0.5 ${weather === w.id ? 'bg-black text-white' : 'bg-white/70'}`}>
+              {w.label}
+            </button>
+          ))}
+        </div>
+      )}
       <main
         ref={main}
         className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
@@ -85,8 +118,26 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                 exit={calm ? undefined : { opacity: 0, y: dir.current * -8 }}
                 transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
               >
-                <h1 className="type-greeting truncate">{place.title}</h1>
-                <p className="truncate text-sm text-ink-2">{place.sub}</p>
+                {tab === 'nearby' ? (
+                  <>
+                    <p className={`truncate text-xs font-medium leading-none ${dark ? 'text-white/90' : 'text-ink-2'}`}>{place.title}</p>
+                    <div className="mt-1 flex min-w-0 items-center gap-2">
+                      <h1 className={`shrink-0 text-xl font-bold leading-tight ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{place.sub}</h1>
+                      <div
+                        aria-label={`${temps.now} degrees, high ${temps.high}, low ${temps.low}`}
+                        className={`flex shrink-0 items-center gap-1 rounded-full bg-white/20 py-0.5 pl-1 pr-2 text-xs font-semibold backdrop-blur-md ${dark ? 'text-white' : 'text-ink'}`}
+                      >
+                        <WeatherIcon condition={sky.condition} className="scale-75" />
+                        <span>{temps.now}°</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h1 className={`type-greeting truncate ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{place.title}</h1>
+                    <p className={`truncate text-sm ${dark ? 'text-white/90' : 'text-ink-2'}`}>{place.sub}</p>
+                  </>
+                )}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -132,7 +183,7 @@ function ConnectNav() {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
     >
       <div className={`pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center ${swipe.className}`} {...swipe.handlers}>
-        <div className="flex min-w-0 max-w-[22rem] items-center rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)]">
+        <div className="flex min-w-0 max-w-[22rem] items-center rounded-full border border-[var(--glass-border)] bg-[var(--glass-strong-bg)] p-1 shadow-[0_8px_30px_-8px_rgb(0_0_0/0.28)] backdrop-blur-xl backdrop-saturate-150">
           <Tabs
             className="ai-scope min-w-0"
             icons="selected"
