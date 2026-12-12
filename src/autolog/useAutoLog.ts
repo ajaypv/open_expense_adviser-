@@ -71,7 +71,7 @@ export function useAutoLog({ prefs, learned, onChange }: Options): { status: Aut
         const items = await takeWaiting()
         if (items.length === 0) return
         const { prefs: p, learned: learn } = latest.current
-        const result = await ingestNotifications(items, { income: p?.income === true, learned: learn })
+        const result = await ingestNotifications(items, { income: p?.income === true, learned: learn, keepLog: p?.keepLog !== false })
         announce(result, latest.current.toast, latest.current.onChange)
       } catch {
         // Nothing worth stopping the app for: the next one is read as normal.

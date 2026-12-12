@@ -87,10 +87,10 @@ export function BackupCard({ ledger }: { ledger: Ledger }) {
     }
   }
 
-  async function backUp() {
-    const result = await backUpNow()
+  async function backUp(how: 'download' | 'share') {
+    const result = await backUpNow(how)
     if (result === 'cancelled') return
-    toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your downloads' })
+    toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your Downloads folder' })
   }
 
   return (
@@ -100,9 +100,14 @@ export function BackupCard({ ledger }: { ledger: Ledger }) {
         title="Backup and restore"
         detail={empty ? 'Nothing to back up yet' : last === undefined ? ' ' : last === null ? 'Never backed up' : `Last backup ${describeAge(last)}`}
       />
-      <button type="button" onClick={() => void backUp()} disabled={empty} className="mt-3 min-h-12 w-full rounded-full bg-btn font-semibold text-btn-ink disabled:opacity-40">
-        Back up now
-      </button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => void backUp('download')} disabled={empty} className="min-h-12 rounded-full bg-btn font-semibold text-btn-ink disabled:opacity-40">
+          Download
+        </button>
+        <button type="button" onClick={() => void backUp('share')} disabled={empty} className="min-h-12 rounded-full bg-surface-2 font-semibold disabled:opacity-40">
+          Share
+        </button>
+      </div>
       <button type="button" onClick={() => picker.current?.click()} className={`mt-2 w-full ${secondaryButton}`}>
         Restore from a backup
       </button>

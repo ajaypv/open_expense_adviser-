@@ -1,4 +1,4 @@
-import { useCallback, useRef, type PointerEvent, type MouseEvent } from 'react'
+import { useCallback, useRef, type MouseEvent, type TouchEvent } from 'react'
 import { haptics } from '../health/core/haptics'
 import { useAppMode } from './appMode'
 
@@ -10,33 +10,35 @@ export type SwipeDirection = 'left' | 'right'
 
 /**
  * What to spread on a bar to hear swipes along it. `onSwipe` is told which way the finger went; the bar does not decide what it means.
- * A mouse is ignored (it has its own clicks), and the click that follows letting go after a swipe is swallowed so it cannot press the
- * button the finger ended on. Without `onSwipe` nothing is claimed, and the browser keeps every touch gesture.
+ * It reads plain touch events, not pointer events: the tabs inside a bar are a scrolling strip, and on a phone the browser takes a sideways
+ * drag over them for scrolling and cancels the pointer, but it still reports where the finger started and where it lifted. The click that
+ * follows letting go after a swipe is swallowed so it cannot press the button the finger ended on. Without `onSwipe` nothing is claimed.
  */
 export function useBarSwipe(onSwipe?: (direction: SwipeDirection) => void) {
   const from = useRef<{ x: number; y: number } | null>(null)
   const swallow = useRef(false)
 
-  const onPointerDown = useCallback(
-    (e: PointerEvent) => {
-      if (!onSwipe || e.pointerType === 'mouse') return
-      from.current = { x: e.clientX, y: e.clientY }
+  const onTouchStart = useCallback(
+    (e: TouchEvent) => {
+      const t = e.touches[0]
+      from.current = onSwipe && e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null
     },
     [onSwipe],
   )
-  const onPointerCancel = useCallback(() => {
+  const onTouchCancel = useCallback(() => {
     from.current = null
   }, [])
-  const onPointerUp = useCallback(
-    (e: PointerEvent) => {
+  const onTouchEnd = useCallback(
+    (e: TouchEvent) => {
       const start = from.current
       from.current = null
-      if (!start || !onSwipe) return
-      const dx = e.clientX - start.x
-      const dy = e.clientY - start.y
+      const t = e.changedTouches[0]
+      if (!start || !onSwipe || !t) return
+      const dx = t.clientX - start.x
+      const dy = t.clientY - start.y
       if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * SWIPE_SLOPE) return
       swallow.current = true
-      window.setTimeout(() => (swallow.current = false), 120)
+      window.setTimeout(() => (swallow.current = false), 400)
       onSwipe(dx < 0 ? 'left' : 'right')
     },
     [onSwipe],
@@ -48,9 +50,9 @@ export function useBarSwipe(onSwipe?: (direction: SwipeDirection) => void) {
   }, [])
 
   return {
-    /** `touch-pan-y` leaves up and down to the browser while sideways is ours. */
-    className: onSwipe ? 'touch-pan-y' : '',
-    handlers: { onPointerDown, onPointerCancel, onPointerUp, onClickCapture },
+    /** Up and down stay the browser's, sideways is ours, on the bar and on everything inside it. */
+    className: onSwipe ? 'touch-pan-y [&_*]:touch-pan-y' : '',
+    handlers: { onTouchStart, onTouchEnd, onTouchCancel, onClickCapture },
   }
 }
 

@@ -4,24 +4,17 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BottomNav } from './BottomNav'
 
-/** A touch (or mouse) pointer event with the fields the bar reads. */
-function pointer(type: 'pointerdown' | 'pointerup' | 'pointercancel', x: number, y: number, pointerType = 'touch') {
-  const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
-  Object.defineProperty(e, 'pointerType', { value: pointerType })
-  return e
-}
-
 /** A finger down on `target` at (0, 0) and lifted at (dx, dy). */
-function swipe(target: Element, dx: number, dy = 0, pointerType = 'touch') {
-  fireEvent(target, pointer('pointerdown', 0, 0, pointerType))
-  fireEvent(target, pointer('pointerup', dx, dy, pointerType))
+function swipe(target: Element, dx: number, dy = 0) {
+  fireEvent.touchStart(target, { touches: [{ clientX: 0, clientY: 0 }] })
+  fireEvent.touchEnd(target, { changedTouches: [{ clientX: dx, clientY: dy }] })
 }
 
 function setup(withSwipe = true) {
   const onSelect = vi.fn()
   const onSwipe = vi.fn()
   render(<BottomNav current="home" onSelect={onSelect} onSwipe={withSwipe ? onSwipe : undefined} />)
-  return { onSelect, onSwipe, home: screen.getByRole('button', { name: 'Home' }), insights: screen.getByRole('button', { name: 'Insights' }) }
+  return { onSelect, onSwipe, home: screen.getByRole('tab', { name: 'Home' }), insights: screen.getByRole('tab', { name: 'Insights' }) }
 }
 
 describe('BottomNav: swiping along the bar', () => {
@@ -58,12 +51,11 @@ describe('BottomNav: swiping along the bar', () => {
     expect(onSwipe).not.toHaveBeenCalled()
   })
 
-  it('ignores a mouse, and a touch that was cancelled', () => {
+  it('ignores a touch that was cancelled', () => {
     const { onSwipe, home } = setup()
-    swipe(home, -80, 0, 'mouse')
-    fireEvent(home, pointer('pointerdown', 0, 0))
-    fireEvent(home, pointer('pointercancel', -80, 0))
-    fireEvent(home, pointer('pointerup', -80, 0))
+    fireEvent.touchStart(home, { touches: [{ clientX: 0, clientY: 0 }] })
+    fireEvent.touchCancel(home)
+    fireEvent.touchEnd(home, { changedTouches: [{ clientX: -80, clientY: 0 }] })
     expect(onSwipe).not.toHaveBeenCalled()
   })
 

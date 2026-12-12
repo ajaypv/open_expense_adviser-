@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core'
 import { isNativeApp } from '../native/platform'
 import type { Account, Budget, Category, Goal, Person, Recurring, Transaction } from '../db/schema'
 
@@ -82,6 +83,26 @@ export function backupToJson(data: BackupData): string {
     null,
     2,
   )
+}
+
+const FileSaver = registerPlugin<{ saveToDownloads(options: { filename: string; mime: string; data: string }): Promise<{ uri: string }> }>('FileSaver')
+
+/**
+ * Puts the file in the phone's Downloads folder, where the Files app shows it. Only the Android app can do that (a web page downloads
+ * it through the browser instead). If the phone will not (Android 9 or older), the share sheet opens so the file is never lost.
+ */
+export async function saveToDownloads(filename: string, mime: string, content: string): Promise<'saved' | 'shared' | 'cancelled'> {
+  if (!isNativeApp()) {
+    downloadFile(filename, mime, content)
+    return 'saved'
+  }
+  try {
+    await FileSaver.saveToDownloads({ filename, mime, data: content })
+    return 'saved'
+  } catch {
+    const shared = await shareNativeFile(filename, content)
+    return shared === 'failed' ? 'cancelled' : shared
+  }
 }
 
 async function shareNativeFile(filename: string, content: string): Promise<'shared' | 'cancelled' | 'failed'> {

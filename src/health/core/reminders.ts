@@ -11,7 +11,7 @@ import { reminderMoments } from '../data/dayPlan';
 import * as Food from '../data/food';
 import type { AppData } from '../data/health';
 import { activeMedications, logIntake } from '../data/records';
-import { SOUND_FIELDS, ensureChannel } from '../../reminders/channel';
+import { SOUND_FIELDS, ensureChannel, expandable } from '../../reminders/channel';
 import { requestRefresh } from './events';
 import { DAY, NATIVE } from './util';
 
@@ -96,6 +96,15 @@ async function registerTypes() {
 // The last health data a sync was given, so a sync from a place that has none (a pill switched, a medicine added) still knows the usual day.
 let lastData: AppData | null = null;
 
+/** What the pulled-down notification says beyond its first line: what each button does, or what the nudge is for. */
+function moreFor(n: LocalNotificationSchema): string | undefined {
+  const kind = (n.extra as { kind?: string } | undefined)?.kind;
+  if (kind === 'dose') return 'Taken logs it now. Snooze 15 min asks again in a quarter of an hour. Skip leaves it unlogged for today.';
+  if (kind === 'meal') return 'Open the app and take a photo of the plate, or type what you ate. A few words are enough.';
+  if (kind === 'water') return 'A glass now keeps the day on track. Log it from Home in one tap.';
+  return 'Tap to open the app.';
+}
+
 /**
  * Re-create every schedule from what is stored. Safe to call as often as needed (app open, after any change). Pass the health data when there
  * is some (after it has been read): the timed nudges are worked out from it.
@@ -168,7 +177,7 @@ export async function syncReminders(data?: AppData | null): Promise<void> {
     }
     if (list.length) {
       await ensureChannel();
-      await LocalNotifications.schedule({ notifications: list.map((n) => ({ ...n, ...SOUND_FIELDS })) });
+      await LocalNotifications.schedule({ notifications: list.map((n) => ({ ...n, autoCancel: true, ...expandable('Health', n.body ?? '', moreFor(n)), ...SOUND_FIELDS })) });
     }
   } catch { /* reminders are a convenience: never break the app over them */ }
 }
@@ -190,6 +199,8 @@ export async function initReminders() {
         await LocalNotifications.schedule({
           notifications: [{
             ...SOUND_FIELDS,
+            autoCancel: true,
+            ...expandable('Health', ev.notification.body ?? '', moreFor({ extra: { kind: 'dose' } } as LocalNotificationSchema)),
             id: SNOOZE_BASE + (hash(x.medId) % 1000), title: ev.notification.title, body: ev.notification.body, actionTypeId: 'dose',
             extra: { kind: 'dose', medId: x.medId, at: when },
             schedule: { at: new Date(Date.now() + 15 * 60_000), allowWhileIdle: true },

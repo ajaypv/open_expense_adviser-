@@ -141,3 +141,20 @@ describe('matchExisting', () => {
     expect(matchExisting(incoming, [auto({ deletedAt: AT })]).type).toBe('new')
   })
 })
+
+describe('the reading log', () => {
+  it('keeps the full message and what was made of it, only when asked to', async () => {
+    const { db, ingestNotifications } = await load()
+    const { getReadingLog } = await import('./readingLog')
+    await ingestNotifications([phonepe('Paid ₹250 to Swiggy'), bank('123456 is your OTP for Rs.500 at AMAZON')], { ...options, keepLog: true })
+    const log = await getReadingLog()
+    expect(log).toHaveLength(2)
+    const logged = log.find((e) => e.outcome === 'logged')!
+    expect(logged).toMatchObject({ packageName: PHONEPE, title: 'Paid ₹250 to Swiggy', result: { amountMinor: 25000, merchant: 'Swiggy' } })
+    expect(logged.result?.transactionId).toBeGreaterThan(0)
+    expect(log.find((e) => e.outcome === 'ignored')).toMatchObject({ reason: 'code', text: '123456 is your OTP for Rs.500 at AMAZON' })
+    await db.settings.delete('autoLogReadings')
+    await ingestNotifications([phonepe('Paid ₹90 to Chai')], options)
+    expect(await getReadingLog()).toHaveLength(0)
+  })
+})

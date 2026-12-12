@@ -16,10 +16,12 @@ export interface AutoLogPrefs {
   offer: 'later' | 'declined' | 'accepted' | undefined
   /** Whether money received is logged as income. Off until the person turns it on: debits only by default. */
   income: boolean
+  /** Keep a log of each notification read and what was made of it, on this phone, for finding what went wrong. On unless switched off. */
+  keepLog: boolean
   groups: Record<SenderGroup, boolean>
 }
 
-export const DEFAULT_PREFS: AutoLogPrefs = { on: false, offer: undefined, income: false, groups: { upi: true, bank: true, sms: true } }
+export const DEFAULT_PREFS: AutoLogPrefs = { on: false, offer: undefined, income: false, keepLog: true, groups: { upi: true, bank: true, sms: true } }
 
 const KEY = 'autoLog'
 
@@ -29,6 +31,7 @@ function normalise(value: unknown): AutoLogPrefs {
     on: v.on === true,
     offer: v.offer === 'later' || v.offer === 'declined' || v.offer === 'accepted' ? v.offer : undefined,
     income: v.income === true,
+    keepLog: v.keepLog !== false,
     groups: {
       upi: v.groups?.upi !== false,
       bank: v.groups?.bank !== false,

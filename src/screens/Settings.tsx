@@ -143,7 +143,6 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
       <ScreenBar title="Settings" />
 
       <div className="cred-panel mt-5">
-        <BackupCard ledger={ledger} />
         <UpdateCard updateReady={updateReady} onApplyUpdate={onApplyUpdate} onCheckUpdate={onCheckUpdate} onShowWhatsNew={onShowWhatsNew} />
       </div>
 
@@ -178,6 +177,11 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
           </section>
         ))}
       </nav>
+
+      {/* Last, below every group: a copy of everything, and the way back from one. */}
+      <div className="cred-panel mt-6">
+        <BackupCard ledger={ledger} />
+      </div>
     </div>
   )
 })

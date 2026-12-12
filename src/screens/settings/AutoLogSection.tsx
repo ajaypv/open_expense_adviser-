@@ -3,14 +3,17 @@ import { AUTO_LOG_DOC_URL, AutoLogSheet } from '../../autolog/AutoLogSheet'
 import { clearWaiting, openAccessSettings, openAppInfo, readStatus, type AutoLogStatus } from '../../autolog/native'
 import { readNotification, type IgnoreReason } from '../../autolog/parser'
 import { updateAutoLogPrefs, useAutoLogPrefs } from '../../autolog/prefs'
+import { clearReadingLog, readingLogToText, useReadingLog, type ReadingLogEntry } from '../../autolog/readingLog'
 import { BouncyAccordion } from '../../components/motion/bouncy-accordion'
 import { Button } from '../../components/motion/button/base'
 import { Switch } from '../../components/motion/switch'
-import { formatMoney } from '../../db/money'
+import { saveToDownloads, shareOrDownload } from '../../data/exporters'
+import { formatMoney, localDateString } from '../../db/money'
 import { haptics } from '../../health/core/haptics'
 import { sounds } from '../../health/core/sounds'
 import { isNativeApp } from '../../native/platform'
 import { Icon } from '../../ui/Icon'
+import { useToast } from '../../ui/toast'
 import { card, IconCircle, Status } from './parts'
 
 const WHY: Record<IgnoreReason, string> = {
@@ -51,7 +54,7 @@ function SwitchRow({ label, detail, checked, disabled, onChange }: { label: stri
 }
 
 /** The two things worth reading about, folded away: how it is handled, and a box to try a message. */
-function Folds({ income, waiting, onForget }: { income: boolean; waiting: number; onForget: () => void }) {
+function Folds({ income, waiting, onForget, withLog }: { income: boolean; waiting: number; onForget: () => void; withLog?: boolean }) {
   return (
     <div className="ai-scope mt-4">
       <BouncyAccordion
@@ -82,6 +85,16 @@ function Folds({ income, waiting, onForget }: { income: boolean; waiting: number
               </div>
             ),
           },
+          ...(withLog
+            ? [
+                {
+                  id: 'log',
+                  title: 'Reading log',
+                  icon: <Icon name="list" size={16} />,
+                  description: <ReadingLogPanel />,
+                },
+              ]
+            : []),
           {
             id: 'try',
             title: 'Try a message',
@@ -90,6 +103,92 @@ function Folds({ income, waiting, onForget }: { income: boolean; waiting: number
           },
         ]}
       />
+    </div>
+  )
+}
+
+const OUTCOME_LABEL: Record<ReadingLogEntry['outcome'], string> = { logged: 'Logged', merged: 'Already logged', ignored: 'Ignored', 'income-off': 'Money received (not logged)' }
+
+/**
+ * The reading log: every notification the reader passed to the app, the full words as received, and what was made of it, so that a wrong
+ * or missing payment can be worked out from the message itself. It stays on this phone; it can be switched off, sent or emptied.
+ */
+function ReadingLogPanel() {
+  const prefs = useAutoLogPrefs()
+  const log = useReadingLog()
+  const toast = useToast()
+  const count = log?.length ?? 0
+
+  async function exportLog(how: 'download' | 'share') {
+    const name = `autolog-readings-${localDateString()}.txt`
+    const text = readingLogToText(log ?? [])
+    const result = how === 'download' ? await saveToDownloads(name, 'text/plain', text) : await shareOrDownload(name, 'text/plain', text)
+    if (result !== 'cancelled') toast({ message: result === 'shared' ? 'Log shared' : 'Log saved to your Downloads folder' })
+  }
+
+  return (
+    <div>
+      <p className="text-sm text-ink-2">
+        Keeps each notification the reader passed on, its full words and what was made of it, so a wrong or missing payment can be traced. It stays on this phone and keeps the newest 150 for up to a month.
+        Notifications the phone itself rules out (other apps, one-time codes) are never passed on, so they are not here.
+      </p>
+      <div className="mt-2 border-t border-line pt-1">
+        <SwitchRow label="Keep a reading log" checked={prefs?.keepLog ?? true} onChange={(v) => void updateAutoLogPrefs({ keepLog: v })} />
+      </div>
+
+      {count === 0 ? (
+        <p className="mt-2 text-sm text-ink-2">Nothing read yet.</p>
+      ) : (
+        <>
+          <ul className="mt-2 max-h-96 divide-y divide-line overflow-y-auto rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--edge)]" aria-label="Notifications read, newest first">
+            {log!.slice(0, 40).map((e) => (
+              <li key={`${e.at}-${e.postedAt}-${e.packageName}-${e.text.length}`}>
+                <details className="px-3 py-2">
+                  <summary className="min-h-11 cursor-pointer text-sm">
+                    <span className="font-medium">{OUTCOME_LABEL[e.outcome]}</span>
+                    {e.result ? ` · ${formatMoney(e.result.amountMinor, e.result.currency)} · ${e.result.merchant}` : e.reason ? ` · ${WHY[e.reason]}` : ''}
+                    <span className="block text-xs text-ink-2">{new Date(e.at).toLocaleString()} · {e.packageName}</span>
+                  </summary>
+                  <div className="mt-1 space-y-1 text-sm">
+                    <p className="whitespace-pre-wrap break-words">
+                      <span className="font-medium">{e.title}</span>
+                      {e.title && e.text ? '\n' : ''}
+                      {e.text}
+                    </p>
+                    {e.result && (
+                      <p className="text-ink-2">
+                        {e.result.kind === 'income' ? 'Received' : 'Paid'} {formatMoney(e.result.amountMinor, e.result.currency)} · {e.result.merchant} · {e.result.category} · {e.result.date}
+                        {e.result.last4 ? ` · account ${e.result.last4}` : ''}
+                        {e.result.ref ? ` · ref ${e.result.ref}` : ''}
+                        {e.result.note ? ` · ${e.result.note}` : ''}
+                      </p>
+                    )}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+          {count > 40 && <p className="mt-1 text-xs text-ink-2">Showing the newest 40 of {count}. The exported file has all of them.</p>}
+          <div className="ai-scope mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="md" onClick={() => void exportLog('download')}>
+              Download
+            </Button>
+            <Button type="button" size="md" variant="secondary" onClick={() => void exportLog('share')}>
+              Share
+            </Button>
+            <Button
+              type="button"
+              size="md"
+              variant="ghost"
+              onClick={() => {
+                if (window.confirm('Empty the reading log?')) void clearReadingLog()
+              }}
+            >
+              Clear
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -233,7 +332,7 @@ export function AutoLogSection() {
         </Panel>
       )}
 
-      <Folds income={prefs?.income ?? false} waiting={status?.waiting ?? 0} onForget={() => void clearWaiting().then(refresh)} />
+      <Folds income={prefs?.income ?? false} waiting={status?.waiting ?? 0} onForget={() => void clearWaiting().then(refresh)} withLog />
 
       <AutoLogSheet
         open={sheet}

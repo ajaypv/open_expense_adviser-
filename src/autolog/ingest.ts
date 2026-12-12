@@ -4,6 +4,7 @@ import { localDateString } from '../db/money'
 import { enrichment, matchExisting } from './dedupe'
 import type { QueuedNotification } from './native'
 import { readNotification, type AutoTransaction } from './parser'
+import { addToReadingLog, type ReadingLogEntry } from './readingLog'
 import { senderName } from './senders'
 
 /** What was done with a batch of notifications the phone had kept. */
@@ -21,6 +22,8 @@ export interface IngestOptions {
   income: boolean
   /** The category the person has chosen before for this name, if any (so their choice beats the guess). */
   learned: (merchant: string) => number | null
+  /** Keep a log of each notification and what was made of it (readingLog.ts). */
+  keepLog?: boolean
 }
 
 /** How far back a payment can have a twin to be merged with (a reference number may match across days). */
@@ -40,11 +43,35 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
   // Rows to compare with, newest changes included as the batch goes on.
   const recent: Transaction[] = (await db.transactions.where('date').aboveOrEqual(since).toArray()).filter((t) => t.deletedAt === undefined)
 
-  for (const item of [...items].sort((a, b) => a.postedAt - b.postedAt)) {
+  const diary: ReadingLogEntry[] = []
+  const readAt = Date.now()
+  const note = (item: QueuedNotification, outcome: ReadingLogEntry['outcome'], rest: Partial<ReadingLogEntry> = {}) => {
+    if (options.keepLog) diary.push({ at: readAt, postedAt: item.postedAt, packageName: item.packageName, title: item.title, text: item.text, outcome, ...rest })
+  }
+  const summary = (tx: AutoTransaction, extra: { transactionId?: number; note?: string } = {}): ReadingLogEntry['result'] => ({
+    kind: tx.kind,
+    amountMinor: tx.amountMinor,
+    currency: tx.currency,
+    merchant: tx.merchant,
+    category: tx.category,
+    date: tx.date,
+    ...(tx.last4 ? { last4: tx.last4 } : {}),
+    ...(tx.ref ? { ref: tx.ref } : {}),
+    ...extra,
+  })
+
+  try {
+    for (const item of [...items].sort((a, b) => a.postedAt - b.postedAt)) {
     const reading = readNotification(item)
     const tx = reading.transaction
-    if (!tx || (tx.kind === 'income' && !options.income)) {
+    if (!tx) {
       result.ignored++
+      note(item, 'ignored', { reason: reading.ignored })
+      continue
+    }
+    if (tx.kind === 'income' && !options.income) {
+      result.ignored++
+      note(item, 'income-off', { result: summary(tx, { note: 'Money received is not being logged' }) })
       continue
     }
 
@@ -56,6 +83,7 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
         Object.assign(match.existing, patch)
       }
       result.merged++
+      note(item, 'merged', { result: summary(tx, { transactionId: match.existing.id, note: 'The same payment was already logged' }) })
       continue
     }
 
@@ -81,6 +109,11 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
     const id = await addTransaction(entry)
     recent.push({ ...entry, id, createdAt: Date.now() })
     result.added.push({ id, tx, categoryId })
+    note(item, 'logged', { result: summary(tx, { transactionId: id, ...(match.type === 'maybe-repeat' ? { note: 'Marked Maybe a repeat' } : {}) }) })
+    }
+  } finally {
+    // Whatever happened, what was read is in the diary: that is when it is most needed.
+    if (options.keepLog) await addToReadingLog(diary)
   }
   return result
 }
