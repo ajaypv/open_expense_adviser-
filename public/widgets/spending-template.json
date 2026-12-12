@@ -12,5 +12,5 @@
     { "type": "TextBlock", "text": "${next}", "wrap": true, "size": "Small", "spacing": "Medium", "$when": "${next != ''}" },
     { "type": "TextBlock", "text": "${updated}", "wrap": true, "size": "Small", "isSubtle": true, "spacing": "Medium" }
   ],
-  "actions": [{ "type": "Action.Execute", "title": "Open Expense Tracker", "verb": "open" }]
+  "actions": [{ "type": "Action.Execute", "title": "Open Lifebook", "verb": "open" }]
 }

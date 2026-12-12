@@ -61,7 +61,7 @@ function HealthShell({ onReady }: Props) {
     if (health.status !== 'starting') onReady?.()
   }, [health.status, onReady])
   useEffect(() => {
-    document.title = 'Health - Expense Tracker'
+    document.title = 'Health - Lifebook'
   }, [])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])

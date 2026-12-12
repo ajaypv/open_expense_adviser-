@@ -30,13 +30,13 @@ export function WidgetSection({ ledger }: { ledger: Ledger }) {
             {android ? (
               <ol className="list-decimal space-y-1 pl-5 text-ink-2">
                 <li>Touch and hold an empty spot on your home screen, then choose Widgets.</li>
-                <li>Find Expense Tracker, then touch and drag Spending or Timeline onto the screen.</li>
+                <li>Find Lifebook, then touch and drag Spending or Timeline onto the screen.</li>
               </ol>
             ) : (
               <ol className="list-decimal space-y-1 pl-5 text-ink-2">
                 <li>Install this app from Microsoft Edge: open its menu, then Apps, then Install this site as an app.</li>
                 <li>Press the Windows key and W to open the Widgets Board.</li>
-                <li>Choose the plus, find Expense Tracker, and add Spending.</li>
+                <li>Choose the plus, find Lifebook, and add Spending.</li>
               </ol>
             )}
             <p className="text-ink-2">It updates whenever you open the app, and says when it last did.</p>

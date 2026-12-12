@@ -1,4 +1,4 @@
-# Auto-log: how Expense Tracker logs payments from notifications
+# Auto-log: how Lifebook logs payments from notifications
 
 Auto-log is an **optional** extra in the Android app. When your bank, a UPI app or a bank text message says you paid (or received) money, the app adds it to your list, so you do not have to remember. Typing a payment works exactly as before. It is off until you switch it on, and you can switch it off at any time.
 

@@ -13,7 +13,7 @@ export function AutoLogCard({ onSetUp, onNoThanks }: { onSetUp: () => void; onNo
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-medium">Don’t type your payments</p>
-        <p className="text-sm text-ink-2">Let Expense Tracker log what your bank and payment apps tell you. It stays on this phone.</p>
+        <p className="text-sm text-ink-2">Let Lifebook log what your bank and payment apps tell you. It stays on this phone.</p>
         <div className="mt-2 flex gap-2">
           <button type="button" onClick={onSetUp} className="min-h-11 rounded-full bg-btn px-4 text-sm font-semibold text-btn-ink">
             Set up

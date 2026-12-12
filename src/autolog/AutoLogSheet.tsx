@@ -49,7 +49,7 @@ export function AutoLogSheet({
             Log your payments for you?
           </h2>
           <p className="mt-2 text-ink-2">
-            When your bank, UPI app or bank text message says you paid or received money, Expense Tracker can add it for you, so nothing is forgotten.
+            When your bank, UPI app or bank text message says you paid or received money, Lifebook can add it for you, so nothing is forgotten.
           </p>
           <ul className="mt-4 space-y-3">
             {[
@@ -102,7 +102,7 @@ export function AutoLogSheet({
           </h2>
           <ol className="mt-3 list-decimal space-y-2 pl-5">
             <li>Touch “Open notification access” below.</li>
-            <li>Find Expense Tracker in the list and switch it on, then confirm.</li>
+            <li>Find Lifebook in the list and switch it on, then confirm.</li>
             <li>Come back here.</li>
           </ol>
           <p className="mt-3 text-sm text-ink-2">

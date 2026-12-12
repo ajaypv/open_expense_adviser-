@@ -39,7 +39,7 @@ function Notification({ title, body, time, icon }: { title: string; body: string
         <Icon name={icon} size={19} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-ink-2">{`Expense Tracker · ${time}`}</span>
+        <span className="block truncate text-sm text-ink-2">{`Lifebook · ${time}`}</span>
         <span className="block truncate font-semibold text-ink">{title}</span>
         <span className="block truncate text-sm text-ink-2">{body}</span>
       </span>
@@ -87,7 +87,7 @@ export function Intro({ open, onDone, theme, onTheme }: { open: boolean; onDone:
             <AppMark size={136} className="intro-mark" />
           </div>
           <div className="intro-rise text-center">
-            <p className="intro-eyebrow">Expense Tracker</p>
+            <p className="intro-eyebrow">Lifebook</p>
             <h2 id={titleId} className="type-headline intro-title">
               Know where{' '}
               <br />

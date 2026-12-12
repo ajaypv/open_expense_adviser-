@@ -72,9 +72,9 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
-        name: 'Expense Tracker',
+        name: 'Lifebook',
         short_name: 'Expenses',
-        description: 'Local-first AI expense tracker. Your data stays on your device.',
+        description: 'Local-first AI money and health diary. Your data stays on your device.',
         start_url: base,
         scope: base,
         display: 'standalone',

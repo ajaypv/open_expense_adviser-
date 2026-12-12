@@ -46,7 +46,7 @@ export function AutoLogSection() {
       <Group id="autolog-h" title="Log from notifications" status={<Status on={false}>Not available</Status>}>
         <div className={`${card} space-y-3 p-4`}>
           <p>
-            In the Android app, Expense Tracker can add your payments for you when your bank or UPI app says you paid or received money.
+            In the Android app, Lifebook can add your payments for you when your bank or UPI app says you paid or received money.
           </p>
           <p className="text-sm text-ink-2">
             {native

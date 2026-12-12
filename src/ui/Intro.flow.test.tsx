@@ -39,7 +39,7 @@ describe('Intro: a calm, logo-led welcome', () => {
   it('shows one decorative mark rather than a field of animated posters', () => {
     mount()
     expect(screen.getByRole('dialog', { name: /Know where your money goes/ })).toBeInTheDocument()
-    expect(screen.getByText('Expense Tracker')).toBeInTheDocument()
+    expect(screen.getByText('Lifebook')).toBeInTheDocument()
     const emblem = document.querySelector('.intro-emblem')
     expect(emblem).toHaveAttribute('aria-hidden', 'true')
     expect(emblem?.querySelectorAll('[data-mark]')).toHaveLength(1)

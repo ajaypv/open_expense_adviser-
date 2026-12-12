@@ -194,7 +194,7 @@ function Shell({ onReady }: StartupProps) {
 
   // The browser tab, history and screen readers all announce the title, so it names the screen that is open.
   useEffect(() => {
-    document.title = tab === 'home' ? 'Expense Tracker' : `${TAB_LABELS[tab]} - Expense Tracker`
+    document.title = tab === 'home' ? 'Lifebook' : `${TAB_LABELS[tab]} - Lifebook`
   }, [tab])
 
   // Fetch the other screens in the idle moment after the first one is up, so opening a tab is instant.
