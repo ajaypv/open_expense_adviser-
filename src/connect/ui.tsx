@@ -40,7 +40,7 @@ export function PersonAvatar({ person, size = 44, ring = false }: { person: Pers
       >
         <span style={{ fontSize: px ? undefined : '34cqw' }}>{person.name.split(' ').slice(0, 2).map((w) => w[0]).join('')}</span>
       </span>
-      {!broken && (
+      {!broken && person.id !== 'me' && (
         <img
           src={photoOf(person.id)}
           alt=""

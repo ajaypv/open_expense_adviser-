@@ -1,6 +1,7 @@
-import { Dumbbell, Flame, Flower2, Mountain, Route, Sunrise, Trophy, Users, type LucideIcon } from 'lucide-react'
+import { Dumbbell, Flame, Flower2, MapPin, Mountain, Route, Sunrise, Trophy, Users, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useMemo, useState } from 'react'
+import { ClapButton } from '../components/motion/clap-button'
 import { NumberTicker } from '../components/motion/number-ticker'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { Progress } from '../components/ui/progress'
@@ -23,85 +24,104 @@ type Part = 'overview' | 'activity' | 'badges'
  */
 export function ProfileView({ person }: { person: Person }) {
   const { openSheet, threads } = useConnect()
-  const calm = useReducedMotion()
   const profile = useMemo(() => profileOf(person), [person])
-  const [part, setPart] = useState<Part>('overview')
   const thread = threads.find((t) => t.kind === 'person' && t.with === person.id)
-  const earned = profile.badges.filter((b) => b.earned).length
 
   return (
     <div className="pb-4">
-      <div className="flex items-center gap-4 pt-1">
-        <div className="size-[88px] shrink-0">
-          <PersonAvatar person={person} size="fill" />
+      <section className="glass-card rounded-3xl p-4">
+        <div className="flex items-center gap-4">
+          <div className="size-[84px] shrink-0">
+            <PersonAvatar person={person} size="fill" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[1.375rem] font-bold leading-tight tracking-tight">{person.name}</h2>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-ink-2">
+              <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {person.area} · {person.km} km away
+              </span>
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 truncate text-sm font-medium" style={{ color: person.out ? 'var(--c-live)' : 'var(--ink-2)' }}>
+              <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+              <span className="truncate">{person.status}</span>
+            </p>
+          </div>
+          <span className="flex shrink-0 flex-col items-center self-start rounded-2xl bg-[var(--c-accent-soft)] px-3 py-1 leading-tight text-[var(--c-accent-text)]">
+            <span className="text-lg font-semibold tabular-nums">{person.fit}%</span>
+            <span className="text-xs">match</span>
+          </span>
         </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[1.375rem] font-bold leading-tight tracking-tight">{person.name}</h2>
-          <p className="truncate text-sm text-ink-2">
-            {person.area} · {person.km} km away
-          </p>
-          <p className="mt-0.5 truncate text-sm font-medium" style={{ color: person.out ? 'var(--c-live)' : 'var(--ink-2)' }}>
-            {person.status}
-          </p>
+
+        <p className="mt-4 rounded-2xl bg-white/45 px-3.5 py-2.5 text-[0.9375rem] leading-relaxed shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{person.about}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {person.interests.map((i) => (
+            <InterestTag key={i} id={i} />
+          ))}
+          <span className="ml-1 text-xs text-ink-2">Since {profile.since}</span>
         </div>
-      </div>
 
-      <p className="mt-4 text-[0.9375rem] leading-relaxed">{person.about}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {person.interests.map((i) => (
-          <InterestTag key={i} id={i} />
-        ))}
-        <span className="ml-1 text-xs text-ink-2">Since {profile.since}</span>
-      </div>
+        <div className="mt-4 flex items-center gap-2">
+          <WaveButton id={person.id} name={person.name} />
+          {thread && (
+            <button type="button" onClick={() => openSheet('thread', thread.id)} className="min-h-10 rounded-full px-4 text-sm font-medium shadow-[inset_0_0_0_1px_var(--ring)] active:opacity-70">
+              Message
+            </button>
+          )}
+        </div>
+      </section>
 
-      <div className="mt-4 flex items-center gap-2">
-        <WaveButton id={person.id} name={person.name} />
-        {thread && (
-          <button type="button" onClick={() => openSheet('thread', thread.id)} className="min-h-10 rounded-full px-4 text-sm font-medium shadow-[inset_0_0_0_1px_var(--ring)] active:opacity-70">
-            Message
-          </button>
-        )}
-        <span className="ml-auto text-sm font-semibold tabular-nums text-[var(--c-accent)]">{person.fit}% match</span>
-      </div>
-
-      <Tabs<string>
-        className="ai-scope mt-5"
-        variant="segment"
-        sound={sounds.enabled()}
-        value={part}
-        onValueChange={(v) => {
-          haptics.select()
-          setPart(v as Part)
-        }}
-      >
-        <TabsList aria-label="Parts of the profile" className="w-full bg-surface-2">
-          <TabsTrigger value="overview" className="min-h-10 flex-1 text-sm">
-            Overview
-          </TabsTrigger>
-          <TabsTrigger value="activity" className="min-h-10 flex-1 text-sm">
-            Activity
-          </TabsTrigger>
-          <TabsTrigger value="badges" className="min-h-10 flex-1 text-sm">
-            Badges {earned}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={part}
-          className="mt-5"
-          initial={calm ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={calm ? undefined : { opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: EASE }}
-        >
-          {part === 'overview' && <Overview person={person} />}
-          {part === 'activity' && <Activities person={person} />}
-          {part === 'badges' && <Badges person={person} />}
-        </motion.div>
-      </AnimatePresence>
+      <ProfileTabs person={person} />
     </div>
+  )
+}
+
+/** The three parts of a profile under one beUI Tabs strip: Overview, Activity and Badges. Used for other people and for you. */
+export function ProfileTabs({ person }: { person: Person }) {
+  const calm = useReducedMotion()
+  const profile = useMemo(() => profileOf(person), [person])
+  const [part, setPart] = useState<Part>('overview')
+  const earned = profile.badges.filter((b) => b.earned).length
+  return (
+    <>
+        <Tabs<string>
+          className="ai-scope mt-5"
+          variant="segment"
+          sound={sounds.enabled()}
+          value={part}
+          onValueChange={(v) => {
+            haptics.select()
+            setPart(v as Part)
+          }}
+        >
+          <TabsList aria-label="Parts of the profile" className="w-full bg-surface-2">
+            <TabsTrigger value="overview" className="min-h-10 flex-1 text-sm">
+              Overview
+            </TabsTrigger>
+            <TabsTrigger value="activity" className="min-h-10 flex-1 text-sm">
+              Activity
+            </TabsTrigger>
+            <TabsTrigger value="badges" className="min-h-10 flex-1 text-sm">
+              Badges {earned}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={part}
+            className="mt-5"
+            initial={calm ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={calm ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE }}
+          >
+            {part === 'overview' && <Overview person={person} />}
+            {part === 'activity' && <Activities person={person} />}
+            {part === 'badges' && <Badges person={person} />}
+          </motion.div>
+        </AnimatePresence>
+    </>
   )
 }
 
@@ -113,14 +133,14 @@ function Overview({ person }: { person: Person }) {
   const avg = p.week.reduce((a, b) => a + b, 0) / p.week.length
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+      <div className="grid grid-cols-2 gap-3">
         <Stat label="km this week" value={p.weekKm} decimals={1} />
         <Stat label="km this month" value={p.monthKm} />
         <Stat label="day streak" value={p.streak} hint={`Best ${p.bestStreak}`} />
         <Stat label="km in all" value={p.totalKm} hint={`Longest ${p.longestKm} km`} />
       </div>
 
-      <section aria-label="The last seven days">
+      <section aria-label="The last seven days" className="glass-card rounded-3xl p-4">
         <h3 className="mb-3 text-sm font-semibold text-ink-2">The last seven days</h3>
         <div className="relative flex h-32 items-end gap-2">
           {/* Their usual day, as a dashed line across. */}
@@ -144,7 +164,7 @@ function Overview({ person }: { person: Person }) {
         </div>
       </section>
 
-      <section aria-label="Where they usually are">
+      <section aria-label="Where they usually are" className="glass-card rounded-3xl px-4 pb-1 pt-3.5">
         <h3 className="mb-1 text-sm font-semibold text-ink-2">Where they usually are</h3>
         <ul>
           {person.usual.map((u) => {
@@ -159,8 +179,8 @@ function Overview({ person }: { person: Person }) {
         </ul>
       </section>
 
-      <section className="rounded-2xl bg-[var(--c-accent-soft)] p-4">
-        <p className="text-sm font-semibold text-[var(--c-accent)]">What you share</p>
+      <section className="glass-card rounded-3xl p-4 shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--c-accent)_25%,transparent)]">
+        <p className="text-sm font-semibold text-[var(--c-accent-text)]">What you share</p>
         <p className="mt-0.5 text-[0.9375rem]">{person.match}</p>
         <p className="mt-1 text-sm text-ink-2">{person.mutual === 0 ? 'No one you both know yet.' : `${person.mutual} ${person.mutual === 1 ? 'person' : 'people'} you both know.`}</p>
       </section>
@@ -170,7 +190,7 @@ function Overview({ person }: { person: Person }) {
 
 function Stat({ label, value, decimals = 0, hint }: { label: string; value: number; decimals?: number; hint?: string }) {
   return (
-    <div>
+    <div className="glass-card rounded-2xl p-3.5">
       <p className="text-[2rem] font-bold leading-none tracking-tight">
         <NumberTicker value={value} decimals={decimals} locale />
       </p>
@@ -183,11 +203,11 @@ function Stat({ label, value, decimals = 0, hint }: { label: string; value: numb
 function Activities({ person }: { person: Person }) {
   const p = useMemo(() => profileOf(person), [person])
   return (
-    <ul>
+    <ul className="space-y-3">
       {p.recent.map((a, i) => (
-        <ActivityRow key={a.id} a={a} first={i === 0} index={i} />
+        <ActivityRow key={a.id} a={a} index={i} />
       ))}
-      <li className="border-t border-[var(--line)] pt-3 text-center text-sm text-ink-2">
+      <li className="pt-1 text-center text-sm text-ink-2">
         {p.sessions} sessions in the last 30 days
       </li>
     </ul>
@@ -222,12 +242,13 @@ function RouteThumb({ route, color }: { route: Pt[]; color: string }) {
   )
 }
 
-function ActivityRow({ a, first, index }: { a: Activity; first: boolean; index: number }) {
+function ActivityRow({ a, index }: { a: Activity; index: number }) {
   const calm = useReducedMotion()
   const color = interestOf(a.kind).color
+  const cheers = useMemo(() => [...a.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 23 + 2, [a.id])
   return (
     <motion.li
-      className={`flex items-center gap-4 py-4 ${first ? '' : 'border-t border-[var(--line)]'}`}
+      className="glass-card flex items-center gap-4 rounded-3xl p-3"
       initial={calm ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: calm ? 0 : index * 0.07, duration: 0.3, ease: EASE }}
@@ -250,6 +271,9 @@ function ActivityRow({ a, first, index }: { a: Activity; first: boolean; index: 
           {a.pace && <span className="text-ink-2"> · {a.pace}</span>}
         </p>
       </div>
+      <div className="ai-scope shrink-0 self-end">
+        <ClapButton defaultCount={cheers} sound={sounds.enabled()} />
+      </div>
     </motion.li>
   )
 }
@@ -258,7 +282,7 @@ function Badges({ person }: { person: Person }) {
   const p = useMemo(() => profileOf(person), [person])
   const calm = useReducedMotion()
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-6">
+    <ul className="grid grid-cols-2 gap-3">
       {p.badges.map((b, i) => (
         <motion.li
           key={b.id}
@@ -276,7 +300,7 @@ function Badges({ person }: { person: Person }) {
 function BadgeTile({ badge }: { badge: Badge }) {
   const Icon = ICONS[badge.icon]
   return (
-    <div className={badge.earned ? '' : 'opacity-70'}>
+    <div className={`glass-card h-full rounded-3xl p-3.5 ${badge.earned ? '' : 'opacity-80'}`}>
       <span
         className="flex size-14 items-center justify-center rounded-full"
         style={

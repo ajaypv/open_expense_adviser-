@@ -1,25 +1,27 @@
 /*
- * Connect has its own colour, as Health has: a deep cobalt for what you can press, with the sunrise yellow of "out now" beside it.
+ * Connect keeps its colours on `.connect-root` only, as Health does, and they are beUI's own (see below).
  * Set on `.connect-root` only, so the other two halves of the app are untouched. The activity colours (running, yoga...) are in data.ts.
  */
 .connect-root {
-  --c-accent: #2547e8;
-  --c-accent-ink: #ffffff;
-  --c-accent-soft: color-mix(in oklab, var(--c-accent) 11%, var(--surface));
-  --c-live: #16a671;
-  --c-sun: #f0a413;
+  /* beUI's own colours: its cyan accent for what you can press, its success green for "out now", its warning amber for achievements, its danger
+     red for running. The text version of the accent is mixed with the page's ink, since cyan alone is too pale to read on a light page. */
+  --c-accent: oklch(72% 0.18 195);
+  --c-accent-ink: oklch(15% 0 0);
+  --c-accent-text: color-mix(in oklab, var(--c-accent) 52%, var(--ink));
+  --c-accent-soft: color-mix(in oklab, var(--c-accent) 13%, var(--surface));
+  --c-live: var(--success);
+  --c-sun: var(--warning);
+  --c-danger: oklch(62% 0.22 25);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .connect-root {
-    --c-accent: #6f8bff;
-    --c-accent-ink: #0d1330;
-    --c-live: #3fd39b;
+    --c-accent: oklch(80% 0.18 195);
+    --c-accent-text: var(--c-accent);
   }
 }
 :root[data-theme='dark'] .connect-root {
-  --c-accent: #6f8bff;
-  --c-accent-ink: #0d1330;
-  --c-live: #3fd39b;
+  --c-accent: oklch(80% 0.18 195);
+  --c-accent-text: var(--c-accent);
 }
 
 /* The one thing that moves by itself in Connect: a ring leaving "you" on the map, three times when the map comes into view, then still. */
@@ -32,4 +34,90 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .connect-ping { animation: none; opacity: 0; }
+}
+
+/* The map's frosted glass for cards on the Nearby page: a see-through white (or dark) fill that blurs what is behind it, a hair-thin edge, and a soft lift. */
+.glass-card {
+  background: var(--glass-strong-bg);
+  -webkit-backdrop-filter: blur(6px) saturate(1.3);
+  backdrop-filter: blur(6px) saturate(1.3);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-border),
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 1px 8px rgb(0 0 0 / 0.06);
+}
+
+/* The people rail on the street map, after the Line Sidebar: --effect (0 to 1) is set per item by a single animation loop (proximity.ts), and the
+   shift, the colour and the marker line below all read it, so they move together. */
+.line-rail {
+  --accent-color: #3b86e8;
+  --text-color: #4a4a52;
+  --marker-color: #8b8b94;
+  --marker-length: 14px;
+  --max-shift: 12px;
+  --item-gap: 14px;
+}
+.line-rail__list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--item-gap);
+  padding-inline-end: 0.25rem;
+}
+.line-rail__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 68px;
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+}
+/* Widen the touch target so an item reacts a touch before the finger arrives. */
+.line-rail__item::before {
+  content: '';
+  position: absolute;
+  inset: -6px -8px;
+}
+.line-rail__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  transform: translateX(calc(var(--effect, 0) * var(--max-shift) * -1));
+  will-change: transform;
+}
+.line-rail__name {
+  color: color-mix(in srgb, var(--accent-color) calc(var(--effect, 0) * 100%), var(--text-color));
+}
+.line-rail__marker {
+  position: absolute;
+  top: 30px;
+  left: calc(-1 * var(--marker-length) - 4px);
+  height: 1px;
+  width: var(--marker-length);
+  background-color: color-mix(in srgb, var(--accent-color) calc(var(--effect, 0) * 100%), var(--marker-color));
+  transform-origin: right center;
+  transform: translateY(-50%) scaleX(calc(0.7 + var(--effect, 0) * 0.5));
+}
+/* A short tick centred in the gap between two items, growing with the pointer too. */
+.line-rail__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + var(--item-gap) / 2);
+  left: calc(-1 * var(--marker-length) - 4px);
+  height: 1px;
+  width: calc(var(--marker-length) * 0.5);
+  background-color: var(--marker-color);
+  opacity: 0.5;
+  transform-origin: right center;
+  transform: translateY(-50%) scaleX(calc(0.7 + var(--effect, 0) * 0.6));
+}
+.line-rail__ring {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) calc(var(--effect, 0) * 100%), transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .line-rail__label { will-change: auto; }
 }

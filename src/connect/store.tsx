@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { type Weather } from './skyOfDay'
 import { THREADS, type InterestId, type Message, type Thread } from './data'
 
-export type ConnectTab = 'nearby' | 'plans' | 'chats' | 'you'
+export type ConnectTab = 'nearby' | 'map' | 'plans' | 'chats' | 'you'
 export type Radius = 1 | 3 | 5
 
 interface Api {
@@ -31,6 +32,29 @@ interface Api {
   setVisible: (on: boolean) => void
   interests: InterestId[]
   toggleInterest: (id: InterestId) => void
+  /** What others see you called, the days you are usually free, and when in the day. */
+  name: string
+  setName: (name: string) => void
+  freeDays: number[]
+  toggleDay: (day: number) => void
+  slot: 'early' | 'midday' | 'evening'
+  setSlot: (slot: 'early' | 'midday' | 'evening') => void
+  /** The sky behind the Near you page: the real time and weather (null and 'clear'), or the hour and weather you pick. */
+  skyHour: number | null
+  setSkyHour: (hour: number | null) => void
+  skyWeather: Weather
+  setSkyWeather: (weather: Weather) => void
+}
+
+const SKY_KEY = 'connect.sky'
+function loadSky(): { hour: number | null; weather: Weather } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SKY_KEY) ?? 'null')
+    if (v && (v.hour === null || typeof v.hour === 'number') && ['clear', 'drizzle', 'rain', 'snow', 'fog'].includes(v.weather)) return v
+  } catch {
+    /* no saved choice */
+  }
+  return { hour: null, weather: 'clear' }
 }
 
 const Ctx = createContext<Api | null>(null)
@@ -60,6 +84,20 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
   const [threads, setThreads] = useState<Thread[]>(THREADS)
   const [visible, setVisible] = useState(true)
   const [interests, setInterests] = useState<InterestId[]>(['running', 'gym'])
+  const [name, setName] = useState('You')
+  const [freeDays, setFreeDays] = useState<number[]>([0, 2, 4])
+  const [slot, setSlot] = useState<'early' | 'midday' | 'evening'>('early')
+  const [sky, setSky] = useState(loadSky)
+  const setSkyHour = useCallback((hour: number | null) => setSky((v) => ({ ...v, hour })), [])
+  const setSkyWeather = useCallback((weather: Weather) => setSky((v) => ({ ...v, weather })), [])
+  useEffect(() => {
+    try {
+      localStorage.setItem(SKY_KEY, JSON.stringify(sky))
+    } catch {
+      /* private mode: the choice lasts until Connect closes */
+    }
+  }, [sky])
+  const toggleDay = useCallback((d: number) => setFreeDays((l) => (l.includes(d) ? l.filter((x) => x !== d) : [...l, d].sort())), [])
 
   const toggleWave = useCallback((id: string, on?: boolean) => setWaved((s) => flip(s, id, on)), [])
   const toggleJoin = useCallback((id: string, on?: boolean) => setJoined((s) => flip(s, id, on)), [])
@@ -80,9 +118,10 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
   const api = useMemo<Api>(
     () => ({
       tab, setTab, radius, setRadius, filter, setFilter, focus, setFocus, waved, toggleWave, joined, toggleJoin,
-      sheet, openSheet, closeSheet, threads, send, read, visible, setVisible, interests, toggleInterest,
+      sheet, openSheet, closeSheet, threads, send, read, visible, setVisible, interests, toggleInterest, name, setName, freeDays, toggleDay, slot, setSlot,
+      skyHour: sky.hour, setSkyHour, skyWeather: sky.weather, setSkyWeather,
     }),
-    [tab, radius, filter, focus, waved, toggleWave, joined, toggleJoin, sheet, openSheet, closeSheet, threads, send, read, visible, interests, toggleInterest],
+    [tab, radius, filter, focus, waved, toggleWave, joined, toggleJoin, sheet, openSheet, closeSheet, threads, send, read, visible, interests, toggleInterest, sky, setSkyHour, setSkyWeather, name, freeDays, toggleDay, slot],
   )
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

@@ -12,11 +12,11 @@ export interface Interest {
 }
 
 export const INTERESTS: Interest[] = [
-  { id: 'running', label: 'Running', color: '#f2555a' },
-  { id: 'walking', label: 'Walking', color: '#12a4c9' },
-  { id: 'yoga', label: 'Yoga', color: '#8b63e6' },
-  { id: 'gym', label: 'Gym', color: '#16a671' },
-  { id: 'other', label: 'Other', color: '#6f7f95' },
+  { id: 'running', label: 'Running', color: 'oklch(62% 0.22 25)' },
+  { id: 'walking', label: 'Walking', color: 'oklch(72% 0.18 195)' },
+  { id: 'yoga', label: 'Yoga', color: 'oklch(78% 0.18 75)' },
+  { id: 'gym', label: 'Gym', color: 'oklch(70% 0.18 155)' },
+  { id: 'other', label: 'Other', color: 'oklch(58% 0 0)' },
 ]
 export const interestOf = (id: InterestId): Interest => INTERESTS.find((i) => i.id === id) ?? INTERESTS[0]
 
@@ -222,7 +222,7 @@ export const initialsOf = (name: string) =>
     .toUpperCase()
 
 /** A steady tint for a person with no photo, chosen from their name so it never changes between visits. */
-const TINTS = ['#e46a5e', '#d98a1c', '#3f9d6b', '#2f8fc0', '#7b6be0', '#c25a96', '#4a8f95']
+const TINTS = ['oklch(62% 0.22 25)', 'oklch(78% 0.18 75)', 'oklch(70% 0.18 155)', 'oklch(72% 0.18 195)', 'oklch(58% 0 0)']
 export function tintOf(name: string): string {
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0

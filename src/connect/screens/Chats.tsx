@@ -59,7 +59,7 @@ export default function Chats() {
                   {person ? (
                     <PersonAvatar person={person} size={46} />
                   ) : (
-                    <span className="flex size-[46px] shrink-0 items-center justify-center rounded-2xl bg-[var(--c-accent-soft)] text-sm font-bold text-[var(--c-accent)]" aria-hidden="true">
+                    <span className="flex size-[46px] shrink-0 items-center justify-center rounded-2xl bg-[var(--c-accent-soft)] text-sm font-bold text-[var(--c-accent-text)]" aria-hidden="true">
                       {plan?.going.length ?? PEOPLE.length}
                     </span>
                   )}

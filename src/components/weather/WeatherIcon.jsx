@@ -97,13 +97,6 @@ const l = { P: (...x) => twMerge(clsx(x)) };
         className: (0, l.P)("block shrink-0", a),
         children: [
           "sunny" === e && (0, t.jsx)(u, { x: -1.39, y: -0.41 }),
-          "partly-cloudy" === e &&
-            (0, t.jsxs)(t.Fragment, {
-              children: [
-                (0, t.jsx)(u, { x: 10.61, y: -5.41 }),
-                (0, t.jsx)(f, {}),
-              ],
-            }),
           "cloudy" === e && (0, t.jsx)(f, {}),
           "rain" === e &&
             (0, t.jsxs)(t.Fragment, {

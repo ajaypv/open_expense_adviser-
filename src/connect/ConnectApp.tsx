@@ -3,9 +3,9 @@
  * Money / Health / Connect switch as the other two halves, its bar has Nearby, Plans, Chats and You, and what you open (a person, a plan, a
  * conversation) comes up in a sheet. For now everything is sample data (`data.ts`); a backend and the phone's location come later.
  */
-import { MessageCircle, MapPin, CalendarDays, UserRound } from 'lucide-react'
+import { MessageCircle, MapPin, Map as MapIcon, CalendarDays, UserRound } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
@@ -22,14 +22,24 @@ import { ConnectSheets } from './Sheets'
 import { ConnectProvider, useConnect, type ConnectTab } from './store'
 import { WeatherSky } from '../components/weather/WeatherSky'
 import { WeatherIcon } from '../components/weather/WeatherIcon'
-import { MOCK_PLACE, mockTemps, PREVIEW_HOURS, PREVIEW_WEATHER, skyAt, type Weather } from './skyOfDay'
+import { MOCK_PLACE, mockTemps, skyAt } from './skyOfDay'
+import { PEOPLE } from './data'
+import { PersonDock } from './PersonDock'
 
 const PLACES: { id: ConnectTab; label: string; title: string; sub: string; Icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>; Screen: ComponentType }[] = [
   { id: 'nearby', label: 'Nearby', title: 'Near you', sub: 'Bandra West', Icon: MapPin, Screen: Nearby },
+  { id: 'map', label: 'Map', title: 'Map', sub: 'People around you', Icon: MapIcon, Screen: MapTab },
   { id: 'plans', label: 'Plans', title: 'Plans', sub: 'Groups meeting this week', Icon: CalendarDays, Screen: Plans },
   { id: 'chats', label: 'Chats', title: 'Chats', sub: 'People and groups', Icon: MessageCircle, Screen: Chats },
   { id: 'you', label: 'You', title: 'You', sub: 'How others see you', Icon: UserRound, Screen: You },
 ]
+
+/** The Map tab draws its map behind the whole page (see ConnectShell), so there is nothing to put in the scrolling area. */
+function MapTab() {
+  return null
+}
+
+const StreetMap = lazy(() => import('./StreetMap').then((m) => ({ default: m.StreetMap })))
 
 export default function ConnectApp({ onReady }: { onReady?: () => void }) {
   return (
@@ -40,14 +50,16 @@ export default function ConnectApp({ onReady }: { onReady?: () => void }) {
 }
 
 function ConnectShell({ onReady }: { onReady?: () => void }) {
-  const { tab, setTab } = useConnect()
+  const { tab, setTab, focus, setFocus, radius, filter, openSheet } = useConnect()
+  const onMap = tab === 'map'
+  const mapPeople = useMemo(() => PEOPLE.filter((p) => p.km <= radius && (filter === 'all' || p.interests.includes(filter))), [radius, filter])
+  const picked = onMap ? mapPeople.find((p) => p.id === focus) ?? null : null
   const calm = useReducedMotion()
   const main = useRef<HTMLElement>(null)
   const was = useRef(tab)
   const place = PLACES.find((p) => p.id === tab) ?? PLACES[0]
-  const [preview, setPreview] = useState<number | null>(null)
-  // Mock weather for now: tap Rain in the dev chips. Real weather will come from the forecast later.
-  const [weather, setWeather] = useState<Weather>('clear')
+  // The sky is the real time and a mock clear day unless the person picks another in You. Real weather will come from the forecast later.
+  const { skyHour: preview, skyWeather: weather } = useConnect()
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000)
@@ -56,7 +68,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
   const hour = preview ?? now.getHours() + now.getMinutes() / 60
   const sky = useMemo(() => skyAt(hour, weather), [hour, weather])
   const temps = useMemo(() => mockTemps(hour, weather), [hour, weather])
-  const dark = sky.condition !== 'cloudy' || hour < MOCK_PLACE.sunrise - 0.5 || hour > MOCK_PLACE.sunset + 1
+  const dark = !onMap && sky.condition !== 'cloudy' || hour < MOCK_PLACE.sunrise - 0.5 || hour > MOCK_PLACE.sunset + 1
   const Screen = place.Screen
 
   useEffect(() => {
@@ -90,24 +102,20 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
         <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} />
       </div>
-      {import.meta.env.DEV && (
-        <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+17rem)] z-20 flex gap-1 overflow-x-auto px-3 text-xs">
-          {PREVIEW_HOURS.map((p) => (
-            <button key={p.label} type="button" onClick={() => setPreview(preview === p.hour ? null : p.hour)} className={`shrink-0 rounded-full px-2 py-0.5 ${preview === p.hour ? "bg-black text-white" : "bg-white/70"}`}>
-              {p.label}
-            </button>
-          ))}
-          {PREVIEW_WEATHER.map((w) => (
-            <button key={w.id} type="button" onClick={() => setWeather(weather === w.id ? 'clear' : w.id)} className={`shrink-0 rounded-full px-2 py-0.5 ${weather === w.id ? 'bg-black text-white' : 'bg-white/70'}`}>
-              {w.label}
-            </button>
-          ))}
+      {/* The Map tab: the street map fills the whole page, full view, with the header and the bar floating over it. */}
+      {onMap && (
+        <div className="absolute inset-0 z-[1]">
+          <Suspense fallback={null}>
+            <StreetMap page people={mapPeople} radius={radius} focus={focus} onPick={setFocus} />
+          </Suspense>
         </div>
       )}
       <main
         ref={main}
-        className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className={`relative z-[2] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${onMap ? 'pointer-events-none' : ''}`}
       >
+        {/* The Map tab has no title and no switch: the map is the whole page. */}
+        {!onMap && (
         <header className="flex items-center justify-between gap-3 pt-3">
           <div className="min-w-0">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -143,6 +151,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
           </div>
           <ModeSwitch />
         </header>
+        )}
 
         <div className="mt-5">
           <AnimatePresence mode="wait" initial={false}>
@@ -152,6 +161,12 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
           </AnimatePresence>
         </div>
       </main>
+
+      {picked && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[6] px-3">
+          <PersonDock key={picked.id} person={picked} onOpenProfile={() => openSheet('person', picked.id)} />
+        </div>
+      )}
 
       <ConnectNav />
       <ConnectSheets />
@@ -183,7 +198,7 @@ function ConnectNav() {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
     >
       <div className={`pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center ${swipe.className}`} {...swipe.handlers}>
-        <div className="flex min-w-0 max-w-[22rem] items-center rounded-full border border-[var(--glass-border)] bg-[var(--glass-strong-bg)] p-1 shadow-[0_8px_30px_-8px_rgb(0_0_0/0.28)] backdrop-blur-xl backdrop-saturate-150">
+        <div className="flex min-w-0 max-w-[24rem] items-center rounded-full border border-[var(--glass-border)] bg-[var(--glass-strong-bg)] p-1 shadow-[0_8px_30px_-8px_rgb(0_0_0/0.28)] backdrop-blur-xl backdrop-saturate-150">
           <Tabs
             className="ai-scope min-w-0"
             icons="selected"

@@ -1,5 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+// import { Users } from 'lucide-react' // for the Gather icon, hidden for now
+// import { Map as MapIcon } from 'lucide-react' // for the Streets icon, now the Map tab
+import { MapPin, Radar, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/motion/button/base'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
@@ -178,6 +181,16 @@ function pack(people: Person[]) {
   return { spots: out, height }
 }
 
+const VIEWS: { id: 'gather' | 'map' | 'places'; label: string; icon: LucideIcon }[] = [
+  // Gather is hidden for now. To bring it back, uncomment this line and the Users import above.
+  // { id: 'gather', label: 'Gather', icon: Users },
+  { id: 'map', label: 'Map', icon: Radar },
+  // Streets moved to its own Map tab in the bottom bar. To show it here again, uncomment this line and the MapIcon import.
+  // { id: 'places', label: 'Streets', icon: MapIcon },
+]
+
+const StreetMap = lazy(() => import('./StreetMap').then((m) => ({ default: m.StreetMap })))
+
 /**
  * Gather keeps the portraits readable while a selected person's details sit directly below.
  * Map is an illustrative sample-data view, not a live location feed.
@@ -185,7 +198,9 @@ function pack(people: Person[]) {
 export function PeopleField({ people }: { people: Person[] }) {
   const { radius, setRadius, focus, setFocus, openSheet } = useConnect()
   const calm = useReducedMotion()
-  const [mapped, setMapped] = useState(true)
+  const [view, setView] = useState<'gather' | 'map' | 'places'>('map')
+  const mapped = view === 'map'
+  const places = view === 'places'
   const inReach = useMemo(() => people.filter((p) => p.km <= radius), [people, radius])
   const { spots, height } = useMemo(() => pack(inReach), [inReach])
   const map = useMemo(() => mapLayout(inReach, radius), [inReach, radius])
@@ -196,32 +211,11 @@ export function PeopleField({ people }: { people: Person[] }) {
 
   return (
     <section aria-label="People near you" className="text-text-primary">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-title-1-semibold">
-            <span className="tabular-nums">{inReach.length}</span> {inReach.length === 1 ? 'person' : 'people'} close by
-          </h2>
-          <p className="flex items-center gap-2 text-body-2-medium text-text-secondary" role="status">
-            {out > 0 && <span className="size-2 rounded-full bg-accent-500" aria-hidden="true" />}
-            {out > 0 ? `${out} out right now` : 'None out right now'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs
-            className="ai-scope"
-            variant="segment"
-            value={mapped ? 'map' : 'gather'}
-            sound={sounds.enabled()}
-            onValueChange={(value) => {
-              haptics.select()
-              setMapped(value === 'map')
-            }}
-          >
-            <TabsList aria-label="People view" className="border border-border-button-default bg-background-primary-default">
-              <TabsTrigger value="gather" className="min-h-11 px-4 text-body-2-medium">Gather</TabsTrigger>
-              <TabsTrigger value="map" className="min-h-11 px-4 text-body-2-medium">Map</TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-title-1-semibold">
+          <span className="tabular-nums">{inReach.length}</span> {inReach.length === 1 ? 'person' : 'people'} close by
+        </h2>
+        <div className="flex items-center justify-between gap-3">
           <Tabs<`${Radius}`>
             className="ai-scope"
             variant="segment"
@@ -234,18 +228,26 @@ export function PeopleField({ people }: { people: Person[] }) {
           >
             <TabsList aria-label="How far to look" className="bg-background-primary-default">
               {RADII.map((r) => (
-                <TabsTrigger key={r} value={`${r}`} className="min-h-11 px-3 text-body-2-medium">
+                <TabsTrigger key={r} value={`${r}`} className="min-h-10 px-3 text-body-2-medium">
                   {r} km
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
+          <p className="flex items-center gap-2 text-body-2-medium text-text-secondary" role="status">
+            {out > 0 && <span className="size-2 rounded-full bg-accent-500" aria-hidden="true" />}
+            {out > 0 ? `${out} out right now` : 'None out right now'}
+          </p>
         </div>
-        <p className="text-body-2-regular text-text-secondary">
-          {mapped ? 'Sample locations, not live positions.' : 'Tap a person to find your common ground.'}
-        </p>
       </div>
 
+      {places ? (
+        <div className="mt-2">
+          <Suspense fallback={<div className="h-[26rem] rounded-3xl bg-background-secondary-default" />}>
+            <StreetMap people={inReach} radius={radius} focus={focus} onPick={setFocus} />
+          </Suspense>
+        </div>
+      ) : (
       <div className="relative mx-auto mt-2 w-full max-w-96" style={{ aspectRatio: `100 / ${fieldHeight}` }}>
         {/* The same streets under both views, drawn in and rippled by a drop: in ink on the map, in the accent colour when gathered. */}
         <AnimatePresence>
@@ -332,35 +334,77 @@ export function PeopleField({ people }: { people: Person[] }) {
           </div>
         )}
       </div>
-      {inReach.length > 0 && <p className="text-center text-caption-1-regular text-text-secondary">{mapped ? 'Distances are illustrative' : 'Bigger portraits, stronger matches'}</p>}
+      )}
+      <div className="mt-3 flex flex-col items-center gap-2">
+        {VIEWS.length > 1 && (
+        <div role="tablist" aria-label="People view" className="flex h-10 items-center gap-1">
+          {VIEWS.map((v) => {
+            const on = view === v.id
+            const Icon = v.icon
+            return (
+              <Fragment key={v.id}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-label={v.label}
+                  title={v.label}
+                  onClick={() => {
+                    haptics.select()
+                    setView(v.id)
+                  }}
+                  className={`flex size-10 cursor-pointer items-center justify-center rounded-full outline-none transition-[background-color,color] duration-200 focus-visible:ring-2 active:scale-95 motion-reduce:transition-none ${
+                    on ? 'bg-[var(--ink)] text-[var(--bg)]' : 'text-[var(--ink)]/70 hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <Icon className="size-[18px]" aria-hidden="true" />
+                </button>
+              </Fragment>
+            )
+          })}
+        </div>
+        )}
+        <p className="text-center text-caption-1-regular text-text-secondary">
+          {places ? 'Sample locations on a street map. Two fingers move it.' : mapped ? 'Sample locations, not live positions. Distances are illustrative.' : 'Tap a person to find your common ground. Bigger portraits, stronger matches.'}
+        </p>
+      </div>
 
       <div id="nearby-person-details" className="mt-4" aria-live="polite" aria-atomic="true">
         <AnimatePresence mode="wait" initial={false}>
           {picked ? (
             <motion.div
               key={picked.id}
-              className="rounded-3xl border border-border-button-default bg-background-primary-default p-4"
+              className="glass-card rounded-3xl p-4"
               initial={calm ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={calm ? undefined : { opacity: 0, y: -4 }}
               transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.7, 0.2, 1] }}
             >
               <div className="flex items-center gap-3">
-                <PersonAvatar person={picked} size={44} />
+                <PersonAvatar person={picked} size={52} />
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-title-3-semibold">{picked.name}</h3>
-                  <p className="text-body-2-regular text-text-secondary">{picked.km} km away</p>
+                  <h3 className="truncate text-title-3-semibold">{picked.name}</h3>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-body-2-regular text-text-secondary">
+                    <span className={`size-1.5 shrink-0 rounded-full ${picked.out ? 'bg-[var(--c-live)]' : 'bg-text-secondary/40'}`} aria-hidden="true" />
+                    <span className="truncate">{picked.km} km away · {picked.out ? 'Out now' : 'Usually out later'}</span>
+                  </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-accent-500/10 px-3 py-1 text-body-2-semibold tabular-nums text-accent-500">{picked.fit}% match</span>
+                <span className="flex shrink-0 flex-col items-center rounded-2xl bg-accent-500/10 px-3 py-1 leading-tight text-accent-500">
+                  <span className="text-title-3-semibold tabular-nums">{picked.fit}%</span>
+                  <span className="text-caption-2-regular">match</span>
+                </span>
               </div>
-              <p className="mt-3 text-body-medium">{picked.match}</p>
-              <p className="mt-1 text-body-2-regular text-text-secondary">{picked.status}</p>
+              <p className="mt-3 rounded-2xl bg-white/45 px-3.5 py-2.5 text-body-medium leading-snug shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.05)]">{picked.match}</p>
+              <p className="mt-2.5 flex items-center gap-1.5 text-body-2-regular text-text-secondary">
+                <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{picked.status.replace(/^Out now · /, '')}</span>
+              </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {picked.interests.map((i) => (
                   <InterestTag key={i} id={i} />
                 ))}
               </div>
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-separator-border pt-3">
+              <div className="mt-4 flex items-center gap-2">
                 <WaveButton id={picked.id} name={picked.name} className="min-h-11 flex-1 justify-center px-4" />
                 <Button variant="outline" className="ai-scope min-h-11 flex-1" onClick={() => openSheet('person', picked.id)} aria-label={`View ${picked.name}'s profile`}>
                   View profile
@@ -369,7 +413,7 @@ export function PeopleField({ people }: { people: Person[] }) {
             </motion.div>
           ) : (
             inReach.length > 0 && (
-              <motion.p key="none" className="rounded-3xl border border-border-button-default bg-background-primary-default p-6 text-center text-body-regular text-text-secondary" initial={calm ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={calm ? undefined : { opacity: 0 }}>
+              <motion.p key="none" className="glass-card rounded-3xl p-6 text-center text-body-regular text-text-secondary" initial={calm ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={calm ? undefined : { opacity: 0 }}>
                 Pick a person above to see what you share and send a wave.
               </motion.p>
             )
