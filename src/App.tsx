@@ -80,6 +80,8 @@ const Insights = lazy(loadInsights)
 const Settings = lazy(loadSettings)
 // The Health side (Health Connect, its screens and the 3D body) is only fetched the first time Health is switched on.
 const HealthApp = lazy(() => import('./health/react/HealthApp'))
+// Connect (people nearby to exercise with) likewise, the first time it is switched on.
+const ConnectApp = lazy(() => import('./connect/ConnectApp'))
 
 interface StartupProps {
   onReady?: () => void
@@ -110,6 +112,13 @@ function Gate({ onReady }: StartupProps) {
   useGestureToSwitch(!lock.locked)
   if (lock.locked) return <LockScreen />
   // The app lock above covers both sides: nothing of Health is drawn behind it either.
+  if (mode === 'connect') {
+    return (
+      <Suspense fallback={<ScreenSkeleton label="Connect" />}>
+        <ConnectApp onReady={onReady} />
+      </Suspense>
+    )
+  }
   if (mode === 'health') {
     return (
       <Suspense fallback={<ScreenSkeleton label="Health" />}>

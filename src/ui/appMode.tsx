@@ -1,8 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEMO } from '../health/core/util'
 
-/** The app does two jobs: Money (the expense tracker) and Health (Health Connect, sleep, heart, food). One is shown at a time. */
-export type AppMode = 'money' | 'health'
+/**
+ * The app does three jobs: Money (the expense tracker), Health (Health Connect, sleep, heart, food) and Connect (finding people nearby to walk,
+ * run, practise yoga or go to the gym with). One is shown at a time, in this order, which is also the order of the switch at the top.
+ */
+export type AppMode = 'money' | 'health' | 'connect'
+export const MODES: AppMode[] = ['money', 'health', 'connect']
 
 const KEY = 'app.mode'
 
@@ -10,7 +15,8 @@ function saved(): AppMode {
   // `?demo` (development only) is for previewing Health with its made-up data, so it opens there.
   if (DEMO) return 'health'
   try {
-    return localStorage.getItem(KEY) === 'health' ? 'health' : 'money'
+    const v = localStorage.getItem(KEY)
+    return v === 'health' || v === 'connect' ? v : 'money'
   } catch {
     return 'money'
   }
@@ -29,14 +35,25 @@ export const useAppMode = () => useContext(ModeContext)
 
 export function AppModeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<AppMode>(saved)
+  const modeRef = useRef(mode)
   const setMode = useCallback((next: AppMode) => {
-    setModeState(next)
+    const from = modeRef.current
+    if (next === from) return
+    modeRef.current = next
+    // The whole screen glides across, as the tabs of Money do: forward along the switch (Money, Health, Connect) or back.
+    const types = [MODES.indexOf(next) > MODES.indexOf(from) ? 'forward' : 'backward']
+    if (typeof document !== 'undefined' && document.startViewTransition) {
+      document.startViewTransition({ update: () => flushSync(() => setModeState(next)), types } as unknown as () => void)
+    } else {
+      setModeState(next)
+    }
     try {
       localStorage.setItem(KEY, next)
     } catch {
       /* storage blocked: the choice lasts until the app is closed */
     }
   }, [])
+  // The movement that switches goes between Money and Health; from Connect it goes to Money.
   const toggle = useCallback(() => setMode(mode === 'money' ? 'health' : 'money'), [mode, setMode])
   const api = useMemo(() => ({ mode, setMode, toggle }), [mode, setMode, toggle])
   return <ModeContext.Provider value={api}>{children}</ModeContext.Provider>

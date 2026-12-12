@@ -1,6 +1,6 @@
 import { useCallback, useRef, type MouseEvent, type TouchEvent } from 'react'
 import { haptics } from '../health/core/haptics'
-import { useAppMode } from './appMode'
+import { MODES, useAppMode } from './appMode'
 
 /** How far a finger must travel along a bar, and how much more sideways than up or down, for it to count as a swipe. */
 export const SWIPE_MIN = 40
@@ -57,15 +57,15 @@ export function useBarSwipe(onSwipe?: (direction: SwipeDirection) => void) {
 }
 
 /**
- * A swipe along the bottom bar goes between Money and Health, laid out like the switch at the top: Money on the left, Health on the right.
- * The finger going left brings the one on the right (Health); going right brings Money back. At the end of the row nothing happens.
+ * A swipe along the bottom bar goes along the switch at the top: Money, Health, Connect, left to right.
+ * The finger going left brings the one on the right; going right brings the one on the left. At the end of the row nothing happens.
  */
 export function useAppSwipe() {
   const { mode, setMode } = useAppMode()
   return useCallback(
     (direction: SwipeDirection) => {
-      const next = direction === 'left' ? 'health' : 'money'
-      if (next === mode) return
+      const next = MODES[MODES.indexOf(mode) + (direction === 'left' ? 1 : -1)]
+      if (!next) return
       haptics.select()
       setMode(next)
     },

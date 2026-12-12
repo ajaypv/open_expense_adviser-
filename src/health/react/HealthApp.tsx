@@ -79,7 +79,7 @@ function HealthShell({ onReady }: Props) {
   const Screen = SCREENS[tab]
 
   return (
-    <div className="health-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
+    <div className="health-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
         className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"

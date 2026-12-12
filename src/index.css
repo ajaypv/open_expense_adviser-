@@ -1,6 +1,19 @@
 @import 'tailwindcss';
 @import './heroui.css';
 @import 'tw-animate-css';
+@import '../styles/typography.css';
+
+/* BoardUI semantic names bridge to the app's existing light/dark palettes. */
+@theme inline {
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--ink-2);
+  --color-background-primary-default: var(--surface);
+  --color-background-secondary-default: var(--bg);
+  --color-border-button-default: var(--ring);
+  --color-separator-border: var(--line);
+  --color-border-focus-ring: var(--c-accent, var(--accent));
+  --color-accent-500: var(--c-accent, var(--accent));
+}
 
 /*
  * Manrope (SIL Open Font License, see src/assets/fonts/Manrope-OFL.txt), a variable font in the two
