@@ -98,14 +98,14 @@ jobs:
         run: |
           VERSION="${TAG#android-v}"
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          **Lifebook $VERSION**
+          **Alifebook $VERSION**
 
           - \`lifebook-$VERSION.apk\`: installs anywhere. It does not read notifications; the Google Play version does.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RUNNER_TEMP"/out/* --clobber
           else
-            gh release create "$TAG" "$RUNNER_TEMP"/out/* --prerelease --title "Lifebook $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --target "${{ github.sha }}"
+            gh release create "$TAG" "$RUNNER_TEMP"/out/* --prerelease --title "Alifebook $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --target "${{ github.sha }}"
           fi
 
       - name: Remove the signing key

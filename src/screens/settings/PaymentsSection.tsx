@@ -80,7 +80,7 @@ export function PaymentsSection() {
                 Turn on notification access
               </button>
               <p className="text-sm text-ink-2">
-                Find Lifebook in the list and switch it on. If Android says it is a restricted setting, open App info, touch the three dots, choose
+                Find Alifebook in the list and switch it on. If Android says it is a restricted setting, open App info, touch the three dots, choose
                 Allow restricted settings, then try again.
               </p>
               <button type="button" onClick={() => void openAppSettings()} className={secondaryButton}>

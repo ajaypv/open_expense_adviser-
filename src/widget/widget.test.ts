@@ -120,7 +120,7 @@ describe('the widget files', () => {
   it('is an Adaptive Card that Windows can draw: version 1.5, with its schema, and a button that opens the app', () => {
     const card = JSON.parse(template)
     expect(card).toMatchObject({ type: 'AdaptiveCard', version: '1.5', $schema: 'http://adaptivecards.io/schemas/adaptive-card.json' })
-    expect(card.actions).toEqual([{ type: 'Action.Execute', title: 'Open Lifebook', verb: 'open' }])
+    expect(card.actions).toEqual([{ type: 'Action.Execute', title: 'Open Alifebook', verb: 'open' }])
   })
 
   it('asks only for fields the app provides', () => {
