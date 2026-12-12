@@ -16,7 +16,7 @@ import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
 import { VitalsSwitch } from './VitalsSwitch'
-import { HealthNotice } from './Notices'
+import { HealthNotice, HomeSkeleton, HomeTabsGhost } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
@@ -86,7 +86,9 @@ function HealthShell({ onReady }: Props) {
       >
         <header className="flex items-center justify-between gap-3 pt-3">
           {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
-          {home && health.data ? (
+          {tab === 'today' && !health.data && (health.status === 'starting' || health.status === 'syncing') ? (
+            <div className="min-w-0 flex-1"><HomeTabsGhost /></div>
+          ) : home && health.data ? (
             <div ref={setHomeTabsSlot} className="min-w-0 flex-1" />
           ) : (
             <div className="min-w-0">
@@ -118,7 +120,7 @@ function HealthShell({ onReady }: Props) {
           </Suspense>
         ) : (
           <div className="mt-4">
-            <HealthNotice />
+            {tab === 'today' && (health.status === 'starting' || health.status === 'syncing') ? <HomeSkeleton /> : <HealthNotice />}
           </div>
         )}
 

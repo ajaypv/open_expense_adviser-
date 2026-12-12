@@ -1,20 +1,68 @@
-import { Loader } from '../../components/motion/loader'
-import { TextShimmer } from '../../components/motion/text-shimmer'
+import { Footprints, Heart, Moon } from 'lucide-react'
 import { HButton, HCard } from './ui'
 import { useHealth } from './HealthProvider'
+import { HOME_PARTS, homeOrder, useHomeLayout, type HomeKey } from './screens/home/homeLayout'
 
+const TALL: Partial<Record<HomeKey, string>> = { rings: 'h-56', pager: 'h-40', vitality: 'h-44', week: 'h-36', upnext: 'h-32' }
+
+/** Home before its data has arrived: every section is already on the page, each as a card with its own name, and fills in when its data is read. */
+export function HomeTabsGhost() {
+  return (
+    <div className="inline-flex items-center rounded-full bg-surface-2 p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]" aria-hidden="true">
+      {['Timeline', 'Overview', 'Next'].map((t) => (
+        <span key={t} className={'inline-flex min-h-10 items-center rounded-full px-3 text-[0.8125rem] font-semibold ' + (t === 'Overview' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>{t}</span>
+      ))}
+    </div>
+  )
+}
+
+const ROWS = [
+  { name: 'Sleep', Icon: Moon },
+  { name: 'Recovery', Icon: Heart },
+  { name: 'Activity', Icon: Footprints },
+]
+
+export function HomeSkeleton() {
+  const order = homeOrder(useHomeLayout()).filter((k) => k !== 'body' && k !== 'rings')
+  const pulse = 'animate-pulse motion-reduce:animate-none'
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading your health data" className="flex flex-col gap-3">
+      <header className="mt-5">
+        <h1 className="text-[1.75rem] font-medium leading-tight tracking-tight text-ink">Today at a glance</h1>
+        <time className="mt-1 block text-[0.9375rem] text-ink-2">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</time>
+      </header>
+      <div aria-hidden="true" className={'h-48 rounded-3xl bg-surface-2/60 ' + pulse} />
+      <section className="rounded-3xl bg-surface-2 p-5">
+        <p className="text-ink-2">How you are doing</p>
+        <div aria-hidden="true" className={'mt-2 h-7 w-40 rounded-lg bg-surface/70 ' + pulse} />
+        {ROWS.map(({ name, Icon }) => (
+          <div key={name} className="mt-6">
+            <div className="flex items-center gap-3">
+              <span className="flex size-12 items-center justify-center rounded-full bg-surface/70 text-ink"><Icon className="size-5" /></span>
+              <span className="flex-1 text-lg text-ink">{name}</span>
+              <span aria-hidden="true" className={'h-5 w-16 rounded-md bg-surface/70 ' + pulse} />
+            </div>
+            <div aria-hidden="true" className={'mt-4 flex gap-1 ' + pulse}>
+              {Array.from({ length: 28 }, (_, i) => <span key={i} className="h-3 flex-1 rounded-full bg-surface/70" />)}
+            </div>
+          </div>
+        ))}
+      </section>
+      {order.map((k) => (
+        <section key={k} className="rounded-3xl bg-surface-2 p-4">
+          <p className="text-sm font-semibold text-ink-2">{HOME_PARTS.find((p) => p.key === k)?.label}</p>
+          <div aria-hidden="true" className={'mt-3 rounded-2xl bg-surface/70 ' + pulse + ' ' + (TALL[k] ?? 'h-20')} />
+        </section>
+      ))}
+    </div>
+  )
+}
 /** What the Health side says instead of its screens while it has nothing to show: starting, no Health Connect, not connected, or an error. */
 export function HealthNotice() {
   const health = useHealth()
   if (health.status === 'starting' || health.status === 'syncing') {
     return (
       <div role="status" aria-busy="true" aria-label="Loading your health data" className="flex flex-col gap-3">
-        <div className="flex items-center justify-center gap-3 py-6 text-ink-2">
-          <span aria-hidden="true" className="flex">
-            <Loader variant="spinner" size={22} className="text-ink-2" />
-          </span>
-          <TextShimmer>{health.status === 'syncing' ? 'Reading your health data…' : 'Getting ready…'}</TextShimmer>
-        </div>
         <div aria-hidden="true" className="flex flex-col gap-3 opacity-70">
           {[0, 1].map((i) => (
             <div key={i} className="h-28 rounded-3xl bg-surface-2" />
