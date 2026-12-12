@@ -57,7 +57,7 @@ export function ZoomPill({ dark, onIn, onOut }: { dark: boolean; onIn: () => voi
 }
 
 /** The map's pin: a glass speech bubble with a small tail, a soft shadow and a light edge, holding the match. */
-export function PlacePin({ person: p, dark, onPress, width = 43 }: { person: Person; dark: boolean; onPress: () => void; width?: number }) {
+export function PinShape({ dark, onPress, label, children, width = 43 }: { dark: boolean; onPress: () => void; label: string; children: ReactNode; width?: number }) {
   const uid = useId().replace(/:/g, '')
   const a = width - 15
   const l = width / 2
@@ -68,7 +68,7 @@ export function PlacePin({ person: p, dark, onPress, width = 43 }: { person: Per
       type="button"
       onClick={onPress}
       onPointerDown={(e) => e.stopPropagation()}
-      aria-label={`${p.name}, ${interestOf(p.interests[0]).label}, ${p.km} km away`}
+      aria-label={label}
       className="group relative block cursor-pointer rounded-full outline-none transition-[scale] duration-200 ease-out hover:scale-110 focus-visible:scale-110 focus-visible:ring-2"
       style={{ width, height: 35.3135, transformOrigin: `${width / 2 + 0.1572}px 35.3135px` }}
     >
@@ -105,13 +105,29 @@ export function PlacePin({ person: p, dark, onPress, width = 43 }: { person: Per
         </defs>
         <path d={d} fill="none" stroke={`url(#e${uid})`} strokeWidth="2" clipPath={`url(#c${uid})`} />
       </svg>
-      <span className="absolute inset-x-0 top-[5px] flex justify-center" style={{ color: dark ? '#fff' : `color-mix(in oklab, ${interestOf(p.interests[0]).color} 85%, #000)` }}>
-        {(() => {
-          const Icon = KIND_ICON[p.interests[0]]
-          return <Icon size={20} strokeWidth={2.3} aria-hidden="true" />
-        })()}
-      </span>
+      {children}
     </button>
+  )
+}
+
+/** The pin for one person: their activity's icon, in that activity's colour. */
+export function PlacePin({ person: p, dark, onPress, width = 43 }: { person: Person; dark: boolean; onPress: () => void; width?: number }) {
+  const Icon = KIND_ICON[p.interests[0]]
+  return (
+    <PinShape dark={dark} onPress={onPress} width={width} label={`${p.name}, ${interestOf(p.interests[0]).label}, ${p.km} km away`}>
+      <span className="absolute inset-x-0 top-[5px] flex justify-center" style={{ color: dark ? '#fff' : `color-mix(in oklab, ${interestOf(p.interests[0]).color} 85%, #000)` }}>
+        <Icon size={20} strokeWidth={2.3} aria-hidden="true" />
+      </span>
+    </PinShape>
+  )
+}
+
+/** Several pins that would sit on top of each other, as one bubble with how many it holds. Tap it to zoom in and tell them apart. */
+export function ClusterPin({ count, dark, onPress }: { count: number; dark: boolean; onPress: () => void }) {
+  return (
+    <PinShape dark={dark} onPress={onPress} width={47} label={`${count} people close together. Tap to zoom in`}>
+      <span className={`absolute inset-x-0 top-[5px] text-center text-[0.9375rem] font-bold tabular-nums ${dark ? 'text-white' : 'text-neutral-900'}`}>{count}</span>
+    </PinShape>
   )
 }
 

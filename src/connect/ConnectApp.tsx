@@ -3,7 +3,7 @@
  * Money / Health / Connect switch as the other two halves, its bar has Nearby, Plans, Chats and You, and what you open (a person, a plan, a
  * conversation) comes up in a sheet. For now everything is sample data (`data.ts`); a backend and the phone's location come later.
  */
-import { MessageCircle, MapPin, Map as MapIcon, CalendarDays, UserRound } from 'lucide-react'
+import { MessageCircle, MapPin, Map as MapIcon, CalendarDays, Route as RouteIcon, UserRound } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
@@ -23,7 +23,8 @@ import { ConnectProvider, useConnect, type ConnectTab } from './store'
 import { WeatherSky } from '../components/weather/WeatherSky'
 import { WeatherIcon } from '../components/weather/WeatherIcon'
 import { MOCK_PLACE, mockTemps, skyAt } from './skyOfDay'
-import { PEOPLE } from './data'
+import { INTERESTS, PEOPLE } from './data'
+import { ROUTES } from './routes'
 import { PersonDock } from './PersonDock'
 
 const PLACES: { id: ConnectTab; label: string; title: string; sub: string; Icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean }>; Screen: ComponentType }[] = [
@@ -50,7 +51,9 @@ export default function ConnectApp({ onReady }: { onReady?: () => void }) {
 }
 
 function ConnectShell({ onReady }: { onReady?: () => void }) {
-  const { tab, setTab, focus, setFocus, radius, filter, openSheet } = useConnect()
+  const { tab, setTab, focus, setFocus, radius, filter, setFilter, openSheet } = useConnect()
+  const [showRoutes, setShowRoutes] = useState(false)
+  const mapRoutes = useMemo(() => (showRoutes ? ROUTES.filter((r) => filter === 'all' || r.kind === filter) : []), [showRoutes, filter])
   const onMap = tab === 'map'
   const mapPeople = useMemo(() => PEOPLE.filter((p) => p.km <= radius && (filter === 'all' || p.interests.includes(filter))), [radius, filter])
   const picked = onMap ? mapPeople.find((p) => p.id === focus) ?? null : null
@@ -104,10 +107,38 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
       </div>
       {/* The Map tab: the street map fills the whole page, full view, with the header and the bar floating over it. */}
       {onMap && (
-        <div className="absolute inset-0 z-[1]">
+        <div className="absolute inset-0">
           <Suspense fallback={null}>
-            <StreetMap page people={mapPeople} radius={radius} focus={focus} onPick={setFocus} />
+            <StreetMap page people={mapPeople} radius={radius} focus={focus} onPick={setFocus} routes={mapRoutes} />
           </Suspense>
+        </div>
+      )}
+      {/* The Map tab's filters, floating over the map: which activity, and whether to draw the walking and running routes. */}
+      {onMap && (
+        <div role="group" aria-label="Filter the map" className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[7] flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+          <button
+            type="button"
+            aria-pressed={showRoutes}
+            onClick={() => setShowRoutes((v) => !v)}
+            className={`glass-card inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${showRoutes ? '!bg-[var(--c-accent)] !text-[var(--c-accent-ink)]' : ''}`}
+          >
+            <RouteIcon size={16} aria-hidden="true" />
+            Routes
+          </button>
+          {[{ id: 'all', label: 'All' }, ...INTERESTS.filter((i) => i.id !== 'other').map((i) => ({ id: i.id, label: i.label }))].map((f) => {
+            const on = filter === f.id
+            return (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter(f.id as typeof filter)}
+                className={`glass-card min-h-10 shrink-0 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 active:scale-95 ${on ? '!bg-[var(--ink)] !text-[var(--bg)]' : ''}`}
+              >
+                {f.label}
+              </button>
+            )
+          })}
         </div>
       )}
       <main

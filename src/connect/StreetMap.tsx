@@ -5,8 +5,10 @@ import type { Map as MapLibreMap, Marker } from 'maplibre-gl'
 // MapLibre runs its drawing in a worker; Vite needs to be told where that file is.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { interestOf, photoOf, type Person } from './data'
-import { CollapseIcon, ExpandIcon, GlassRim, GlassSweep, InfoIcon, MapButton, PinCallout, PlacePin, ZoomPill, glass } from './mapParts'
+import { CollapseIcon, ExpandIcon, GlassRim, GlassSweep, InfoIcon, ClusterPin, MapButton, PinCallout, PlacePin, ZoomPill, glass } from './mapParts'
 import { useProximity } from './proximity'
+import { LocateFixed } from 'lucide-react'
+import type { Route } from './routes'
 import { streetStyle } from './streetStyle'
 
 /** The mock "you": Bandra West, Mumbai. People are placed from their distance and direction, so this is a sample, not a live location feed. */
@@ -38,7 +40,7 @@ const isDark = () => document.documentElement.dataset.theme === 'dark' || (!docu
  * cards, glass controls (expand, zoom) and a map-credits button that stays folded until it is tapped. It is loaded only when this view is picked.
  * One finger scrolls the page and two move the map, so the map never traps a scroll.
  */
-export function StreetMap({ people, radius, focus, onPick, page = false }: { people: Person[]; radius: number; focus: string | null; onPick: (id: string | null) => void; page?: boolean }) {
+export function StreetMap({ people, radius, focus, onPick, page = false, routes = [] }: { people: Person[]; radius: number; focus: string | null; onPick: (id: string | null) => void; page?: boolean; routes?: Route[] }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
   const lib = useRef<typeof import('maplibre-gl') | null>(null)
@@ -47,6 +49,11 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
   const [failed, setFailed] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [credits, setCredits] = useState(false)
+  // The photo rail steps back while the map is being dragged or zoomed, so it never hides what you are looking at.
+  const [moving, setMoving] = useState(false)
+  const [refit, setRefit] = useState(0)
+  // Bumped when the zoom settles, so the pins are grouped again for the new scale.
+  const [zoomTick, setZoomTick] = useState(0)
   const dark = isDark()
   const calm = useReducedMotion()
   // Decided once, when the view first appears: is this the first time it has ever been opened?
@@ -89,6 +96,19 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
         map.current = m
         // An error before the first draw means the style could not be fetched (offline): say so instead of a blank box.
         let drawn = false
+        let calmTimer: ReturnType<typeof setTimeout> | undefined
+        const stir = (e: { originalEvent?: unknown }) => {
+          if (!e.originalEvent) return
+          clearTimeout(calmTimer)
+          setMoving(true)
+        }
+        m.on('zoomend', () => setZoomTick((n) => n + 1))
+        m.on('dragstart', stir)
+        m.on('zoomstart', stir)
+        m.on('moveend', (e) => {
+          if (!(e as { originalEvent?: unknown }).originalEvent) return
+          calmTimer = setTimeout(() => setMoving(false), 700)
+        })
         m.once('load', () => {
           drawn = true
           if (!gone) setReady(true)
@@ -132,15 +152,55 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
 
     const animate = firstBuild.current
     firstBuild.current = false
-    people.forEach((p, i) => {
+
+    // Pins closer than this many pixels on the screen are gathered into one numbered bubble. The picked person is never gathered.
+    const GATHER = 46
+    const spot = people.map((p) => ({ p, ll: offset(HOME, p.km, p.bearing), pt: m.project(offset(HOME, p.km, p.bearing)) }))
+    const used = new Set<string>()
+    const groups: (typeof spot)[] = []
+    for (const a of spot) {
+      if (used.has(a.p.id)) continue
+      used.add(a.p.id)
+      const g = [a]
+      if (a.p.id !== focus) {
+        for (const b of spot) {
+          if (used.has(b.p.id) || b.p.id === focus) continue
+          if (Math.hypot(a.pt.x - b.pt.x, a.pt.y - b.pt.y) < GATHER) {
+            used.add(b.p.id)
+            g.push(b)
+          }
+        }
+      }
+      groups.push(g)
+    }
+
+    groups.forEach((g, i) => {
       const el = document.createElement('div')
       const inner = document.createElement('div')
       el.appendChild(inner)
       const root = createRoot(inner)
-      const on = p.id === focus
-      root.render(on ? <PinCallout person={p} dark={dark} onPress={() => onPick(null)} /> : <PlacePin person={p} dark={dark} onPress={() => onPick(p.id)} />)
-      const marker = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat(offset(HOME, p.km, p.bearing)).addTo(m)
-      if (on) marker.getElement().style.zIndex = '3'
+      let at: [number, number]
+      if (g.length > 1) {
+        at = [g.reduce((n, x) => n + x.ll[0], 0) / g.length, g.reduce((n, x) => n + x.ll[1], 0) / g.length]
+        root.render(
+          <ClusterPin
+            count={g.length}
+            dark={dark}
+            onPress={() => {
+              const bb = new ml.LngLatBounds(g[0].ll, g[0].ll)
+              g.forEach((x) => bb.extend(x.ll))
+              m.fitBounds(bb, { padding: { top: 140, bottom: 220, left: 60, right: 110 }, maxZoom: 15, duration: calm ? 0 : 500 })
+            }}
+          />,
+        )
+      } else {
+        const p = g[0].p
+        at = g[0].ll
+        const on = p.id === focus
+        root.render(on ? <PinCallout person={p} dark={dark} onPress={() => onPick(null)} /> : <PlacePin person={p} dark={dark} onPress={() => onPick(p.id)} />)
+      }
+      const marker = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat(at).addTo(m)
+      if (g.length === 1 && g[0].p.id === focus) marker.getElement().style.zIndex = '3'
       pins.current.push({ marker, root })
       // First open only: each pin comes in sharp out of a blur, after the glass wave has passed.
       if (animate) {
@@ -150,8 +210,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
         )
       }
     })
-
-  }, [ready, people, focus, onPick, dark])
+  }, [ready, people, focus, onPick, dark, zoomTick, calm])
 
   // A dashed route from you to the person picked, drawn under the pins.
   useEffect(() => {
@@ -169,6 +228,22 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
     m.addLayer({ id: 'me-route', type: 'line', source: 'me-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#3392ff' : '#1f7aff', 'line-width': 3.5, 'line-dasharray': [1.2, 1.6] } })
   }, [ready, people, focus, dark])
 
+  // Walking and running routes, when the Routes chip is on: each drawn in its activity's colour under the pins.
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    const data = { type: 'FeatureCollection' as const, features: routes.map((r) => ({ type: 'Feature' as const, properties: { color: interestOf(r.kind).color }, geometry: { type: 'LineString' as const, coordinates: r.line } })) }
+    const src = m.getSource('map-routes') as unknown as { setData: (d: unknown) => void } | undefined
+    if (src) {
+      src.setData(data)
+      return
+    }
+    m.addSource('map-routes', { type: 'geojson', data })
+    const round = { 'line-cap': 'round', 'line-join': 'round' } as const
+    m.addLayer({ id: 'map-routes-casing', type: 'line', source: 'map-routes', layout: round, paint: { 'line-color': dark ? '#1c1c1f' : '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } })
+    m.addLayer({ id: 'map-routes', type: 'line', source: 'map-routes', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } })
+  }, [ready, routes, dark])
+
   // The whole group in view whenever the people, the distance or the size change.
   useEffect(() => {
     const m = map.current
@@ -177,17 +252,19 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
     const bounds = new ml.LngLatBounds(offset(HOME, radius, 225), offset(HOME, radius, 45))
     for (const p of people) bounds.extend(offset(HOME, p.km, p.bearing))
     m.resize()
-    m.fitBounds(bounds, { padding: page ? { top: 90, bottom: 190, left: 30, right: 100 } : { top: 70, bottom: 40, left: 40, right: 100 }, maxZoom: 16, duration: 0 })
-  }, [ready, people, radius, expanded, page])
+    m.fitBounds(bounds, { padding: page ? { top: 130, bottom: 190, left: 30, right: 100 } : { top: 70, bottom: 40, left: 40, right: 100 }, maxZoom: 16, duration: 0 })
+  }, [ready, people, radius, expanded, page, refit])
 
   // A picked person glides into the clear part of the map, below the controls and above the cards, so the card that opens is never cut off.
   useEffect(() => {
     const m = map.current
     const p = people.find((x) => x.id === focus)
     if (!ready || !m || !p) return
+    // Shifted with an offset, not with padding: MapLibre keeps padding, and a kept padding leaves later zooms no room to fit anything.
+    const pad = page ? { top: 290, bottom: 200, left: 20, right: 94 } : { top: 190, bottom: 20, left: 20, right: 94 }
     m.easeTo({
       center: offset(HOME, p.km, p.bearing),
-      padding: page ? { top: 250, bottom: 200, left: 20, right: 94 } : { top: 190, bottom: 20, left: 20, right: 94 },
+      offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2],
       duration: calm ? 0 : 450,
     })
   }, [ready, focus, people, calm, page])
@@ -239,7 +316,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
           onPointerMove={rail.onPointerMove}
           onPointerLeave={rail.onPointerLeave}
           aria-label="People on the map"
-          className={`line-rail absolute right-2 z-[3] w-[84px] touch-pan-y overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${page ? 'bottom-28 top-[calc(env(safe-area-inset-top)+1rem)]' : 'bottom-3 top-3'}`}
+          className={`line-rail absolute right-2 z-[3] w-[84px] touch-pan-y transition-opacity duration-300 ${moving ? 'pointer-events-none opacity-25' : ''} overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${page ? 'bottom-28 top-[calc(env(safe-area-inset-top)+4.25rem)]' : 'bottom-3 top-3'}`}
         >
           <ul className="line-rail__list py-[40%]">
             {people.map((p, i) => (
@@ -281,17 +358,20 @@ export function StreetMap({ people, radius, focus, onPick, page = false }: { peo
 
       {!expanded && !page && <GlassRim dark={dark} radius={28} />}
 
-      <div className="absolute left-3 top-3 z-[4] flex items-center gap-2" style={page ? { top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem' } : expanded ? { top: 'max(1.125rem, env(safe-area-inset-top))', left: 'max(1.125rem, env(safe-area-inset-left))' } : undefined}>
+      <div className="absolute left-3 top-3 z-[4] flex items-center gap-2" style={page ? { top: 'calc(env(safe-area-inset-top) + 4.25rem)', left: '1rem' } : expanded ? { top: 'max(1.125rem, env(safe-area-inset-top))', left: 'max(1.125rem, env(safe-area-inset-left))' } : undefined}>
         {!page && (
           <MapButton label={expanded ? 'Collapse map' : 'Expand map'} dark={dark} onClick={() => setExpanded((v) => !v)}>
             {expanded ? <CollapseIcon className="size-[18px]" /> : <ExpandIcon className="size-[18px]" />}
           </MapButton>
         )}
         <ZoomPill dark={dark} onIn={() => map.current?.zoomIn()} onOut={() => map.current?.zoomOut()} />
+        <MapButton label="Back to me" dark={dark} onClick={() => setRefit((n) => n + 1)}>
+          <LocateFixed size={18} aria-hidden="true" />
+        </MapButton>
       </div>
 
       {/* The credits stay folded to a small info button until it is tapped, as in the reference. */}
-      <div className={`absolute left-3 z-[4] flex items-center gap-1 ${page ? 'bottom-[10.5rem]' : 'bottom-3'}`}>
+      <div className={`absolute left-3 ${page ? 'bottom-[calc(4.35rem+env(safe-area-inset-bottom))] z-[8] flex flex-col-reverse items-start gap-1' : 'bottom-3 z-[4] flex items-center gap-1'}`}>
         <button
           type="button"
           aria-label="Map credits"
