@@ -15,6 +15,8 @@ import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
 import { VitalsSwitch } from './VitalsSwitch'
 import { HealthSky } from '../../ui/MoneySky'
+import { PlaceChip } from '../../ui/PlaceChip'
+import { useHealthSky } from '../../ui/skyPref'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { RefreshButton } from '../../components/motion/refresh-button'
@@ -27,6 +29,7 @@ const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   sleep: lazy(() => import('./screens/Sleep')),
   activity: lazy(() => import('./screens/Activity')),
   ai: lazy(() => import('./screens/Ai')),
+  journal: lazy(() => import('./screens/home/JournalView')),
   more: lazy(() => import('./screens/More')),
 }
 
@@ -52,6 +55,7 @@ function HealthShell({ onReady }: Props) {
   const scrollAt = useRef<Partial<Record<TabId, number>>>({})
   const lastTab = useRef<TabId>(tab)
   const ready = health.data !== null
+  const weatherOn = useHealthSky()
   // Home with its data: the top of the screen is the days and two buttons (not the greeting).
   const home = tab === 'today'
 
@@ -77,10 +81,10 @@ function HealthShell({ onReady }: Props) {
   const Screen = SCREENS[tab]
 
   return (
-    <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
+    <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
-        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
         <HealthSky />
         <header className="flex flex-wrap items-center justify-between gap-3 pt-3">
@@ -89,13 +93,16 @@ function HealthShell({ onReady }: Props) {
             <div ref={setHomeTabsSlot} className="order-2 min-w-0 basis-full" />
           ) : (
             <div className="min-w-0">
-              <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
+                <PlaceChip on={weatherOn} />
+              </div>
               <div className="flex items-center gap-2">
                 <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
                   {health.message || 'Health'}
                 </p>
                 {/* Refresh lives with the line that says when it was last read, not in the corner. */}
-                {ready && <RefreshChip />}
+                {ready && tab !== 'journal' && <RefreshChip />}
               </div>
             </div>
           )}
@@ -109,7 +116,7 @@ function HealthShell({ onReady }: Props) {
           </div>
         )}
 
-        {ready || home || tab === 'more' ? (
+        {ready || home || tab === 'more' || tab === 'journal' ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
             <div key={tab} className="mt-4">
               <Screen />

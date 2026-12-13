@@ -8,6 +8,7 @@ import { METRICS } from '../../data/metrics'
 import { AccessNote } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { ScreenFrame } from './sections/ScreenFrame'
+import { RecoveryHero } from './performance/Heroes'
 import { HeartDetail } from './vitals/HeartDetail'
 
 const HEART = METRICS.filter((m) => m.group === 'Heart & stress')
@@ -36,6 +37,7 @@ export default function HeartScreen() {
 
   return (
     <ScreenFrame>
+      <RecoveryHero data={d} />
       <HeartDetail data={d} />
     </ScreenFrame>
   )

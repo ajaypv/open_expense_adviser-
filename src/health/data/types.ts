@@ -84,7 +84,9 @@ export interface InsightsExport {
     bedtime?: { usual: string; variesByMinutes: number; nights: number };
     heartWhileAsleep?: { lowest: number; average: number; percentBelowDaytimeAverage?: number };
   };
-  recovery?: { score: number; label: string; parts: { name: string; detail: string; score: number }[] };
+  recovery?: { score: number; label: string; zone?: string; stillLearning?: boolean; parts: { name: string; detail: string; score: number }[] };
+  /** Today's strain, 0 to 21, with where it came from. */
+  strain?: { value: number; zone: string; measuredFrom: 'heart rate' | 'steps and calories' };
   trends30Days: { date: string; restingHeartRate?: number; asleepMinutes?: number; weightKg?: number }[];
   workoutHeart: { start: string; type: string; averageBpm: number; maxBpm: number; minutesInZones: Record<string, number>; estimatedMaxBpm: number }[];
 }

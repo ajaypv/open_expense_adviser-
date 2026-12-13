@@ -31,6 +31,19 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Voice reminders: an alarm shows a reminder the AI wrote and spoke ahead of time; after a restart the alarms are set again. -->
+        <receiver
+            android:name=".voice.VoiceReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".voice.VoiceReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".AutoActivityTransitionReceiver"
             android:exported="false" />
@@ -106,6 +119,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice reminders on the minute: the person can switch it off for the app, and they then come within a few minutes. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE_ROUTES" />
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />

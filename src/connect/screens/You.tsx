@@ -8,8 +8,9 @@ import { Input } from '../../components/ui/input'
 import { haptics } from '../../health/core/haptics'
 import { sounds } from '../../health/core/sounds'
 import { WeatherIcon } from '../../components/weather/WeatherIcon'
-import { PREVIEW_HOURS, PREVIEW_WEATHER, type Weather } from '../skyOfDay'
+import { describeCode, PREVIEW_HOURS, PREVIEW_WEATHER, type Weather } from '../skyOfDay'
 import { setLiveEnabled, useLiveState } from '../livePlace'
+import { WeatherQualityPicker } from '../../ui/WeatherQualityPicker'
 import { INTERESTS, ME, type InterestId, type Person } from '../data'
 import { KIND_ICON } from '../activityIcons'
 import { ProfileTabs } from '../ProfileView'
@@ -144,12 +145,13 @@ export default function You() {
                     : liveS.status === 'locating' && !liveS.live
                       ? 'Finding where you are…'
                       : liveS.live
-                        ? `${liveS.live.name}, ${liveS.live.temp}°. Your rounded position goes to Open-Meteo for the forecast and to BigDataCloud for the area name.`
+                        ? `${liveS.live.name}: ${describeCode(liveS.live.code)}, ${liveS.live.temp}°${liveS.live.feels !== undefined ? `, feels like ${liveS.live.feels}°` : ""}${liveS.live.humidity !== undefined ? `, humidity ${liveS.live.humidity}%` : ""}${liveS.live.wind !== undefined ? `, wind ${liveS.live.wind} km/h` : ""}. Your rounded position goes to Open-Meteo for the forecast and to BigDataCloud for the area name.`
                         : 'Could not reach the weather service, so the sample day shows.'}
               </span>
             </span>
             <Switch className="ai-scope" sound={sounds.enabled()} checked={liveS.enabled} onCheckedChange={setLiveEnabled} ariaLabel="Use my real location and weather" />
           </div>
+          <WeatherQualityPicker className="mb-4 border-b border-[var(--glass-border)] pb-4" />
           <p className="mb-2 text-sm font-semibold text-ink-2">Time of day</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Time of day">
             {[{ label: 'Auto', hour: null as number | null }, ...PREVIEW_HOURS].map((o) => {

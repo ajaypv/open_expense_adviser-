@@ -21,7 +21,6 @@ import { widthFor } from '../../../../ui/river'
 import { DateChip, River, Spine } from '../../../../ui/TimelineSpine'
 import { useLineScroll } from '../../../../ui/useLineScroll'
 import { useVersion } from '../../kit/useVersion'
-import { WakeBars } from '../../kit/WakeBars'
 import { DAYS, STEP, collectDays, colourOf, daysAvailable, shareOf, timelineRows, verdictOf, type HealthDay, type TimelineRow } from './timelineLogic'
 
 interface Props {
@@ -62,7 +61,12 @@ function Measure({ label, icon, value, of, pct, tone, active }: { label: string;
         </span>
       </span>
       <span aria-hidden="true" className="mt-1.5 block">
-        <WakeBars fraction={pct} color={tone} active={active} bars={24} height={16} restHeight={8} />
+        <span data-bar="" data-value={Math.round(Math.min(1, Math.max(0, pct)) * 100)} className="block h-2 w-full overflow-hidden rounded-full bg-surface-2">
+          <span
+            className="block h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none"
+            style={{ width: `${active ? Math.round(Math.min(1, Math.max(0, pct)) * 100) : 0}%`, background: tone }}
+          />
+        </span>
       </span>
     </span>
   )
@@ -144,14 +148,14 @@ function DayRowBase({ day, goal, kcalGoal, color, next, edge, wFrom, wTo, onPick
                   </span>
                 </span>
               </span>
-              {steps !== null && <Measure label="Steps" icon="steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--h-activity)" active={seen} />}
-              {sleep !== null && <Measure label="Sleep" icon="moon" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--h-sleep)" active={seen} />}
-              {day.kcal > 0 && <Measure label="Meals" icon="food" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--h-nutrition)" active={seen} />}
-              {day.water > 0 && <Measure label="Water" icon="droplet" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--h-water)" active={seen} />}
+              {steps !== null && <Measure label="Steps" icon="steps" value={<Steps n={steps} seen={seen} />} of={`of ${goal.toLocaleString()} · ${shareOf(steps, goal)}%`} pct={steps / goal} tone="var(--success)" active={seen} />}
+              {sleep !== null && <Measure label="Sleep" icon="moon" value={fmtMinutes(sleep)} of={`of ${fmtMinutes(SLEEP_TARGET)} · ${shareOf(sleep, SLEEP_TARGET)}%`} pct={sleep / SLEEP_TARGET} tone="var(--bui-accent)" active={seen} />}
+              {day.kcal > 0 && <Measure label="Meals" icon="food" value={`${Math.round(day.kcal).toLocaleString()} kcal`} of={`of ${kcalGoal.toLocaleString()}`} pct={day.kcal / kcalGoal} tone="var(--warning)" active={seen} />}
+              {day.water > 0 && <Measure label="Water" icon="droplet" value={litres(day.water)} of={`of ${litres(WATER_GOAL)}`} pct={day.water / WATER_GOAL} tone="var(--bui-accent)" active={seen} />}
               {day.resting !== null && (
                 <span data-measure="Resting" className="mt-3 flex items-center justify-between gap-3 text-sm">
                   <span className="flex items-center gap-2 text-ink-2">
-                    <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-[var(--h-heart)]">
+                    <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-[var(--danger)]">
                       <HealthIcon name="heart" size={14} />
                     </span>
                     Resting heart rate
@@ -239,7 +243,7 @@ export function HomeTimeline({ data, today, onPickDay }: Props) {
     <div className="ai-scope pb-6 pt-2">
       <div className="flex items-center gap-3 px-1 text-sm text-ink-2">
         <span>A lighter day</span>
-        <span aria-hidden="true" data-testid="day-scale" className="h-2 flex-1 rounded-full" style={{ background: 'linear-gradient(to right in oklab, var(--critical), var(--warn-ui), var(--good-text))' }} />
+        <span aria-hidden="true" data-testid="day-scale" className="h-2 flex-1 rounded-full" style={{ background: 'linear-gradient(to right in oklab, var(--danger), var(--warning), var(--success))' }} />
         <span>On track</span>
       </div>
 

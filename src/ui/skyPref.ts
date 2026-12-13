@@ -28,6 +28,7 @@ function sky(key: string) {
           return () => listeners.delete(cb)
         },
         () => on,
+        () => on,
       ),
   }
 }

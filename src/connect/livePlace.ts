@@ -5,7 +5,7 @@ import { MOCK_PLACE } from './skyOfDay'
 /**
  * Where the person really is, and the weather and daylight there, for the Connect sky and map. The device is asked for its position once, an
  * older fix is fine, and the position is rounded to about a kilometre before it goes anywhere: it is sent to Open-Meteo for the forecast and to
- * BigDataCloud for the name of the area, and to nobody else. The last answer is kept for 20 minutes so opening Connect again does not ask again.
+ * BigDataCloud for the name of the area, and to nobody else. The last answer is kept for 15 minutes so opening Connect again does not ask again.
  * Off, or when the position is refused, the page uses its sample place (Bandra West).
  */
 export interface LivePlace {
@@ -22,6 +22,12 @@ export interface LivePlace {
   sunset: number
   /** Seconds the place is ahead of UTC, so its clock can be told from the phone's. */
   utcOffset: number
+  /** What it is measured to be right now (older saved answers do not have these): cloud cover %, rain in the last quarter hour in mm, wind in km/h, humidity %, and the temperature it feels like. */
+  cloud?: number
+  rain?: number
+  wind?: number
+  humidity?: number
+  feels?: number
   at: number
 }
 
@@ -34,7 +40,8 @@ interface State {
 
 const KEY = 'connect.livePlace'
 const ON = 'connect.liveSky'
-const FRESH_MS = 20 * 60_000
+/** Open-Meteo renews its "now" every 15 minutes, so asking more often would only repeat the last answer. */
+const FRESH_MS = 15 * 60_000
 
 const load = (): LivePlace | null => {
   try {
@@ -73,7 +80,7 @@ async function fetchLive(lat: number, lon: number): Promise<LivePlace> {
   const q = new URLSearchParams({
     latitude: String(km1(lat)),
     longitude: String(km1(lon)),
-    current: 'temperature_2m,weather_code',
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,precipitation,wind_speed_10m',
     daily: 'temperature_2m_max,temperature_2m_min,sunrise,sunset',
     timezone: 'auto',
     forecast_days: '1',
@@ -96,6 +103,11 @@ async function fetchLive(lat: number, lon: number): Promise<LivePlace> {
     sunrise: hours(w.daily.sunrise[0]),
     sunset: hours(w.daily.sunset[0]),
     utcOffset: w.utc_offset_seconds ?? 0,
+    cloud: w.current.cloud_cover,
+    rain: w.current.precipitation,
+    wind: Math.round(w.current.wind_speed_10m),
+    humidity: w.current.relative_humidity_2m,
+    feels: Math.round(w.current.apparent_temperature),
     at: Date.now(),
   }
 }
@@ -143,16 +155,24 @@ export function setLiveEnabled(on: boolean) {
 
 /** The same state without starting a lookup, for places that only need to read it. */
 export function useLiveState() {
-  return useSyncExternalStore(subscribe, () => state)
+  return useSyncExternalStore(subscribe, () => state, () => state)
 }
 
-/** Connect's real place and weather. Looks it up when Connect opens and again every 20 minutes while it stays open. */
+/** Connect's real place and weather. Looks it up when Connect opens and again every 15 minutes while it stays open. */
 export function useLivePlace() {
-  const s = useSyncExternalStore(subscribe, () => state)
+  const s = useSyncExternalStore(subscribe, () => state, () => state)
   useEffect(() => {
     void refreshLive()
     const id = setInterval(() => void refreshLive(), FRESH_MS)
-    return () => clearInterval(id)
+    // Back in front after a while (a webview's timers sleep in the background): look again at once if the answer has gone stale.
+    const back = () => {
+      if (!document.hidden) void refreshLive()
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', back)
+    }
   }, [])
   return s
 }

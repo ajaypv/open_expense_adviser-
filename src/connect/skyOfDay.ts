@@ -87,12 +87,26 @@ export function mockTemps(hour: number, weather: Weather): { now: number; high: 
   return { now: Math.round(low + (high - low) * wave), high, low }
 }
 
-/** What Open-Meteo's weather code means for the sky: 'clear' is "nothing special", which the sky turns into sun by day and cloud by night. */
-export function weatherFromCode(code: number): Weather {
-  if (code === 3) return 'cloudy'
+/**
+ * What Open-Meteo's weather code means for the sky: 'clear' is "nothing special", which the sky turns into sun by day and cloud by night.
+ * The cloud cover (percent) and the rain measured in the last quarter hour correct the forecast's own code: a "mainly clear" code under a sky that is
+ * 80% cloud is cloudy, and rain that is really falling is drawn as rain whatever the code says. Slight rain is the light sky; moderate rain and worse,
+ * and thunder, are the storm sky.
+ */
+export function weatherFromCode(code: number, cloud?: number, rain?: number): Weather {
   if (code === 45 || code === 48) return 'fog'
-  if (code >= 51 && code <= 57) return 'drizzle'
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain'
+  if (code >= 95) return 'rain'
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow'
+  if ((code >= 51 && code <= 57) || code === 61 || code === 80) return 'drizzle'
+  if (code >= 61 && code <= 82) return 'rain'
+  if (rain !== undefined && rain >= 0.1) return rain >= 2.5 ? 'rain' : 'drizzle'
+  if (code === 3) return 'cloudy'
+  if (cloud !== undefined && ((code === 2 && cloud >= 60) || cloud >= 80)) return 'cloudy'
   return 'clear'
+}
+
+/** The words for a weather code, as a weather app would say them. */
+export function describeCode(code: number): string {
+  const t: Record<number, string> = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail' }
+  return t[code] ?? 'Weather'
 }

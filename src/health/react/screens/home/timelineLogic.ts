@@ -37,8 +37,8 @@ const mix = (from: string, to: string, share: number) => `color-mix(in oklab, ${
 /** The colour of a day: red for a lighter day, through amber, to green for one that was on track. Grey when there is nothing to judge by. */
 export function colourOf(score: number | null): string {
   if (score === null) return 'var(--edge)'
-  if (score < 0.5) return mix('var(--critical)', 'var(--warn-ui)', score / 0.5)
-  return mix('var(--warn-ui)', 'var(--good-text)', Math.min(1, (score - 0.5) / 0.5))
+  if (score < 0.5) return mix('var(--danger)', 'var(--warning)', score / 0.5)
+  return mix('var(--warning)', 'var(--success)', Math.min(1, (score - 0.5) / 0.5))
 }
 
 /** The colour in words, so it is never the only thing that says how the day went. */

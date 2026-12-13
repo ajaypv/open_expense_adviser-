@@ -14,6 +14,7 @@ import { initReminders, syncReminders } from '../core/reminders'
 import { app } from '../core/store'
 import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
+import { syncVoiceReminders } from '../data/voiceReminders'
 import { startHeartWatch } from '../data/heartAlert'
 import { applyTodayWalking, loadWalking } from '../data/walking'
 import { loadWeek } from '../data/week'
@@ -96,6 +97,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       setData(d)
       // The timed nudges are set from what was just read (the usual day, what is done today).
       void syncReminders(d)
+      // The voice reminders: the next day is planned again from this read (does nothing when they are off or there are enough still set).
+      void syncVoiceReminders(d)
       lastLoadedAt.current = Date.now()
       setStatus('ready')
       setMessage(`Updated ${d.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${DEMO ? ' · demo data' : ''}`)

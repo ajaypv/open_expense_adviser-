@@ -615,11 +615,11 @@ function Shell({ onReady }: StartupProps) {
   const fillChat = useCallback((text: string) => setDraft((d) => ({ text, n: d.n + 1 })), [])
 
   return (
-    <div className="mode-root mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
+    <div className="mode-root mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl">
       <PwaBanner pwa={pwa} />
 
       <main
-        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
         style={{ viewTransitionName: 'tab' }}
       >
         {tab !== 'map' && <MoneySky />}

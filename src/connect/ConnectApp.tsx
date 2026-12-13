@@ -3,9 +3,12 @@
  * Money / Health / Connect switch as the other two halves, its bar has Nearby, Plans, Chats and You, and what you open (a person, a plan, a
  * conversation) comes up in a sheet. For now everything is sample data (`data.ts`); a backend and the phone's location come later.
  */
+import { PlaceChip } from '../ui/PlaceChip'
+import { WEATHER_QUALITY, useWeatherQuality } from '../ui/weatherQuality'
+import { WeatherSheet, useSkyTap } from '../ui/WeatherSheet'
 import { MessageCircle, MapPin, Map as MapIcon, CalendarDays, Route as RouteIcon, UserRound } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
@@ -22,7 +25,7 @@ import { ConnectSheets } from './Sheets'
 import { ConnectProvider, useConnect, type ConnectTab } from './store'
 import { WeatherSky } from '../components/weather/WeatherSky'
 import { WeatherIcon } from '../components/weather/WeatherIcon'
-import { MOCK_PLACE, mockTemps, skyAt, weatherFromCode } from './skyOfDay'
+import { MOCK_PLACE, describeCode, mockTemps, skyAt, weatherFromCode } from './skyOfDay'
 import { homeOf, hourAt, useLivePlace } from './livePlace'
 import { INTERESTS, PEOPLE } from './data'
 import { ROUTES, shiftRoutes } from './routes'
@@ -58,6 +61,9 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
   const onMap = tab === 'map'
   // The sky's graphics program takes a moment to build, so the page is drawn first and the sky fades in a few frames later.
   const [skyReady, setSkyReady] = useState(false)
+  const skyBox = useRef<HTMLDivElement>(null)
+  const [weatherOpen, setWeatherOpen] = useState(false)
+  const openWeather = useCallback(() => setWeatherOpen(true), [])
   useEffect(() => {
     const id = window.setTimeout(() => setSkyReady(true), 250)
     return () => window.clearTimeout(id)
@@ -85,8 +91,10 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
   const sunTimes = useMemo(() => (live ? { sunrise: live.sunrise, sunset: live.sunset } : undefined), [live])
   const hour = preview ?? (live ? hourAt(live.utcOffset, now) : now.getHours() + now.getMinutes() / 60)
   // Auto weather follows the forecast; a weather picked in You wins over it.
-  const skyWeather: typeof weather = weather === 'clear' && live ? weatherFromCode(live.code) : weather
+  const skyWeather: typeof weather = weather === 'clear' && live ? weatherFromCode(live.code, live.cloud, live.rain) : weather
   const sky = useMemo(() => skyAt(hour, skyWeather, sunTimes), [hour, skyWeather, sunTimes])
+  useSkyTap(skyBox, openWeather, !onMap && skyReady)
+  const skyQ = WEATHER_QUALITY[useWeatherQuality()]
   const temps = useMemo(() => (live && preview === null && weather === 'clear' ? { now: live.temp, high: live.high, low: live.low } : mockTemps(hour, skyWeather)), [live, preview, weather, hour, skyWeather])
   // The sample routes start from where the person really is.
   const mapRoutes = useMemo(() => (showRoutes ? shiftRoutes(ROUTES, lon - MOCK_PLACE.lon, lat - MOCK_PLACE.lat).filter((r) => filter === 'all' || r.kind === filter) : []), [showRoutes, filter, lon, lat])
@@ -164,10 +172,11 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
             drawing. It is drawn at a little over half resolution and 24 frames a second, which a soft sky does not miss, and not at all on the Map tab, where
             the map covers it. */}
         {!onMap && skyReady && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 animate-[sky-in_0.6s_ease-out_both] overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
-            <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} quality={0.6} fps={24} />
+          <div ref={skyBox} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 animate-[sky-in_0.6s_ease-out_both] overflow-hidden [mask-image:linear-gradient(black_45%,transparent)]">
+            <WeatherSky condition={sky.condition} sun={sky.sun} grade={sky.grade} quality={skyQ.quality} fps={skyQ.fps} />
           </div>
         )}
+        <WeatherSheet open={weatherOpen} onClose={() => setWeatherOpen(false)} sky={sky} live={live} hour={hour} />
         {/* The Map tab has no title and no switch: the map is the whole page. */}
         {!onMap && (
         <header className="flex items-center justify-between gap-3 pt-3">
@@ -186,7 +195,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                     <div className="mt-1 flex min-w-0 items-center gap-2">
                       <h1 className={`shrink-0 text-xl font-bold leading-tight ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{placeName}</h1>
                       <div
-                        aria-label={`${temps.now} degrees, high ${temps.high}, low ${temps.low}`}
+                        aria-label={`${temps.now} degrees${live?.feels !== undefined ? `, feels like ${live.feels}` : ""}, ${describeCode(live?.code ?? 0)}, high ${temps.high}, low ${temps.low}`}
                         className={`flex shrink-0 items-center gap-1 rounded-full bg-white/20 py-0.5 pl-1 pr-2 text-xs font-semibold backdrop-blur-md ${dark ? 'text-white' : 'text-ink'}`}
                       >
                         <WeatherIcon condition={sky.condition} className="scale-75" />
@@ -197,7 +206,10 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                 ) : (
                   <>
                     <h1 className={`type-greeting truncate ${dark ? 'text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]' : ''}`}>{place.title}</h1>
-                    <p className={`truncate text-sm ${dark ? 'text-white/90' : 'text-ink-2'}`}>{place.sub}</p>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className={`truncate text-sm ${dark ? 'text-white/90' : 'text-ink-2'}`}>{place.sub}</p>
+                      <PlaceChip on={liveState.enabled} />
+                    </div>
                   </>
                 )}
               </motion.div>

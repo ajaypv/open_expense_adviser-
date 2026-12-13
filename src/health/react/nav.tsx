@@ -21,11 +21,12 @@ let lastVitals: TabId = 'heart'
 const PLACES: { id: TabId | 'vitals'; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Home', icon: 'home' },
   { id: 'vitals', label: 'Vitals', icon: 'pulse' },
+  { id: 'journal', label: 'Activity', icon: 'steps' },
   { id: 'ai', label: 'Coach', icon: 'assistant' },
   { id: 'more', label: 'More', icon: 'more' },
 ]
 
-export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Heart', sleep: 'Sleep', activity: 'Activity', ai: 'Coach', more: 'More' }
+export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Recovery', sleep: 'Sleep', activity: 'Strain', journal: 'Activity', ai: 'Coach', more: 'More' }
 
 /**
  * Scan, apart from the pill and last of all: a round button, as in Samsung Health, that opens the camera to scan a meal. It is not a place,
@@ -72,7 +73,7 @@ export function HealthBottomNav({
 }) {
   const swipe = useBarSwipe(useAppSwipe())
   if (isVitals(current)) lastVitals = current
-  const places = switchOnly ? PLACES.filter(p => p.id === 'today' || p.id === 'more') : PLACES
+  const places = switchOnly ? PLACES.filter(p => p.id === 'today' || p.id === 'journal' || p.id === 'more') : PLACES
   // More is the round button at the top of the screen, not a place, so on it no place is picked.
   const picked = isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
   return (
@@ -96,7 +97,7 @@ export function HealthBottomNav({
             >
               <TabsList className="gap-0 bg-transparent p-0" wrapperClassName="rounded-full">
                 {places.map((p) => (
-                  <TabsTrigger key={p.id} value={p.id} icon={<HealthIcon name={p.icon} size={16} />} className="min-h-12 px-3.5 text-[0.8125rem] short:min-h-11">
+                  <TabsTrigger key={p.id} value={p.id} icon={<HealthIcon name={p.icon} size={16} />} className="min-h-12 px-2 text-[0.75rem] min-[400px]:px-3 min-[400px]:text-[0.8125rem] short:min-h-11">
                     {p.label}
                   </TabsTrigger>
                 ))}

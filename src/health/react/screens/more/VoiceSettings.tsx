@@ -63,9 +63,9 @@ export function VoiceSettings() {
 
   return (
     <HCard>
-      <HCardHead icon="play" label="Voice for the line of the day" />
+      <HCardHead icon="play" label="Voice for the AI" />
       <div className="mt-1.5">
-        <Small>Tap the line at the top of Home to hear it read aloud. Choose who reads it.</Small>
+        <Small>Reads the line of the day (tap it on Home) and your AI voice reminders. Choose who reads them.</Small>
       </div>
       <div className="mt-3 flex flex-col gap-2">
         <HSegmented<VoiceGender> label="Kind of voice" options={[['male', 'Male'], ['female', 'Female']]} value={gender} onChange={pickGender} />

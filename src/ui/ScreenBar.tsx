@@ -1,5 +1,7 @@
 import { Icon } from './Icon'
 import { ModeSwitch } from './ModeSwitch'
+import { PlaceChip } from './PlaceChip'
+import { useMoneySky } from './skyPref'
 
 /** The round button at the top right of a screen that opens Settings: the one place Settings is reached from. */
 export function SettingsButton({ onClick }: { onClick: () => void }) {
@@ -50,9 +52,15 @@ export function HeaderActions({ onOpenReels }: ActionProps) {
  * buttons on the right (reels, then Settings). Without a handler (a screen drawn on its own) there is only the title.
  */
 export function ScreenBar({ title, ...actions }: { title: string } & ActionProps) {
+  const moneySky = useMoneySky()
   return (
     <header className="flex items-center justify-between gap-3 pt-3">
-      <h1 className="type-greeting min-w-0 truncate">{title}</h1>
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="type-greeting truncate">{title}</h1>
+          <PlaceChip on={moneySky} />
+        </div>
+      </div>
       <HeaderActions {...actions} />
     </header>
   )

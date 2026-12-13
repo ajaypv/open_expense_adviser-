@@ -279,9 +279,9 @@ describe('SleepInsightCard', () => {
 describe('RecoveryDetail', () => {
   it('says the label, the advice and each part', () => {
     mount(<RecoveryDetail data={data()} />)
-    expect(screen.getByText('Moderate')).toBeInTheDocument()
+    expect(screen.getByText('Holding steady')).toBeInTheDocument()
     expect(screen.getByText('64 / 100')).toBeInTheDocument()
-    expect(screen.getByText('Steady day: normal activity is fine.')).toBeInTheDocument()
+    expect(screen.getByText('A steady day suits you: moderate effort is fine.')).toBeInTheDocument()
     expect(screen.getByText('60 bpm, usual 58')).toBeInTheDocument()
   })
 })

@@ -110,23 +110,14 @@ afterEach(() => {
 describe('Home: the three rings', () => {
   it('writes each figure and word, and opens what is behind it', () => {
     mount()
-    const rings = within(screen.getByRole('region', { name: 'Sleep, recovery and activity' }))
+    const rings = within(screen.getByRole('region', { name: 'Today' }))
     expect(rings.getByRole('button', { name: 'Sleep: 72, Fair. See what is behind it.' })).toBeInTheDocument()
-    expect(rings.getByRole('button', { name: 'Recovery: 64, Moderate. See what is behind it.' })).toBeInTheDocument()
+    expect(rings.getByRole('button', { name: 'Recovery: 64, Holding steady. See what is behind it.' })).toBeInTheDocument()
     expect(rings.getByRole('button', { name: /^Activity: 6\.2k, 78% of goal\./ })).toBeInTheDocument()
 
-    // A tap opens it in place, under the row, with what it is made of...
+    // A tap opens the full page behind the row.
     const tile = rings.getByRole('button', { name: /^Sleep: 72/ })
-    expect(tile).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(tile)
-    expect(tile).toHaveAttribute('aria-expanded', 'true')
-    expect(rings.getByRole('region', { name: 'Sleep in detail' })).toBeInTheDocument()
-    // ...and a second tap closes it again.
-    fireEvent.click(tile)
-    expect(tile).toHaveAttribute('aria-expanded', 'false')
-    // The button in the panel opens the full page behind it.
-    fireEvent.click(tile)
-    fireEvent.click(rings.getByRole('button', { name: 'All about sleep' }))
     const page = screen.getByRole('dialog', { name: 'Sleep' })
     expect(within(page).getByText('72')).toBeInTheDocument()
     expect(within(page).getByText('Fair')).toBeInTheDocument()
@@ -141,7 +132,7 @@ describe('Home: the three rings', () => {
 
   it('tells what is missing in words: no sleep, calibrating, no steps', () => {
     mount({ sleep: [], insights: null, byId: new Map() })
-    const rings = within(screen.getByRole('region', { name: 'Sleep, recovery and activity' }))
+    const rings = within(screen.getByRole('region', { name: 'Today' }))
     expect(rings.getByRole('button', { name: 'Sleep: –, No sleep yet. See what is behind it.' })).toBeInTheDocument()
     expect(rings.getByRole('button', { name: 'Recovery: –, Calibrating. See what is behind it.' })).toBeInTheDocument()
     expect(rings.getByRole('button', { name: 'Activity: –, No steps yet. See what is behind it.' })).toBeInTheDocument()
@@ -150,9 +141,8 @@ describe('Home: the three rings', () => {
   it('opens the recovery page with its own words', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Recovery: 64/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'All about recovery' }))
     const page = screen.getByRole('dialog', { name: 'Recovery' })
-    expect(within(page).getByText(/Moderate\. Steady day: normal activity is fine\./)).toBeInTheDocument()
+    expect(within(page).getByText(/Holding steady\. A steady day suits you: moderate effort is fine\./)).toBeInTheDocument()
     expect(within(page).getByText('60 bpm, usual 58')).toBeInTheDocument()
     fireEvent.click(within(page).getByRole('button', { name: 'Open Recovery' }))
     expect(probe()).toMatch(/^heart\|/)
@@ -211,7 +201,6 @@ describe('Home: food and water', () => {
   it('opens the activity tab from the activity ring', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Activity: 6\.2k/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'All about activity' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Activity' })).getByRole('button', { name: 'Open Activity' }))
     expect(probe()).toMatch(/^activity\|/)
   })
@@ -248,10 +237,10 @@ describe('Home: food and water', () => {
   })
 })
 
-describe('Home: the four pages', () => {
-  it('has Timeline, Overview, Next and Journal, and moves between them', () => {
+describe('Home: the three pages', () => {
+  it('has Timeline, Overview and Next, and moves between them', () => {
     mount()
-    expect(screen.getByRole('tab', { name: 'Journal' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Journal' })).toBeNull()
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('tab', { name: 'Next' }))
     expect(screen.getByRole('tab', { name: 'Next' })).toHaveAttribute('aria-selected', 'true')
@@ -264,14 +253,6 @@ describe('Home: the four pages', () => {
     render(<HealthUiProvider><Home /><Probe /></HealthUiProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Open the body full size' }))
     expect(probe()).toContain('body')
-  })
-
-  it('opens Journal without waiting for the other Health data', async () => {
-    h.data = null
-    render(<HealthUiProvider><Home /></HealthUiProvider>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Journal' }))
-    expect(await screen.findByRole('heading', { name: 'Journal' })).toBeInTheDocument()
-    expect(await screen.findByText('Health Connect is needed to sync')).toBeInTheDocument()
   })
 
   it('lays the day out as a plan with the water to add and the check-in in it', () => {
@@ -339,10 +320,10 @@ describe('Home: Customise Home', () => {
     mount()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    expect(within(sheet).getByRole('button', { name: 'Move Sleep, recovery and activity rings up' })).toBeDisabled()
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Move Sleep, recovery and activity rings down' }))
+    expect(within(sheet).getByRole('button', { name: 'Move Today up' })).toBeDisabled()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Move Today down' }))
     expect(JSON.parse(localStorage.getItem('h2ai.home.layout')!).order.slice(0, 2)).toEqual(['pager', 'rings'])
-    const rings = screen.getByRole('region', { name: 'Sleep, recovery and activity' })
+    const rings = screen.getByRole('region', { name: 'Today' })
     const pager = screen.getByRole('region', { name: 'Food and water' })
     expect(pager.compareDocumentPosition(rings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Reset to default' }))
@@ -353,7 +334,7 @@ describe('Home: Customise Home', () => {
     mount()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    for (const name of ['Sleep, recovery and activity rings', 'Food and water', '3D body']) {
+    for (const name of ['Today', 'Food and water', '3D body']) {
       fireEvent.click(within(sheet).getByRole('button', { name: `Remove ${name}` }))
     }
     expect(within(sheet).getByText('Nothing is on Home. Add a section below.')).toBeInTheDocument()

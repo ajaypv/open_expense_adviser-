@@ -12,6 +12,7 @@ import { useHealthUi } from '../HealthUi'
 import { HCard } from '../ui'
 import { GROUPS_HERE, activityDenied } from './sections/activityGroups'
 import { ScreenFrame } from './sections/ScreenFrame'
+import { StrainHero } from './performance/Heroes'
 import { ActivityDetail } from './vitals/ActivityDetail'
 
 /** The way into the live walk: a figure that walks as the steps come in. Always there, even before any steps are recorded. */
@@ -79,6 +80,7 @@ export default function ActivityScreen() {
 
   return (
     <ScreenFrame>
+      <StrainHero data={d} />
       <ActivityDetail data={d} />
     </ScreenFrame>
   )

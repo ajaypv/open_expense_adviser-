@@ -42,13 +42,17 @@ beforeEach(() => {
   })
 })
 
+async function openFirst() {
+  const id = entries[0].id
+  await screen.findAllByRole('button', { name: /\. Details$/ })
+  fireEvent.click(document.querySelector(`[data-journal-entry="${id}"] button`)!)
+}
+
 describe('Journal', () => {
-  it('opens street maps only on request, supports controls, and cleans up when hidden', async () => {
+  it('shows the street map when a walk opens, with icon controls and a full-screen expand', async () => {
     render(<JournalView />)
-    const open = (await screen.findAllByRole('button', { name: 'View route map' }))[0]
-    expect(map.draw).not.toHaveBeenCalled()
     expect(api.getRoute).not.toHaveBeenCalled()
-    fireEvent.click(open)
+    await openFirst()
     await screen.findByRole('region', { name: /Morning walk route/ })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Zoom in' })).not.toBeDisabled())
     expect(map.draw.mock.calls[0][1]).toEqual(entries[0].routePreview)
@@ -57,12 +61,11 @@ describe('Journal', () => {
     expect(map.zoomIn).toHaveBeenCalledOnce()
     expect(map.fit).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Expand map' }))
-    expect(screen.getByRole('region', { name: /Morning walk route/ })).toHaveAttribute('data-expanded', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide map' }))
-    expect(map.remove).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('region', { name: /Morning walk route/ })).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: 'View route map' })[0])
-    await waitFor(() => expect(map.draw).toHaveBeenCalledTimes(2))
+    const region = screen.getByRole('region', { name: /Morning walk route/ })
+    expect(region).toHaveAttribute('data-expanded', 'true')
+    expect(region.closest('figure')).toHaveClass('fixed', 'inset-0')
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink map' }))
+    expect(screen.getByRole('region', { name: /Morning walk route/ })).toHaveAttribute('data-expanded', 'false')
     expect(api.getRoute).toHaveBeenCalledOnce()
   })
 
@@ -70,11 +73,10 @@ describe('Journal', () => {
     entries[1] = { ...entries[0], id: 'automatic', origin: 'automatic', inferred: true, routePreview: undefined }
     api.getRoute.mockRejectedValueOnce(new Error('Route access denied'))
     render(<JournalView />)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'View route map' }))[0])
+    await openFirst()
     expect(await screen.findByRole('alert')).toHaveTextContent('Route access denied')
     expect(map.draw).not.toHaveBeenCalled()
-    expect(document.querySelector('[data-journal-entry="automatic"]')).toHaveTextContent('No recorded route')
-    fireEvent.click(screen.getAllByRole('button', { name: 'View route map' })[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'View route map' }))
     await screen.findByRole('region', { name: /Morning walk route/ })
     expect(screen.queryByText('Route access denied')).toBeNull()
   })
@@ -85,7 +87,7 @@ describe('Journal', () => {
       return map
     })
     render(<JournalView />)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'View route map' }))[0])
+    await openFirst()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Street tiles could not be loaded.')
     expect(alert.querySelector('svg path')).not.toBeNull()
@@ -97,10 +99,10 @@ describe('Journal', () => {
   it('shows missing routes without mounting tiles and can recheck after a source syncs', async () => {
     api.getRoute.mockResolvedValueOnce({ points: [], available: false })
     render(<JournalView />)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'View route map' }))[0])
+    await openFirst()
     await screen.findByText('No route was shared for this entry.')
     expect(map.draw).not.toHaveBeenCalled()
-    fireEvent.click(screen.getAllByRole('button', { name: 'View route map' })[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'View route map' }))
     await screen.findByRole('region', { name: /Morning walk route/ })
     expect(api.getRoute).toHaveBeenCalledTimes(2)
   })

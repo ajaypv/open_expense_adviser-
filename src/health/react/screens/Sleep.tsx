@@ -7,7 +7,7 @@ import { AccessNote, Note, Section } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { ScreenFrame } from './sections/ScreenFrame'
 import { NightDetail } from './sleep/NightDetail'
-import { SleepScore } from './sleep/SleepScore'
+import { SleepHero } from './performance/Heroes'
 
 export default function SleepScreen() {
   const { data: d } = useHealth()
@@ -31,10 +31,10 @@ export default function SleepScreen() {
     <ScreenFrame>
       <Section slug="sleep" title="Last night in detail">
         <div className="col-span-2">
-          <NightDetail sessions={d.sleep} />
+          <SleepHero data={d} />
         </div>
         <div className="col-span-2">
-          <SleepScore data={d} />
+          <NightDetail sessions={d.sleep} />
         </div>
       </Section>
     </ScreenFrame>

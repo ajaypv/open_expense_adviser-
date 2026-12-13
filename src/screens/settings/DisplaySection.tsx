@@ -1,5 +1,6 @@
 import { setDisplay, useDisplay, type TextSize } from '../../data/display'
 import { setMoneySky, useMoneySky } from '../../ui/skyPref'
+import { WeatherQualityPicker } from '../../ui/WeatherQualityPicker'
 import type { NumberFormat } from '../../db/money'
 import { DEFAULT_PALETTE, FLAT_PALETTES, fontStack, GLASS_PALETTES, PALETTES, type Palette, type PaletteId } from '../../theme/palettes'
 import type { ThemePref } from '../../theme/useTheme'
@@ -229,6 +230,7 @@ export function DisplaySection({
             checked={sky}
             onChange={setMoneySky}
           />
+          {sky && <WeatherQualityPicker className="mb-2" />}
 
           <Switch
             icon="eyeOff"

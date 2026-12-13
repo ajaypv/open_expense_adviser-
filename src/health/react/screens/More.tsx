@@ -28,9 +28,11 @@ import { MedicineFolder } from './more/MedicineFolder'
 import { RemindersCard } from './more/Reminders'
 import { Small, Switch } from './more/common'
 import { setHealthSky, useHealthSky } from '../../../ui/skyPref'
+import { WeatherQualityPicker } from '../../../ui/WeatherQualityPicker'
 import { GestureControls } from '../../../screens/settings/GestureSection'
 import { ensurePlaces, useMinute } from './more/placesInit'
 import { ScreenTimeCard } from './more/ScreenTime'
+import { VoiceRemindersCard } from './more/VoiceReminders'
 
 ensurePlaces()
 
@@ -115,6 +117,7 @@ export default function MoreScreen() {
 
       <HSection title="Reminders">
         <RemindersCard />
+        <VoiceRemindersCard />
       </HSection>
 
       <HSection title="AI">
@@ -171,6 +174,7 @@ export default function MoreScreen() {
                 checked={sky}
                 onChange={setHealthSky}
               />
+              {sky && <WeatherQualityPicker className="pb-1 pt-1" />}
             </li>
             <li className="py-1">
               <Switch

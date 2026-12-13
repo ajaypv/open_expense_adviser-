@@ -11,6 +11,7 @@ import type { AppData } from '../../data/health'
 import type { InfoKey } from '../../data/info'
 import { SLEEP_TARGET, ZONES, recoveryAdvice, recoveryLabel, sleepLabel } from '../../data/insights'
 import type { WorkoutDetail } from '../../data/insights'
+import { recoveryZone } from '../../data/performance'
 import { fmtDistance, fmtMinutes } from '../../data/metrics'
 import { STATUS_TEXT, fmtVital } from '../../data/vitals'
 import { HealthIcon } from '../../ui/HealthIcon'
@@ -90,7 +91,7 @@ export function RecoveryDetail({ data }: InsightProps) {
   return (
     <KitCard slug="today">
       <CardHead icon="battery" label="Recovery · estimated" slug="today" info="recovery" />
-      <Value text={label} unit={`${r.score} / 100`} tone={toneOfScore(label === 'Good' ? 'good' : label === 'Moderate' ? 'mid' : 'low')} />
+      <Value text={label} unit={`${r.score} / 100`} tone={toneOfScore(recoveryZone(r.score) === 'green' ? 'good' : recoveryZone(r.score) === 'yellow' ? 'mid' : 'low')} />
       <Sub>{recoveryAdvice(r.score)}</Sub>
       <Parts rows={r.parts.map((p) => ({ name: p.name, text: p.text, pct: p.score }))} />
       <Source>Combines last night&apos;s sleep, your resting heart rate against your usual, and the stress estimate. A rough guide from this app, not a medical measure.</Source>

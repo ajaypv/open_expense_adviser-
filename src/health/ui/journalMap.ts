@@ -66,7 +66,7 @@ export function drawJournalMap(
   ml.setWorkerUrl(workerUrl)
   const map = new ml.Map({
     container: element, style: style(), center: coordinates[0], zoom: 14,
-    minZoom: 2, maxZoom: 19, cooperativeGestures: true, scrollZoom: false,
+    minZoom: 2, maxZoom: 19, cooperativeGestures: false, scrollZoom: false,
     pitchWithRotate: false, dragRotate: false, fadeDuration: 0,
     attributionControl: { compact: false },
   })

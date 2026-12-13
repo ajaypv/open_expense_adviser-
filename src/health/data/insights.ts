@@ -6,6 +6,7 @@ import type { HealthDataType, Workout } from '@capgo/capacitor-health';
 import { DAY, dayKey, num, pool } from '../core/util';
 import { Health } from './health';
 import type { StressData } from './stress';
+import { recoveryHint, recoveryOf, recoveryWords, recoveryZone, sleepPerformance, strainOf, type Contributor, type RecoveryZone, type SleepNeedParts, type StrainResult } from './performance';
 import type { InsightsExport, MetricResult, SleepSession } from './types';
 
 export const SLEEP_TARGET = 450; // 7h 30m, in minutes
@@ -17,7 +18,10 @@ const iso = (d: Date) => d.toISOString();
 
 // ---------- sleep ----------
 export interface SleepInsight {
+  /** Sleep performance, 0 to 100 (see performance.ts). */
   score: number;
+  /** What tonight's sleep should be: the usual, plus a hard day, plus the debt. */
+  need: SleepNeedParts;
   asleep: number;
   parts: { name: string; text: string; points: number; of: number }[];
   /** Average minutes asleep over the last 7 nights with data. */
@@ -52,14 +56,16 @@ export function sleepScore(last: SleepSession, spread: number | null) {
   return { score: Math.round((got / max) * 100), parts };
 }
 
-export const sleepLabel = (score: number) => (score >= 80 ? 'Good' : score >= 60 ? 'Fair' : 'Poor');
+export const sleepLabel = (score: number) => (score >= 85 ? 'Good' : score >= 70 ? 'Fair' : 'Poor');
 
-export async function readSleepInsight(sleep30: SleepSession[], stress: StressData | null): Promise<SleepInsight | null> {
+export async function readSleepInsight(sleep30: SleepSession[], stress: StressData | null, yesterdayStrain: number | null = null): Promise<SleepInsight | null> {
   const last = sleep30[0];
   if (!last) return null;
   const nights = sleep30.slice(0, 14).map((s) => bedMinutes(s.start));
   const spread = nights.length >= 3 ? std(nights) : null;
-  const { score, parts } = sleepScore(last, spread);
+  const perf = sleepPerformance(sleep30, yesterdayStrain);
+  const { score, parts } = perf ?? sleepScore(last, spread);
+  const need = perf?.need ?? { baseline: SLEEP_TARGET, strainAdd: 0, debt: 0, total: SLEEP_TARGET };
   const week = sleep30.slice(0, 7);
 
   let heart: SleepInsight['heart'] = null;
@@ -75,6 +81,7 @@ export async function readSleepInsight(sleep30: SleepSession[], stress: StressDa
 
   return {
     score,
+    need,
     asleep: last.asleepMinutes,
     parts,
     avg7: week.length ? mean(week.map((s) => s.asleepMinutes)) : null,
@@ -186,11 +193,32 @@ export async function readWorkoutDetails(workouts: Workout[]): Promise<Map<strin
 }
 
 // ---------- recovery ----------
-export interface Recovery { score: number; parts: { name: string; text: string; score: number }[] }
-export const recoveryLabel = (s: number) => (s >= 70 ? 'Good' : s >= 40 ? 'Moderate' : 'Low');
-export const recoveryAdvice = (s: number) => (s >= 70 ? 'A good day to push if you feel like it.' : s >= 40 ? 'Steady day: normal activity is fine.' : 'Take it easier today if you can.');
+export interface Recovery {
+  score: number;
+  parts: { name: string; text: string; score: number }[];
+  zone: RecoveryZone;
+  /** The things it was made of, with how far each helped or hurt (when worked out against the person's own baseline). */
+  contributors?: Contributor[];
+  /** Still learning what is usual: fewer readings than a full baseline, or the older estimate from sleep, resting rate and stress. */
+  calibrating: boolean;
+  baselineDays: number;
+}
+export const recoveryLabel = (s: number) => recoveryWords(recoveryZone(s));
+export const recoveryAdvice = (s: number) => recoveryHint(recoveryZone(s));
 
 export function recovery(sleep: SleepInsight | null, trends: Trends, stress: StressData | null, now: Date): Recovery | null {
+  // Against the person's own last 30 days, when there are enough nights of heart-rate variability or resting heart rate.
+  const own = recoveryOf({ hrv: trends.hrv, resting: trends.resting, breathing: trends.breathing, sleepPerformance: sleep ? sleep.score : null });
+  if (own) {
+    return {
+      score: own.score,
+      zone: own.zone,
+      calibrating: own.calibrating,
+      baselineDays: own.baselineDays,
+      contributors: own.contributors,
+      parts: own.contributors.map((c) => ({ name: c.name, text: c.text, score: Math.round((0.5 + c.lean / 2) * 100) })),
+    };
+  }
   const parts: (Recovery['parts'][number] & { w: number })[] = [];
   if (sleep) parts.push({ name: 'Last night\'s sleep', text: `${Math.floor(sleep.asleep / 60)}h ${Math.round(sleep.asleep % 60)}m asleep`, score: clamp((sleep.asleep / SLEEP_TARGET) * 100), w: 40 });
   if (trends.restingLatest !== null && trends.restingBaseline !== null) {
@@ -203,7 +231,8 @@ export function recovery(sleep: SleepInsight | null, trends: Trends, stress: Str
   }
   if (parts.length < 2) return null;
   const w = parts.reduce((a, p) => a + p.w, 0);
-  return { score: Math.round(parts.reduce((a, p) => a + p.score * p.w, 0) / w), parts: parts.map(({ name, text, score }) => ({ name, text, score: Math.round(score) })) };
+  const score = Math.round(parts.reduce((a, p) => a + p.score * p.w, 0) / w);
+  return { score, zone: recoveryZone(score), calibrating: true, baselineDays: 0, parts: parts.map(({ name, text, score }) => ({ name, text, score: Math.round(score) })) };
 }
 
 // ---------- all together ----------
@@ -212,16 +241,35 @@ export interface Insights {
   trends: Trends;
   workouts: Map<string, WorkoutDetail>;
   recovery: Recovery | null;
+  /** Today's strain, 0 to 21. */
+  strain: StrainResult | null;
 }
 
 export async function readInsights(args: { allowed: Set<HealthDataType>; now: Date; sleep30: SleepSession[]; workouts: Workout[]; stress: StressData | null; results: MetricResult[] }): Promise<Insights> {
-  const { allowed, now, sleep30, workouts, stress } = args;
-  const [sleep, trends, details] = await Promise.all([
-    readSleepInsight(sleep30, stress),
+  const { allowed, now, sleep30, workouts, stress, results } = args;
+  const [trends, details] = await Promise.all([
     readTrends(allowed, now, sleep30),
     allowed.has('heartRate') ? readWorkoutDetails(workouts) : Promise.resolve(new Map<string, WorkoutDetail>()),
   ]);
-  return { sleep, trends, workouts: details, recovery: recovery(sleep, trends, stress, now) };
+  // Strain is the day's heart-rate load against the person's reserve, so it needs the resting rate and the highest rate seen.
+  const rest = trends.restingLatest ?? stress?.baseline ?? 60;
+  const maxHr = Math.max(185, ...[...details.values()].map((w) => w.maxHr), ...(stress?.hours.map((h) => h.hr) ?? []));
+  const today = (id: HealthDataType) => results.find((r) => r.id === id)?.today ?? null;
+  const strainOn = (date: Date) => {
+    const key = dayKey(date);
+    const own = workouts.filter((w) => dayKey(w.startDate) === key);
+    return strainOf({
+      hours: (stress?.hours ?? []).filter((h) => dayKey(h.start) === key).map((h) => ({ start: h.start, hr: h.hr })),
+      workouts: own.map((w) => ({ start: w.startDate, end: w.endDate, minutes: (new Date(w.endDate).getTime() - new Date(w.startDate).getTime()) / 60_000, zoneMinutes: details.get(w.startDate)?.zoneMinutes ?? null })),
+      rest, max: maxHr,
+      steps: key === dayKey(now) ? today('steps') : null,
+      activeKcal: key === dayKey(now) ? today('calories') : null,
+    });
+  };
+  const strain = strainOn(now);
+  const yesterday = strainOn(new Date(now.getTime() - DAY));
+  const sleep = await readSleepInsight(sleep30, stress, yesterday && yesterday.source === 'heart' ? yesterday.strain : null);
+  return { sleep, trends, workouts: details, recovery: recovery(sleep, trends, stress, now), strain };
 }
 
 // ---------- for Copy for AI ----------
@@ -240,7 +288,8 @@ export function insightsExport(i: Insights, workouts: Workout[]): InsightsExport
       bedtime: s.bedtime ? { usual: s.bedtime.avg, variesByMinutes: Math.round(s.bedtime.spread), nights: s.bedtime.nights } : undefined,
       heartWhileAsleep: s.heart ? { lowest: Math.round(s.heart.min), average: Math.round(s.heart.avg), percentBelowDaytimeAverage: s.heart.belowDay ?? undefined } : undefined,
     } : undefined,
-    recovery: i.recovery ? { score: i.recovery.score, label: recoveryLabel(i.recovery.score), parts: i.recovery.parts.map((p) => ({ name: p.name, detail: p.text, score: p.score })) } : undefined,
+    recovery: i.recovery ? { score: i.recovery.score, label: recoveryLabel(i.recovery.score), zone: i.recovery.zone ?? recoveryZone(i.recovery.score), stillLearning: i.recovery.calibrating ?? undefined, parts: i.recovery.parts.map((p) => ({ name: p.name, detail: p.text, score: p.score })) } : undefined,
+    strain: i.strain ? { value: i.strain.strain, zone: i.strain.zone, measuredFrom: i.strain.source === 'heart' ? 'heart rate' : 'steps and calories' } : undefined,
     trends30Days: t.days.flatMap((date, k) => {
       const row = { date, restingHeartRate: t.resting[k] ?? undefined, asleepMinutes: t.sleep[k] === null ? undefined : Math.round(t.sleep[k]!), weightKg: t.weight[k] === null ? undefined : r1(t.weight[k]!) };
       return row.restingHeartRate === undefined && row.asleepMinutes === undefined && row.weightKg === undefined ? [] : [row];

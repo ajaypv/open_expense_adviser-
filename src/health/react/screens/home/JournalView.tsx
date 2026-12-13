@@ -11,10 +11,12 @@ import { useJournal } from '../../../data/journal/useJournal'
 import { routeSvgPath } from '../../../data/journal/mapPath'
 import type { JournalEntry, JournalRoutePoint } from '../../../data/journal/types'
 import { fmtMinutes } from '../../../data/metrics'
-import { Hypnogram } from '../sleep/Hypnogram'
+import { Activity, Bike, Dumbbell, Footprints, LocateFixed, Maximize2, Minimize2, Minus, Moon, Mountain, PersonStanding, Plus, Scale } from 'lucide-react'
+import { HSheet } from '../../ui'
 import { JournalWalkRecorder } from './JournalWalkRecorder'
 import type { JournalMapHandle } from '../../../ui/journalMap'
 
+const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const names: Record<string, string> = { walking: 'Walk', running: 'Run', biking: 'Bike ride', swimming: 'Swim', hiking: 'Hike', yoga: 'Yoga', workout: 'Workout' }
@@ -73,15 +75,33 @@ function JournalMap({ points, label }: { points: JournalRoutePoint[]; label: str
       map.current = null
     }
   }, [points, attempt])
+  // Full screen: the page that holds the map is itself full screen and slides in with a translate, which makes a fixed child sit inside it, not on the
+  // phone's screen. So while the map is expanded the page is scrolled to its top and stops scrolling, and the map fills it.
+  useEffect(() => {
+    if (!expanded) return
+    const page = element.current?.closest('dialog')
+    if (!page) return
+    const top = page.scrollTop
+    page.scrollTop = 0
+    const overflow = page.style.overflowY
+    page.style.overflowY = 'hidden'
+    return () => {
+      page.style.overflowY = overflow
+      page.scrollTop = top
+    }
+  }, [expanded])
+  const ctl = 'size-11 rounded-full shadow-md'
   return (
-    <figure className="mt-3 grid gap-2">
-      <div role="region" aria-label={label} data-expanded={expanded} className="relative isolate h-80 overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default data-[expanded=true]:h-128">
+    <figure className={expanded ? 'fixed inset-0 z-[90] m-0 bg-background-primary-default' : 'mt-3 grid gap-2'}>
+      <div role="region" aria-label={label} data-expanded={expanded} className={'relative isolate overflow-hidden bg-background-secondary-default ' + (expanded ? 'h-dvh w-full' : 'h-80 rounded-3xl border border-border-button-default')}>
         <div ref={element} className="size-full" />
-        <div role="group" aria-label="Route map controls" className="absolute start-3 end-3 top-3 z-10 flex flex-wrap gap-2">
-          <Button variant="secondary" aria-label="Zoom in" disabled={!ready} className="min-h-11 min-w-11 px-3 text-body-medium" onClick={() => map.current?.zoomIn()}>+</Button>
-          <Button variant="secondary" aria-label="Zoom out" disabled={!ready} className="min-h-11 min-w-11 px-3 text-body-medium" onClick={() => map.current?.zoomOut()}>−</Button>
-          <Button variant="secondary" disabled={!ready} className="min-h-11 px-3 text-body-2-medium" onClick={() => map.current?.fit()}>Fit route</Button>
-          <Button variant="secondary" aria-pressed={expanded} className="min-h-11 px-3 text-body-2-medium" onClick={() => setExpanded((value) => !value)}>{expanded ? 'Shrink map' : 'Expand map'}</Button>
+        <div role="group" aria-label="Route map controls" className={'absolute end-3 z-10 flex flex-col gap-2 ' + (expanded ? 'top-[max(0.75rem,env(safe-area-inset-top))]' : 'top-3')}>
+          <Button variant="secondary" size="icon" aria-label={expanded ? 'Shrink map' : 'Expand map'} aria-pressed={expanded} className={ctl} onClick={() => setExpanded((value) => !value)}>
+            {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+          </Button>
+          <Button variant="secondary" size="icon" aria-label="Zoom in" disabled={!ready} className={ctl} onClick={() => map.current?.zoomIn()}><Plus size={18} aria-hidden="true" /></Button>
+          <Button variant="secondary" size="icon" aria-label="Zoom out" disabled={!ready} className={ctl} onClick={() => map.current?.zoomOut()}><Minus size={18} aria-hidden="true" /></Button>
+          <Button variant="secondary" size="icon" aria-label="Fit route" disabled={!ready} className={ctl} onClick={() => map.current?.fit()}><LocateFixed size={18} aria-hidden="true" /></Button>
         </div>
         {!ready && !mapError && <p role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-body-regular text-text-secondary">Loading street map…</p>}
       </div>
@@ -94,17 +114,152 @@ function JournalMap({ points, label }: { points: JournalRoutePoint[]; label: str
           setAttempt((value) => value + 1)
         }}>Retry map</Button>
       </div>}
-      <figcaption className="text-caption-1-regular text-text-secondary">
-        {label}. Start and Finish mark the recorded endpoints. Use two fingers to move the map on a phone.
-        {' '}Street tiles: <a href="https://openfreemap.org" target="_blank" rel="noreferrer" className="underline">OpenFreeMap</a>,
-        {' '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap contributors</a>, OpenMapTiles.
-      </figcaption>
     </figure>
   )
 }
 
-function EntryCard({ entry, previousWeight, native }: { entry: JournalEntry; previousWeight?: number; native: boolean }) {
-  const [open, setOpen] = useState(false)
+const stageOrder = ['awake', 'rem', 'light', 'deep']
+const stageName = (stage: string) => {
+  const k = stage.toLowerCase()
+  if (k.includes('rem')) return 'rem'
+  if (k.includes('deep')) return 'deep'
+  if (k.includes('awake') || k.includes('out_of_bed')) return 'awake'
+  return 'light'
+}
+const stageLabel: Record<string, string> = { awake: 'Awake', rem: 'REM', light: 'Light', deep: 'Deep' }
+
+function kindIcon(entry: JournalEntry, size = 16) {
+  if (entry.kind === 'sleep') return <Moon size={size} aria-hidden="true" />
+  if (entry.kind === 'weight') return <Scale size={size} aria-hidden="true" />
+  switch (entry.activityType) {
+    case 'running': return <PersonStanding size={size} aria-hidden="true" />
+    case 'biking': return <Bike size={size} aria-hidden="true" />
+    case 'hiking': return <Mountain size={size} aria-hidden="true" />
+    case 'workout': return <Dumbbell size={size} aria-hidden="true" />
+    case 'walking': return <Footprints size={size} aria-hidden="true" />
+    default: return <Activity size={size} aria-hidden="true" />
+  }
+}
+
+/** The round picture at the end of a row: the route drawn small, or a tinted icon for sleep, weight and activities with no route. */
+function Thumb({ entry }: { entry: JournalEntry }) {
+  const path = entry.kind === 'activity' && entry.routePreview ? routeSvgPath(entry.routePreview, 100, 100) : ''
+  const tone = entry.kind === 'sleep' ? 'bg-violet-500/20 text-violet-400' : entry.kind === 'weight' ? 'bg-teal-500/20 text-teal-400' : 'bg-sky-500/15 text-sky-400'
+  return (
+    <span aria-hidden="true" className={'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full ' + (path ? 'bg-surface-2' : tone)}>
+      {path ? (
+        <svg viewBox="0 0 100 100" className="size-full p-2 text-sky-400">
+          <path d={path} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="5" />
+        </svg>
+      ) : (
+        kindIcon(entry, 26)
+      )}
+    </span>
+  )
+}
+
+function Row({ entry, onOpen }: { entry: JournalEntry; onOpen: () => void }) {
+  const time = entry.kind === 'weight' ? timeFormat.format(entry.end) : `${timeFormat.format(entry.start)} – ${timeFormat.format(entry.end)}`
+  const flagged = entry.kind !== 'weight' && ((entry.flags ?? 0) & 1) !== 0
+  return (
+    <button
+      type="button"
+      onClick={() => { if (sounds.enabled()) sounds.preview(); onOpen() }}
+      aria-label={`${title(entry)}, ${dateFormat.format(entry.end)}, ${time}, ${summary(entry)}. Details`}
+      className="flex min-h-20 w-full items-center gap-4 py-3 text-start active:opacity-70"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-sm text-text-secondary">
+          {kindIcon(entry)}
+          <span className="truncate">{time} · {entry.source}</span>
+        </span>
+        <span className="mt-1 block text-xl font-medium text-text-primary">{title(entry)}</span>
+        <span className="mt-0.5 block text-body-regular text-text-secondary">{summary(entry)}</span>
+        {flagged && <span className="mt-1 block text-sm font-medium text-amber-500">Looks off, tap to check</span>}
+      </span>
+      <Thumb entry={entry} />
+    </button>
+  )
+}
+
+function Fact({ icon, label, value, note }: { icon: React.ReactNode; label: string; value: string; note?: string }) {
+  return (
+    <div className="flex items-start gap-4 py-3">
+      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center text-text-secondary">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg text-text-primary">{label}</span>
+        {note && <span className="block text-sm text-text-secondary">{note}</span>}
+      </span>
+      <span className="shrink-0 text-end text-lg text-text-secondary">{value}</span>
+    </div>
+  )
+}
+
+/** A 12-hour clock face with the night drawn as an arc from bed to waking, the time asleep in the middle. */
+function SleepDial({ entry }: { entry: JournalEntry }) {
+  const angle = (ms: number) => {
+    const d = new Date(ms)
+    return (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * 360
+  }
+  const polar = (a: number, r: number) => [100 + r * Math.sin((a * Math.PI) / 180), 100 - r * Math.cos((a * Math.PI) / 180)]
+  const a0 = angle(entry.start)
+  const span = Math.min(((entry.end - entry.start) / 3_600_000 / 12) * 360, 359.9)
+  const [x0, y0] = polar(a0, 88)
+  const [x1, y1] = polar(a0 + span, 88)
+  const arc = `M${x0.toFixed(2)} ${y0.toFixed(2)} A88 88 0 ${span > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`
+  const asleep = entry.value ?? 0
+  const h = Math.floor(asleep / 60)
+  const m = Math.round(asleep % 60)
+  return (
+    <div className="mx-auto w-64">
+      <svg viewBox="0 0 200 200" role="img" aria-label={`${h} hours ${m} minutes asleep`} className="w-full">
+        <circle cx="100" cy="100" r="96" className="fill-surface-2" />
+        {Array.from({ length: 60 }, (_, i) => {
+          const [ax, ay] = polar(i * 6, 93)
+          const [bx, by] = polar(i * 6, i % 5 === 0 ? 87 : 90)
+          return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} className="stroke-text-secondary" strokeWidth={i % 5 === 0 ? 1.4 : 0.6} opacity={0.6} />
+        })}
+        {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => {
+          const [tx, ty] = polar((n % 12) * 30, 72)
+          return <text key={n} x={tx} y={ty + 3.5} textAnchor="middle" className="fill-text-secondary" fontSize="10">{n}</text>
+        })}
+        <path d={arc} fill="none" stroke="#a78bfa" strokeWidth="10" strokeLinecap="round" opacity="0.9" />
+        <text x="100" y="108" textAnchor="middle" className="fill-text-primary" fontSize="30" fontWeight="600">
+          {h}<tspan fontSize="16">h </tspan>{m}<tspan fontSize="16">m</tspan>
+        </text>
+      </svg>
+      <p className="mt-2 flex justify-center gap-5 text-lg text-violet-400">
+        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full border-2 border-violet-400" />In bed</span>
+        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-violet-400" />Asleep</span>
+      </p>
+    </div>
+  )
+}
+
+function StageLanes({ entry }: { entry: JournalEntry }) {
+  const total = entry.end - entry.start || 1
+  const lanes = stageOrder.filter((k) => entry.segments.some((seg) => stageName(seg.stage) === k))
+  return (
+    <div className="grid gap-4">
+      {lanes.map((k) => (
+        <div key={k}>
+          <div className="relative h-3 rounded-full bg-surface-2" aria-hidden="true">
+            {entry.segments.filter((seg) => stageName(seg.stage) === k).map((seg, i) => (
+              <span
+                key={i}
+                className="absolute top-0 h-3 min-w-[3px] rounded-full bg-violet-400"
+                style={{ left: `${((seg.start - entry.start) / total) * 100}%`, width: `${Math.max(((seg.end - seg.start) / total) * 100, 0.6)}%` }}
+              />
+            ))}
+          </div>
+          <p className="mt-1 text-text-secondary">{stageLabel[k]}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function EntryDetail({ entry, previousWeight, native, onClose }: { entry: JournalEntry; previousWeight?: number; native: boolean; onClose: () => void }) {
   const [routePoints, setRoutePoints] = useState<JournalRoutePoint[] | null>(null)
   const [routeBusy, setRouteBusy] = useState(false)
   const [routeRequested, setRouteRequested] = useState(false)
@@ -167,63 +322,81 @@ function EntryCard({ entry, previousWeight, native }: { entry: JournalEntry; pre
       setActionError(error instanceof Error ? error.message : 'The entry could not be deleted.')
     }
   }
+  const sketch = routePoints && routePoints.length > 1 ? routePoints : entry.routePreview
+  const inBedMin = (entry.end - entry.start) / 60_000
+  const duration = fmtMinutes(inBedMin)
+  const pace = entry.distanceM && entry.distanceM > 0 ? (inBedMin * 1000) / entry.distanceM : null
+  const paceText = pace ? `${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, '0')}/km` : null
+  // The street map is the first thing on a walk: the route is read as the page opens.
+  useEffect(() => {
+    if (entry.kind === 'activity' && canRequestRoute) void showRoute()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.id])
   return (
-    <article data-journal-entry={entry.id} className="rounded-3xl border border-border-button-default bg-background-primary-default">
-      <Button
-        variant="ghost" sound={sounds.enabled()} onClick={() => setOpen(!open)}
-        aria-expanded={open} aria-label={`${title(entry)}, ${dateFormat.format(entry.end)}, ${time}, ${summary(entry)}. Details`}
-        className="h-auto min-h-11 w-full flex-col items-stretch gap-2 rounded-3xl p-4 text-start text-text-primary"
-      >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="text-headline-medium">{title(entry)}</span>
-          <span className="flex items-center gap-2">
-            <span className="text-caption-1-regular text-text-secondary">{time}</span>
-          </span>
-        </span>
-        <span className="text-body-regular">{summary(entry)}</span>
-        {entry.kind === 'weight' && change !== null && (
-          <span className="text-caption-1-regular text-text-secondary">{change > 0 ? '+' : ''}{change.toFixed(1)} kg since previous reading</span>
-        )}
-        <span className="text-caption-1-regular text-text-secondary">
-          {entry.origin === 'automatic' ? 'Automatically detected' : entry.origin === 'recorded' ? 'Recorded here' : entry.inferred ? 'Estimated from steps' : 'From Health Connect'} · {open ? 'Less detail' : 'Details'}
-        </span>
-      </Button>
-      {entry.kind === 'activity' && (
-        <div className="px-4 pb-4">
-          {canRequestRoute ? <>
-            {routeRequested && routeAvailable && routePoints ? <>
-              <JournalMap points={routePoints} label={`${title(entry)} route`} />
-              <Button variant="ghost" className="mt-2 min-h-11" onClick={() => setRouteRequested(false)}>Hide map</Button>
-            </> : <Button variant="outline" className="h-auto min-h-11 w-full flex-col gap-2 rounded-3xl p-3" disabled={routeBusy} onClick={() => void showRoute()}>
-              {entry.routePreview && <RouteSketch points={entry.routePreview} />}
-              <span className="text-body-medium">{routeBusy ? 'Opening route…' : 'View route map'}</span>
-            </Button>}
-            <p className="mt-2 text-caption-1-regular text-text-secondary">Opening the map loads the same OpenFreeMap street tiles as expense Maps, revealing the viewed area to the tile provider.</p>
+    <HSheet open onClose={onClose} title={title(entry)} variant="page">
+      <article data-journal-entry-detail={entry.id} className="ai-scope pb-10 text-text-primary">
+        <p className="flex items-center gap-2 text-text-secondary">
+          {kindIcon(entry)}
+          <span>{dateFormat.format(entry.start)}, {time}</span>
+        </p>
+
+        {entry.kind === 'activity' && (
+          <div className="mt-4">
+            {routeAvailable && routePoints ? <JournalMap points={routePoints} label={`${title(entry)} route`} /> : <>
+              {sketch && sketch.length > 1 && <RouteSketch points={sketch} />}
+              {routeRequested && !routeBusy && !routeAvailable && <Button variant="outline" className="mt-3 min-h-11 w-full rounded-full" onClick={() => void showRoute()}>View route map</Button>}
+            </>}
+            {routeBusy && <p role="status" className="mt-2 text-body-2-regular text-text-secondary">Opening the route…</p>}
             {routeRequested && !routeBusy && !routeAvailable && !actionError && <p role="status" className="mt-2 text-body-2-regular text-text-secondary">No route was shared for this entry.</p>}
-          </> : <p className="text-caption-1-regular text-text-secondary">No recorded route. Start a walk, run or ride with route recording to see it on the map.</p>}
-          {actionError && !open && <p role="alert" className="mt-2 text-body-2-regular text-text-error-primary">{actionError}</p>}
-        </div>
-      )}
-      {entry.kind === 'sleep' && entry.segments.length > 0 && (
-        <div className="px-4 pb-4">
-          <p className="text-caption-1-regular text-text-secondary">
-            {Object.entries(stages).map(([stage, minutes]) => `${stage.replaceAll('_', ' ')} ${fmtMinutes(minutes)}`).join(' · ')}
-          </p>
-        </div>
-      )}
-      {open && (
-        <div className="border-t border-separator-border p-4 text-body-regular text-text-secondary">
+            {!canRequestRoute && !sketch && <p className="text-caption-1-regular text-text-secondary">No recorded route. Start a walk, run or ride with route recording to see it on the map.</p>}
+
+            {entry.steps !== undefined && <p className="mt-6 flex items-baseline justify-center gap-2 text-5xl font-medium"><Footprints size={30} className="self-center text-sky-400" aria-hidden="true" />{entry.steps.toLocaleString()}<span className="text-lg font-normal text-text-secondary">steps</span></p>}
+            <div className="mt-4 divide-y divide-line">
+              <Fact icon={<Activity size={22} aria-hidden="true" />} label="Duration" value={duration} />
+              {entry.distanceM !== undefined && <Fact icon={<Mountain size={22} aria-hidden="true" />} label="Distance" value={`${(entry.distanceM / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} km`} />}
+              {entry.kcal !== undefined && <Fact icon={<Dumbbell size={22} aria-hidden="true" />} label="Energy expended" value={`${Math.round(entry.kcal)} Cal`} />}
+              {entry.avgHr !== undefined && <Fact icon={<Activity size={22} aria-hidden="true" />} label="Heart rate" note="Average" value={`${entry.avgHr} bpm`} />}
+              {paceText && <Fact icon={<Footprints size={22} aria-hidden="true" />} label="Pace" note="Average" value={paceText} />}
+            </div>
+          </div>
+        )}
+
+        {entry.kind === 'sleep' && (
+          <div className="mt-6">
+            <SleepDial entry={entry} />
+            <h3 className="mt-8 text-xl font-medium">Duration</h3>
+            <div className="mt-1 divide-y divide-line">
+              <Fact icon={<Moon size={22} aria-hidden="true" />} label="Asleep" note="People usually need 7–9 hours" value={fmtMinutes(entry.value ?? 0)} />
+              <Fact icon={<Activity size={22} aria-hidden="true" />} label="In bed" value={duration} />
+              {inBedMin > 0 && <Fact icon={<Activity size={22} aria-hidden="true" />} label="Efficiency" note="Time in bed asleep. Aim for 85–95%." value={`${Math.min(100, Math.round(((entry.value ?? 0) / inBedMin) * 100))}%`} />}
+            </div>
+            <h3 className="mt-8 text-xl font-medium">Schedule</h3>
+            <div className="mt-1 divide-y divide-line">
+              <Fact icon={<Moon size={22} aria-hidden="true" />} label="Got in bed" value={timeFormat.format(entry.start)} />
+              <Fact icon={<Activity size={22} aria-hidden="true" />} label="Woke up" value={timeFormat.format(entry.end)} />
+            </div>
+            {entry.segments.length > 0 && <>
+              <h3 className="mt-8 text-xl font-medium">Quality</h3>
+              <p className="mt-1 mb-3 text-text-secondary">Sleep stages</p>
+              <StageLanes entry={entry} />
+            </>}
+            {entry.avgHr !== undefined && <Fact icon={<Activity size={22} aria-hidden="true" />} label="Heart rate" note="Average" value={`${entry.avgHr} bpm`} />}
+          </div>
+        )}
+
+        {entry.kind === 'weight' && (
+          <div className="mt-6">
+            <p className="text-center text-5xl font-medium">{entry.value?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? 'Unknown'}<span className="ms-2 text-lg font-normal text-text-secondary">kg</span></p>
+            {change !== null && <p className="mt-2 text-center text-text-secondary">{change > 0 ? '+' : ''}{change.toFixed(1)} kg since the previous reading</p>}
+          </div>
+        )}
+
+        <div className="mt-8 border-t border-separator-border pt-4 text-body-regular text-text-secondary">
           <p className="break-words">Source: <bdi>{entry.sources.join(', ') || entry.source}</bdi></p>
-          <p>{dateFormat.format(entry.start)}{dayKey(new Date(entry.start)) !== dayKey(new Date(entry.end)) ? ` to ${dateFormat.format(entry.end)}` : ''}</p>
-          {entry.avgHr !== undefined && <p>Average heart rate: {entry.avgHr} bpm</p>}
-          {entry.kind === 'sleep' && <Hypnogram session={{
-            start: new Date(entry.start).toISOString(), end: new Date(entry.end).toISOString(),
-            totalMinutes: (entry.end - entry.start) / 60_000, asleepMinutes: entry.value ?? 0,
-            stages, segments: entry.segments, source: entry.source,
-          }} />}
+          {dayKey(new Date(entry.start)) !== dayKey(new Date(entry.end)) && <p>{dateFormat.format(entry.start)} to {dateFormat.format(entry.end)}</p>}
           {entry.origin === 'automatic'
-            ? <p>Detected by Android activity recognition. This time-only estimate stays on this device and does not include a route or write a workout to Health Connect.</p>
-            : entry.inferred && <p>This activity is estimated from sustained step counts, not a recorded workout.</p>}
+            ? <p className="mt-2">Detected by Android activity recognition. This time-only estimate stays on this device and does not include a route or write a workout to Health Connect.</p>
+            : entry.inferred && <p className="mt-2">This activity is estimated from sustained step counts, not a recorded workout.</p>}
           {flagged && (
             <div className="mt-3 rounded-2xl border border-border-button-default bg-background-secondary-default p-3">
               <p className="text-body-medium text-text-primary">Looks off: {entry.consistency || 'This entry may need a quick check.'}</p>
@@ -241,18 +414,14 @@ function EntryCard({ entry, previousWeight, native }: { entry: JournalEntry; pre
               </div>}
             </div>
           )}
-          {native && entry.kind === 'activity' && (
-            <div className="mt-3">
-              {(routeAvailable || (entry.routePreview?.length ?? 0) > 1) && (
-                <Button variant="ghost" className="mt-2 min-h-11" onClick={() => void deleteRoute()}>Delete route from this device</Button>
-              )}
-            </div>
+          {native && entry.kind === 'activity' && (routeAvailable || (entry.routePreview?.length ?? 0) > 1) && (
+            <Button variant="ghost" className="mt-2 min-h-11" onClick={() => void deleteRoute()}>Delete route from this device</Button>
           )}
           {actionError && <p role="alert" className="mt-2 text-body-2-regular text-text-error-primary">{actionError}</p>}
-          {native && <Button variant="ghost" className="mt-2 min-h-11" onClick={() => void deleteEntry()}>Delete entry</Button>}
+          {native && <Button variant="ghost" className="mt-2 min-h-11" onClick={() => void deleteEntry().then(onClose)}>Delete entry</Button>}
         </div>
-      )}
-    </article>
+      </article>
+    </HSheet>
   )
 }
 
@@ -269,6 +438,8 @@ export default function JournalView() {
     if (entry) anchor.current = { id: entry.dataset.journalEntry!, top: entry.getBoundingClientRect().top }
   })
   const sentinel = useRef<HTMLDivElement>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const opened = journal.entries.find((e) => e.id === openId) ?? null
   const { visible, hasMore, paging, pageError, loadMore } = journal
   const native = Capacitor.isNativePlatform()
   useLayoutEffect(() => {
@@ -306,10 +477,7 @@ export default function JournalView() {
   return (
     <section ref={list} aria-label="Journal" className="ai-scope mt-5 flex flex-col gap-4 text-text-primary">
       <header className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-title-1-medium">Journal</h1>
-          <p className="text-body-2-regular text-text-secondary">{DEMO ? 'Demo entries' : 'Your days, one activity at a time'}</p>
-        </div>
+        <p className="text-body-2-regular text-text-secondary">{DEMO ? 'Demo entries' : 'Your days, one activity at a time'}</p>
         {journal.visible && <RefreshButton sound={sounds.enabled()} disabled={journal.refreshing} onRefresh={journal.refresh} className="min-h-11 shrink-0" />}
       </header>
       <p className="text-caption-1-regular text-text-secondary">
@@ -357,10 +525,19 @@ export default function JournalView() {
           </Button>
         </div>
       )}
-      {[...groups].map(([day, entries]) => <section key={day} aria-label={dateFormat.format(entries[0].end)} className="flex flex-col gap-3">
-        <h2 className="sticky top-0 z-10 bg-background-secondary-default py-2 text-body-medium">{dateFormat.format(entries[0].end)}</h2>
-        {entries.map((entry) => <EntryCard key={entry.id} entry={entry} previousWeight={previousWeights.get(entry.id)} native={native} />)}
-      </section>)}
+      {[...groups].map(([day, entries]) => {
+        const steps = entries.reduce((sum, e) => sum + (e.kind === 'activity' ? e.steps ?? 0 : 0), 0)
+        return <section key={day} aria-label={dayFormat.format(entries[0].end)} className="flex flex-col">
+          <h2 className="sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 border-b border-separator-border bg-background-secondary-default px-1 py-3 text-lg font-medium">
+            <span>{dayFormat.format(entries[0].end)}</span>
+            {steps > 0 && <span className="flex items-center gap-1.5 text-base font-normal text-text-secondary"><Footprints size={18} className="text-sky-400" aria-hidden="true" />{steps.toLocaleString()} steps</span>}
+          </h2>
+          <div className="divide-y divide-separator-border/40">
+            {entries.map((entry) => <div key={entry.id} data-journal-entry={entry.id}><Row entry={entry} onOpen={() => setOpenId(entry.id)} /></div>)}
+          </div>
+        </section>
+      })}
+      {opened && <EntryDetail key={opened.id} entry={opened} previousWeight={previousWeights.get(opened.id)} native={native} onClose={() => setOpenId(null)} />}
       <div ref={sentinel} className="flex min-h-11 flex-col items-center gap-2">
         {journal.pageError && <p role="alert" className="text-body-regular">Could not load older entries: {journal.pageError}</p>}
         {journal.hasMore && <Button variant="outline" className="min-h-11" disabled={journal.paging} onClick={() => void journal.loadMore()}>

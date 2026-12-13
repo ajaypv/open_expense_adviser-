@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FileSaverPlugin.class);
         registerPlugin(JournalPlugin.class);
         registerPlugin(ScreenTimePlugin.class);
+        registerPlugin(VoiceRemindersPlugin.class);
         super.onCreate(savedInstanceState);
         // Opened by touching a payment pop-up: the payment is to be shown on the add form.
         PaymentNotifier.handleLaunch(this, getIntent());

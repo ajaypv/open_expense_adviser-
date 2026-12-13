@@ -49,6 +49,7 @@ export function useEnabledModes(): AppMode[] {
       return () => listeners.delete(cb)
     },
     () => parts,
+    () => parts,
   )
 }
 

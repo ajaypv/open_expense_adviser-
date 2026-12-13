@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { BTN, CARD } from '@/lib/look'
@@ -11,22 +11,6 @@ import type { AppData } from '../../../data/health'
 import { myAge, setMyAge, validAge } from '../../../data/profile'
 import { cachedSummary, makeSummary } from '../../../data/summary'
 import { bodyAge, scoreWord, vitality, type BodyAge } from '../../../data/vitality'
-
-const Ball = lazy(() => import('@/components/CrystalizedBall'))
-
-/** Whether this phone can draw the ball (WebGL), and whether the person asked for less movement. */
-const canDraw = () => {
-  try {
-    const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
-  } catch {
-    return false
-  }
-}
-const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** The ball's colour follows the score: green when it is going well, through amber to a warm ember when it is low. */
-const lookFor = (score: number | null) => (score === null ? 'frost' : score >= 70 ? 'aurora' : score >= 55 ? 'solar' : score >= 40 ? 'plasma' : 'ember')
 
 const years = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'year' : 'years'}`
 const signed = (n: number) => (n === 0 ? 'no change' : `${n < 0 ? '−' : '+'}${Math.abs(n)} ${Math.abs(n) === 1 ? 'year' : 'years'}`)
@@ -42,8 +26,6 @@ export function VitalityCard({ data }: { data: AppData }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [open, setOpen] = useState(false)
-  const webgl = useMemo(canDraw, [])
-  const still = useMemo(calm, [])
 
   const calc = useMemo(() => vitality(data), [data])
   const local = useMemo(() => (age === null ? null : bodyAge(data, age)), [data, age])
@@ -97,43 +79,11 @@ export function VitalityCard({ data }: { data: AppData }) {
   return (
     <Card className={`${CARD} gap-0 overflow-hidden`}>
       <CardContent className="px-4">
-        <p className="text-[0.9375rem] text-ink-2">Overall score</p>
+        <p className="text-[0.9375rem] text-ink-2">Overall score, by the AI</p>
 
-        <div className="relative mt-2 h-[236px] overflow-hidden rounded-2xl bg-[#0b1512]" role="img" aria-busy={busy} aria-label={busy ? 'The AI is working out your score' : v.score === null ? 'No overall score yet' : `Overall score ${v.score} out of 100, ${v.word}`}>
-          {webgl && (
-            <Suspense fallback={null}>
-              <Ball
-                className="absolute inset-0"
-                preset={lookFor(v.score)}
-                size={0.7}
-                crackle={0.85}
-                fill={0.5}
-                interactive
-                hoverStrength={0.7}
-                strands={6}
-                flares={0.65}
-                glow={0.9}
-                sparks={0.6}
-                particleCount={15000}
-                motion="rise"
-                particleShape="square"
-                depth={0.6}
-                sway={0.5}
-                twinkle={0.5}
-                haze={0.7}
-                dustSpeed={1}
-                speed={1}
-                intro
-                paused={still}
-              />
-            </Suspense>
-          )}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-center [text-shadow:0_0_10px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.7)]">
-            <div>
-              <div className={`num text-[3.5rem] font-semibold leading-none tracking-tight text-white ${busy ? 'ai-shimmer ai-shimmer-dark' : ''}`}>{v.score ?? '–'}</div>
-              <div className={`mt-1.5 text-[0.9375rem] font-medium text-white/85 ${busy ? 'ai-shimmer ai-shimmer-dark' : ''}`}>{busy ? 'Reading your day…' : v.word}</div>
-            </div>
-          </div>
+        <div className="mt-1 flex items-baseline gap-3" role="img" aria-busy={busy} aria-label={busy ? 'The AI is working out your score' : v.score === null ? 'No overall score yet' : `Overall score ${v.score}, ${v.word}`}>
+          <span aria-hidden="true" className={`num text-[3rem] font-semibold leading-none tracking-tight text-ink ${busy ? 'ai-shimmer ai-shimmer-light' : ''}`}>{v.score ?? '–'}</span>
+          <span aria-hidden="true" className={`text-[1.0625rem] text-ink-2 ${busy ? 'ai-shimmer ai-shimmer-light' : ''}`}>{busy ? 'Reading your day…' : v.word}</span>
         </div>
 
         {v.parts.length > 0 ? (

@@ -117,10 +117,10 @@ describe('Home Timeline: the days', () => {
 
   it('rings each dot red, amber or green by how the day went, and says the same in words', () => {
     setup()
-    expect(colour(row(11, 6))).toContain('var(--good-text) 100%') // everything met: green
-    expect(colour(row(11, 5))).toContain('var(--good-text) 0%') // half: amber
-    expect(colour(row(11, 1))).toContain('var(--warn-ui) 40%') // a fifth of it: still mostly red
-    expect(colour(row(11, 1))).toContain('var(--critical)')
+    expect(colour(row(11, 6))).toContain('var(--success) 100%') // everything met: green
+    expect(colour(row(11, 5))).toContain('var(--success) 0%') // half: amber
+    expect(colour(row(11, 1))).toContain('var(--warning) 40%') // a fifth of it: still mostly red
+    expect(colour(row(11, 1))).toContain('var(--danger)')
     expect(colour(row(11, 4))).toContain('var(--edge)') // nothing to judge by: neutral
     expect(colour(quiet(11, 3))).toContain('var(--edge)')
 
@@ -134,8 +134,8 @@ describe('Home Timeline: the days', () => {
     expect(scaleBox).toHaveTextContent('A lighter day')
     expect(scaleBox).toHaveTextContent('On track')
     const scale = screen.getByTestId('day-scale').getAttribute('style')!
-    expect(scale).toContain('var(--critical)')
-    expect(scale).toContain('var(--good-text)')
+    expect(scale).toContain('var(--danger)')
+    expect(scale).toContain('var(--success)')
   })
 
   it('writes every figure out beside its bar: steps, sleep, meals, water and resting heart rate', () => {
@@ -154,7 +154,7 @@ describe('Home Timeline: the days', () => {
     expect(row(11, 4)).not.toHaveTextContent('Steps')
     expect(row(11, 4)).not.toHaveTextContent('Sleep')
     // The bars are filled as far as the share of the goal.
-    const bar = (li: HTMLElement, name: string) => (li.querySelector(`[data-measure="${name}"] .wake-slider`) as HTMLElement).dataset.value
+    const bar = (li: HTMLElement, name: string) => (li.querySelector(`[data-measure="${name}"] [data-bar]`) as HTMLElement).dataset.value
     expect(bar(row(11, 6), 'Steps')).toBe('100')
     expect(bar(row(11, 5), 'Steps')).toBe('50')
     expect(bar(row(11, 4), 'Meals')).toBe('30')
@@ -184,8 +184,8 @@ describe('Home Timeline: the days', () => {
     const segs = document.querySelectorAll('[data-seg]')
     expect(segs.length).toBeGreaterThan(5)
     const first = row(11, 6).querySelector('[data-seg]') as HTMLElement
-    expect(first.getAttribute('style')).toContain('--from: color-mix(in oklab, var(--good-text) 100%, var(--warn-ui))')
-    expect(first.getAttribute('style')).toContain('--to: color-mix(in oklab, var(--good-text) 0%, var(--warn-ui))')
+    expect(first.getAttribute('style')).toContain('--from: color-mix(in oklab, var(--success) 100%, var(--warning))')
+    expect(first.getAttribute('style')).toContain('--to: color-mix(in oklab, var(--success) 0%, var(--warning))')
     // Scrolling lights the dots, as on the Money Timeline: the hook marks each dot and each stretch.
     expect(dot(row(11, 6)).getAttribute('data-lit')).not.toBeNull()
   })
@@ -232,10 +232,10 @@ describe('Home Timeline: earlier days', () => {
 describe('the Timeline rules', () => {
   it('colours a score red to amber below half and amber to green above, grey with no score', () => {
     expect(colourOf(null)).toBe('var(--edge)')
-    expect(colourOf(0)).toBe('color-mix(in oklab, var(--warn-ui) 0%, var(--critical))')
-    expect(colourOf(0.25)).toBe('color-mix(in oklab, var(--warn-ui) 50%, var(--critical))')
-    expect(colourOf(0.5)).toBe('color-mix(in oklab, var(--good-text) 0%, var(--warn-ui))')
-    expect(colourOf(1)).toBe('color-mix(in oklab, var(--good-text) 100%, var(--warn-ui))')
+    expect(colourOf(0)).toBe('color-mix(in oklab, var(--warning) 0%, var(--danger))')
+    expect(colourOf(0.25)).toBe('color-mix(in oklab, var(--warning) 50%, var(--danger))')
+    expect(colourOf(0.5)).toBe('color-mix(in oklab, var(--success) 0%, var(--warning))')
+    expect(colourOf(1)).toBe('color-mix(in oklab, var(--success) 100%, var(--warning))')
   })
 
   it('has a word for each stretch of the scale', () => {

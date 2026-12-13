@@ -20,11 +20,11 @@ const draw = (switchOnly = false, onScan?: () => void, current: TabId = 'today',
   )
 
 describe('HealthBottomNav', () => {
-  it('has Home, Vitals, Coach and More', () => {
+  it('has Home, Vitals, Activity, Coach and More', () => {
     draw()
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.getAllByRole('tab').map((t) => t.getAttribute('data-tabs-value'))).toEqual(['today', 'vitals', 'ai', 'more'])
-    expect(nav.getAllByRole('tab').map((t) => t.textContent?.slice(0, t.textContent.length / 2))).toEqual(['Home', 'Vitals', 'Coach', 'More'])
+    expect(nav.getAllByRole('tab').map((t) => t.getAttribute('data-tabs-value'))).toEqual(['today', 'vitals', 'journal', 'ai', 'more'])
+    expect(nav.getAllByRole('tab').map((t) => t.textContent?.slice(0, t.textContent.length / 2))).toEqual(['Home', 'Vitals', 'Activity', 'Coach', 'More'])
     expect(nav.queryByRole('button', { name: /Switch to/ })).toBeNull()
   })
 
@@ -61,7 +61,7 @@ describe('HealthBottomNav', () => {
     const onSelect = vi.fn()
     draw(true, undefined, 'today', onSelect)
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.getAllByRole('tab').map(t => t.getAttribute('data-tabs-value'))).toEqual(['today', 'more'])
+    expect(nav.getAllByRole('tab').map(t => t.getAttribute('data-tabs-value'))).toEqual(['today', 'journal', 'more'])
     fireEvent.click(nav.getByRole('tab', { name: 'More' }))
     expect(onSelect).toHaveBeenCalledWith('more')
   })

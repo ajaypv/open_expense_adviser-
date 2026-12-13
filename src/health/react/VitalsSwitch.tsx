@@ -4,9 +4,9 @@ import { HealthIcon } from '../ui/HealthIcon'
 import type { IconName } from '../ui/icons'
 
 const OPTIONS: { id: TabId; label: string; icon: IconName }[] = [
-  { id: 'heart', label: 'Heart', icon: 'heart' },
+  { id: 'heart', label: 'Recovery', icon: 'heart' },
   { id: 'sleep', label: 'Sleep', icon: 'moon' },
-  { id: 'activity', label: 'Activity', icon: 'activity' },
+  { id: 'activity', label: 'Strain', icon: 'activity' },
 ]
 
 /**
@@ -15,7 +15,7 @@ const OPTIONS: { id: TabId; label: string; icon: IconName }[] = [
  */
 export function VitalsSwitch({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => void }) {
   return (
-    <div role="group" aria-label="Heart, sleep or activity" className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1 shadow-[inset_0_0_0_1px_var(--ring)]">
+    <div role="group" aria-label="Recovery, sleep or strain" className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1 shadow-[inset_0_0_0_1px_var(--ring)]">
       {OPTIONS.map((o) => {
         const on = o.id === tab
         return (

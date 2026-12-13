@@ -1,4 +1,6 @@
 import { HeaderActions } from './ScreenBar'
+import { PlaceChip } from './PlaceChip'
+import { useMoneySky } from './skyPref'
 
 let dateFormat: Intl.DateTimeFormat | undefined
 
@@ -20,6 +22,7 @@ export function greetingFor(now: Date): string {
  * rather than being part of the title.
  */
 export function HomeHeader({ today }: Props) {
+  const moneySky = useMoneySky()
   const date = (dateFormat ??= new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })).format(today)
   return (
     <header className="flex items-center justify-between gap-3 pt-3">
@@ -28,7 +31,10 @@ export function HomeHeader({ today }: Props) {
           <span className="sr-only">Home. </span>
           {greetingFor(today)}
         </h1>
-        <p className="truncate text-sm text-ink-2">{date}</p>
+        <div className="mt-0.5 flex min-w-0 items-center gap-2">
+          <p className="truncate text-sm text-ink-2">{date}</p>
+          <PlaceChip on={moneySky} />
+        </div>
       </div>
       <HeaderActions />
     </header>

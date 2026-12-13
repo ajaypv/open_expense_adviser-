@@ -37,21 +37,23 @@ export function HomeSkeleton() {
         <time className="mt-1 block text-[0.9375rem] text-ink-2">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</time>
       </header>
       <div aria-hidden="true" className={'h-48 rounded-3xl bg-surface-2/60 ' + pulse} />
-      <section className="rounded-3xl bg-surface-2 p-5">
-        <p className="text-ink-2">How you are doing</p>
-        <div aria-hidden="true" className={'mt-2 h-7 w-40 rounded-lg bg-surface/70 ' + pulse} />
-        {ROWS.map(({ name, Icon }) => (
-          <div key={name} className="mt-6">
-            <div className="flex items-center gap-3">
-              <span className="flex size-12 items-center justify-center rounded-full bg-surface/70 text-ink"><Icon className="size-5" /></span>
-              <span className="flex-1 text-lg text-ink">{name}</span>
-              <span aria-hidden="true" className={'h-5 w-16 rounded-md bg-surface/70 ' + pulse} />
-            </div>
-            <div aria-hidden="true" className={'mt-4 flex gap-1 ' + pulse}>
-              {Array.from({ length: 28 }, (_, i) => <span key={i} className="h-3 flex-1 rounded-full bg-surface/70" />)}
-            </div>
+      <section aria-label="Today" className="rounded-3xl bg-surface-2 p-5">
+        <p className="text-[1.375rem] font-medium text-ink">Today</p>
+        <div className="mt-3 flex items-center gap-4">
+          <div aria-hidden="true" className={'size-[8.5rem] shrink-0 rounded-full bg-surface/70 ' + pulse} />
+          <div className="grid min-w-0 flex-1 gap-3">
+            {ROWS.map(({ name, Icon }) => (
+              <div key={name}>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-surface/70 text-ink"><Icon className="size-3.5" /></span>
+                  <span className="flex-1 text-[0.9375rem] text-ink">{name}</span>
+                  <span aria-hidden="true" className={'h-4 w-8 rounded-md bg-surface/70 ' + pulse} />
+                </div>
+                <div aria-hidden="true" className={'mt-2 h-1.5 rounded-full bg-surface/70 ' + pulse} />
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
       </section>
       {order.map((k) => (
         <section key={k} className="rounded-3xl bg-surface-2 p-4">
