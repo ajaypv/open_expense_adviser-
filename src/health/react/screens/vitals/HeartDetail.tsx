@@ -10,6 +10,10 @@ import { DetailBlock, DetailHead, DetailLine } from '../../kit/detail'
 import { RaysBackdrop } from '../../kit/RaysBackdrop'
 import { CURRENT_WINDOW_MS, useCurrentHeart } from '../../kit/useCurrentHeart'
 import { HButton } from '../../ui'
+import { Switch } from '../more/common'
+import { toast } from '../../../core/notify'
+import { errText } from '../../../core/util'
+import { connectSensor, disconnectSensor, lastSensor, liveAvailable, setHeartbeatHaptics, useHeartbeatHaptics, useLiveSensor } from '../../../core/liveSensor'
 import { HourlyLine } from './DayCharts'
 
 const fmt = (id: string, v: number) => METRICS.find((m) => m.id === id)?.format(v) ?? String(Math.round(v))
@@ -42,7 +46,13 @@ export function HeartDetail({ data: d }: { data: AppData }) {
 
   const restingNow = resting?.latest?.value ?? resting?.avg
   // The heart rate now: the newest reading Health Connect has (looked at again every 20 seconds), or the one read with the page's data if that is newer.
-  const { heart: seen, now } = useCurrentHeart()
+  const { heart: seen0, now: now0 } = useCurrentHeart()
+  // A Bluetooth sensor, when one is connected, is the live reading: second by second, no waiting for Health Connect.
+  const sensor = useLiveSensor()
+  const beatOn = useHeartbeatHaptics()
+  const sensorLive = sensor.status === 'live' && sensor.bpm !== null
+  const seen = sensorLive ? { bpm: sensor.bpm!, at: sensor.at } : seen0
+  const now = sensorLive ? Math.max(now0, sensor.at) : now0
   const read = hr?.latest ? { bpm: Math.round(hr.latest.value), at: new Date(hr.latest.at).getTime() } : null
   const newest = [seen, read].filter((x): x is { bpm: number; at: number } => !!x && Number.isFinite(x.at) && Date.now() - x.at <= CURRENT_WINDOW_MS).sort((a, b) => b.at - a.at)[0] ?? null
   const main = newest?.bpm ?? restingNow ?? hr?.latest?.value
@@ -68,6 +78,15 @@ export function HeartDetail({ data: d }: { data: AppData }) {
   const st = d.stress ? (d.days === 1 ? (d.stress.now?.score ?? d.stress.today) : d.stress.today) : null
   if (main === undefined && !hasHourly && !today.length && !readings.length && st === null) return null
 
+  const goLive = async () => {
+    const last = lastSensor()
+    if (!last) return toast('Set up your sensor once in More, under Meditation.')
+    try {
+      await connectSensor(last.id, last.name)
+    } catch (e) {
+      toast(`Could not connect. ${errText(e)}`)
+    }
+  }
   const beat = main !== undefined ? Math.min(1.5, Math.max(0.5, 60 / main)) : 1
   const rest = vs.get('resting')
 
@@ -79,7 +98,7 @@ export function HeartDetail({ data: d }: { data: AppData }) {
         <h4 className="text-[1.375rem] font-medium leading-tight text-ink">{newest ? 'Heart rate now' : restingNow != null ? 'Resting heart rate' : 'Heart rate'}</h4>
         <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-ink-2">
           <HealthIcon name="heart" size={16} />
-          <span>{newest ? `${agoText(newest.at, Math.max(now, newest.at))}${restingNow != null ? ` · resting ${Math.round(restingNow)}` : ''}` : restingNow != null ? (usual(rest) ?? 'Latest reading') : 'Latest reading'}</span>
+          <span>{sensorLive ? `Live from ${sensor.name ?? 'your sensor'}${restingNow != null ? ` · resting ${Math.round(restingNow)}` : ''}` : newest ? `${agoText(newest.at, Math.max(now, newest.at))}${restingNow != null ? ` · resting ${Math.round(restingNow)}` : ''}` : restingNow != null ? (usual(rest) ?? 'Latest reading') : 'Latest reading'}</span>
         </p>
 
         {main !== undefined && (
@@ -98,6 +117,19 @@ export function HeartDetail({ data: d }: { data: AppData }) {
               <b className="num block text-[3.5rem] font-medium leading-none tracking-[-0.02em] text-[var(--h-heart)]">{Math.round(main)}</b>
               <span className="mt-1 block text-[0.9375rem] text-ink-2">beats a minute</span>
             </span>
+          </div>
+        )}
+
+        {liveAvailable() && (
+          <div className="mx-auto -mt-2 mb-2 flex max-w-sm flex-col gap-2">
+            {sensorLive || sensor.status === 'connecting' ? (
+              <>
+                <Switch label="Feel my heartbeat" detail="The phone taps with each beat, in time with the live heart rate." checked={beatOn} onChange={setHeartbeatHaptics} />
+                <HButton tone="soft" onClick={() => void disconnectSensor()}>{sensor.status === 'connecting' ? 'Connecting… cancel' : 'Stop live'}</HButton>
+              </>
+            ) : (
+              <HButton tone="soft" onClick={() => void goLive()}>{sensor.status === 'lost' ? 'Sensor lost. Reconnect live' : 'Go live with my sensor'}</HButton>
+            )}
           </div>
         )}
 

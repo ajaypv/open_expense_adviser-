@@ -9,7 +9,11 @@ export interface SensorFound {
   id: string
   name: string
   rssi: number | null
+  /** Offers the heart rate service, or has the name of a band, watch or strap that usually does. The rest are other things nearby. */
+  likely: boolean
 }
+
+const LIKELY = /fit ?3|galaxy|polar|garmin|wahoo|coospo|magene|scosche|suunto|amazfit|mi (smart )?band|huawei|honor|whoop|hrm|heart|\bhr\b|band|watch/i
 
 export interface SensorLink {
   /** Stops listening and lets go of the sensor. */
@@ -48,13 +52,16 @@ export async function readyForSensor(): Promise<void> {
 }
 
 /** Looks for sensors that offer the heart rate service for `seconds`, calling `onFound` for each new one (and for ones already connected to the phone). */
-export async function findSensors(onFound: (s: SensorFound) => void, seconds = 12): Promise<() => Promise<void>> {
+export async function findSensors(onFound: (s: SensorFound) => void, seconds = 15): Promise<() => Promise<void>> {
   const b = await plugin()
   const seen = new Set<string>()
-  const add = (id: string, name: string | null, rssi?: number) => {
+  const add = (id: string, name: string | null, rssi?: number, uuids?: string[]) => {
     if (seen.has(id)) return
+    const hasService = !!uuids?.some((u) => /180d/i.test(u))
+    const label = name?.trim()
+    if (!label && !hasService) return
     seen.add(id)
-    onFound({ id, name: name?.trim() || 'Heart rate sensor', rssi: rssi ?? null })
+    onFound({ id, name: label || 'Heart rate sensor', rssi: rssi ?? null, likely: hasService || (!!label && LIKELY.test(label)) })
   }
   try {
     const { devices } = await b.getConnectedDevices()
@@ -63,9 +70,10 @@ export async function findSensors(onFound: (s: SensorFound) => void, seconds = 1
     /* some versions have none connected to list */
   }
   const handle: PluginListenerHandle = await b.addListener('deviceScanned', ({ device }) => {
-    add(device.deviceId, device.name, device.rssi)
+    add(device.deviceId, device.name, device.rssi, device.serviceUuids)
   })
-  await b.startScan({ services: [SERVICE], timeout: seconds * 1000, allowDuplicates: false })
+  // No service filter: bands such as the Galaxy Fit3 do not put the heart rate service in what they advertise, only their name.
+  await b.startScan({ timeout: seconds * 1000, allowDuplicates: false })
   return async () => {
     await handle.remove().catch(() => undefined)
     await b.stopScan().catch(() => undefined)
