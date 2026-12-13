@@ -68,6 +68,7 @@ import { ToastProvider, useToast } from './ui/toast'
 import { AppModeProvider, useAppMode } from './ui/appMode'
 import { useGestureToSwitch } from './ui/gestures'
 import { Intro } from './ui/Intro'
+import { MoneySky } from './ui/MoneySky'
 import { Welcome } from './ui/Welcome'
 import { WhatsNew } from './ui/WhatsNew'
 
@@ -618,9 +619,10 @@ function Shell({ onReady }: StartupProps) {
       <PwaBanner pwa={pwa} />
 
       <main
-        className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
         style={{ viewTransitionName: 'tab' }}
       >
+        {tab !== 'map' && <MoneySky />}
         {tab === 'home' && (
           <Home
             ledger={ledger}
@@ -735,7 +737,7 @@ function Shell({ onReady }: StartupProps) {
       <GoalMoneySheet key={`money-${moneySheet.n}`} open={moneySheet.open} goal={moneySheet.goal} currency={ledger.currency} onClose={closeMoneySheet} />
 
       {/* The branded welcome and optional notification setup come before the three questions. */}
-      <Intro open={notice === 'welcome' && introSeen === false} onDone={() => void markIntroSeen()} theme={theme.pref} onTheme={theme.setPref} />
+      <Intro open={notice === 'welcome' && introSeen === false} onDone={() => void markIntroSeen()} theme={theme.pref} onTheme={theme.setPref} palette={theme.palette} onPalette={theme.setPalette} />
       <Welcome open={notice === 'welcome' && introSeen === true} currency={ledger.currency} accounts={ledger.accounts} />
       <WhatsNew open={notice === 'whats-new' || whatsNewByHand} onClose={closeWhatsNew} />
       <AutoLogSheet

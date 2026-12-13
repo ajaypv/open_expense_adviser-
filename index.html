@@ -31,10 +31,10 @@
         --launch-fade-ease: ease-in-out;
         /* Brand colors; the theme changes only the starting background and wordmark. */
         --launch-bg: #f2f1ed;
-        --launch-ink: #173f35;
-        --launch-primary: #173f35;
-        --launch-secondary: #376b56;
-        --launch-glow: #a5c4aa;
+        --launch-ink: #111111;
+        --launch-primary: #111111;
+        --launch-secondary: #555555;
+        --launch-glow: #cfcdc6;
         --launch-logo: #f4f1e8;
         position: fixed;
         inset: 0;
@@ -107,9 +107,9 @@
       .launch-screen[data-mode="short"] .launch-bloom { display: none; }
       .launch-screen[data-mode="short"] :is(.launch-emblem, .launch-mark, .launch-name) { animation: none; }
       .launch-screen[data-mode="short"][data-phase="fade"] { animation-duration: var(--launch-short); }
-      [data-theme="dark"] .launch-screen { --launch-bg: #121314; --launch-ink: #f4f1e8; }
+      [data-theme="dark"] .launch-screen { --launch-bg: #121314; --launch-ink: #f4f1e8; --launch-primary: #f4f1e8; --launch-secondary: #9a978f; --launch-glow: #3a3a38; --launch-logo: #121314; }
       @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) .launch-screen { --launch-bg: #121314; --launch-ink: #f4f1e8; }
+        :root:not([data-theme="light"]) .launch-screen { --launch-bg: #121314; --launch-ink: #f4f1e8; --launch-primary: #f4f1e8; --launch-secondary: #9a978f; --launch-glow: #3a3a38; --launch-logo: #121314; }
       }
       @keyframes launch-reveal {
         from { opacity: 0; transform: translateY(8px) scale(0.78); }

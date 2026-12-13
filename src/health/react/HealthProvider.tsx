@@ -44,6 +44,8 @@ export interface HealthApi {
   connect: () => Promise<void>
   /** Reads everything again. */
   refresh: () => Promise<void>
+  /** Looks again at whether Health Connect is installed and allowed (after the person installed it or switched access on). */
+  recheck: () => Promise<void>
   /** Counts up when what is shown by the health screens should be drawn again (a meal was added, a place was named). */
   version: number
   demo: boolean
@@ -144,6 +146,24 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     void loadAll()
   }, [loadAll])
 
+  const statusRef = useRef(status)
+  statusRef.current = status
+  const recheck = useCallback(async () => {
+    try {
+      const availability = await Health.isAvailable()
+      if (!availability.available) {
+        setStatus('unavailable')
+        setMessage(availability.reason ?? 'Health Connect is not available on this device.')
+        return
+      }
+      const result = await Health.checkAuthorization({ read: READ_TYPES, write: [] })
+      await afterAuth(result.readAuthorized)
+    } catch (e) {
+      setStatus('error')
+      setMessage(errText(e))
+    }
+  }, [afterAuth])
+
   // Start: is Health Connect there, and was access already given on an earlier run?
   useEffect(() => {
     let cancelled = false
@@ -195,7 +215,12 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     let handle: { remove: () => Promise<void> } | undefined
     let gone = false
     CapApp.addListener('appStateChange', ({ isActive }) => {
-      if (!isActive || !app.data) return
+      if (!isActive) return
+      // Back from the Play Store or from Health Connect's settings with nothing read yet: look again.
+      if (!app.data) {
+        if (statusRef.current === 'unavailable' || statusRef.current === 'needs-access') void recheck()
+        return
+      }
       void (async () => {
         try {
           const result = await Health.checkAuthorization({ read: READ_TYPES, write: [] })
@@ -207,7 +232,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       })()
     }).then((h) => { if (gone) void h.remove(); else handle = h }).catch(() => { /* not available in a browser */ })
     return () => { gone = true; void handle?.remove() }
-  }, [afterAuth, loadAll])
+  }, [afterAuth, loadAll, recheck])
 
   // While the app is open and in front, read again now and then so the steps, distance and rings follow the watch.
   useEffect(() => {
@@ -225,8 +250,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   }, [version])
 
   const api = useMemo<HealthApi>(
-    () => ({ status, message, data, days, setDays, connect, refresh, version, demo: DEMO }),
-    [status, message, data, days, setDays, connect, refresh, version],
+    () => ({ status, message, data, days, setDays, connect, refresh, recheck, version, demo: DEMO }),
+    [status, message, data, days, setDays, connect, refresh, recheck, version],
   )
   return <HealthContext.Provider value={api}>{children}</HealthContext.Provider>
 }

@@ -16,6 +16,7 @@ import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
 import { VitalsSwitch } from './VitalsSwitch'
+import { HealthSky } from '../../ui/MoneySky'
 import { HealthNotice, HomeSkeleton, HomeTabsGhost } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { RefreshButton } from '../../components/motion/refresh-button'
@@ -82,8 +83,9 @@ function HealthShell({ onReady }: Props) {
     <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
-        className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
+        <HealthSky />
         <header className="flex items-center justify-between gap-3 pt-3">
           {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
           {tab === 'today' && !health.data && (health.status === 'starting' || health.status === 'syncing') ? (

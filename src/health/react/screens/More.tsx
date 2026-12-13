@@ -27,6 +27,7 @@ import { DoseMonth } from './more/DoseMonth'
 import { MedicineFolder } from './more/MedicineFolder'
 import { RemindersCard } from './more/Reminders'
 import { Small, Switch } from './more/common'
+import { setHealthSky, useHealthSky } from '../../../ui/skyPref'
 import { GestureControls } from '../../../screens/settings/GestureSection'
 import { ensurePlaces, useMinute } from './more/placesInit'
 
@@ -77,6 +78,7 @@ export default function MoreScreen() {
   const { setMode } = useAppMode()
   const [haptic, setHaptic] = useState(() => haptics.enabled())
   const [sound, setSound] = useState(() => sounds.enabled())
+  const sky = useHealthSky()
   const now = useMinute()
 
   useEffect(() => registerRecordActions(openSheet), [openSheet])
@@ -158,6 +160,14 @@ export default function MoreScreen() {
                   setHaptic(v)
                   haptics.tap()
                 }}
+              />
+            </li>
+            <li className="py-1">
+              <Switch
+                label="Weather sky"
+                detail="A soft moving sky behind the top, from the weather where you are"
+                checked={sky}
+                onChange={setHealthSky}
               />
             </li>
             <li className="py-1">

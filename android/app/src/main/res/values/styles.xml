@@ -20,6 +20,6 @@
         <item name="android:background">@drawable/splash</item>
         <!-- Android 12 and later draw the start-up screen from these, not from the picture above. -->
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_12</item>
     </style>
 </resources>

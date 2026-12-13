@@ -1,4 +1,4 @@
-import { createContext, startTransition, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEMO } from '../health/core/util'
 
 /**
@@ -9,6 +9,48 @@ export type AppMode = 'money' | 'health' | 'connect'
 export const MODES: AppMode[] = ['money', 'health', 'connect']
 
 const KEY = 'app.mode'
+const PARTS_KEY = 'app.parts'
+
+/**
+ * Which of the three the person uses. Money is always on (it is the app's base); Health and Connect can be turned off, at the start or in Settings,
+ * and then drop out of the switch, the swipe along the bottom bar and the gesture. Everyone who had the app before has all three.
+ */
+let parts: AppMode[] = readParts()
+const listeners = new Set<() => void>()
+
+function readParts(): AppMode[] {
+  try {
+    const raw = localStorage.getItem(PARTS_KEY)
+    if (!raw) return MODES
+    const list = JSON.parse(raw) as string[]
+    return MODES.filter((m) => m === 'money' || list.includes(m))
+  } catch {
+    return MODES
+  }
+}
+export const enabledModes = (): AppMode[] => parts
+
+export function setModeEnabled(mode: AppMode, on: boolean) {
+  if (mode === 'money') return
+  const next = MODES.filter((m) => m === 'money' || (m === mode ? on : parts.includes(m)))
+  parts = next
+  try {
+    localStorage.setItem(PARTS_KEY, JSON.stringify(next))
+  } catch {
+    /* storage blocked: the choice lasts until the app is closed */
+  }
+  listeners.forEach((l) => l())
+}
+
+export function useEnabledModes(): AppMode[] {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => parts,
+  )
+}
 
 function saved(): AppMode {
   // `?demo` (development only) is for previewing Health with its made-up data, so it opens there.
@@ -37,7 +79,7 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef(mode)
   const setMode = useCallback((next: AppMode) => {
     const from = modeRef.current
-    if (next === from) return
+    if (next === from || !parts.includes(next)) return
     modeRef.current = next
     // The new side fades and slides in a little, in the direction of the switch (Money, Health, Connect, or back). That is a short animation of the new
     // screen alone: a page-wide view transition, which photographs the old and the new screen whole, made a switch take about three times as long.
@@ -53,6 +95,11 @@ export function AppModeProvider({ children }: { children: ReactNode }) {
     }
   }, [])
   // The movement that switches goes between Money and Health; from Connect it goes to Money.
+  // Turning off the side that is open sends the person back to Money.
+  const on = useEnabledModes()
+  useEffect(() => {
+    if (!on.includes(modeRef.current)) setMode('money')
+  }, [on, setMode])
   const toggle = useCallback(() => setMode(mode === 'money' ? 'health' : 'money'), [mode, setMode])
   const api = useMemo(() => ({ mode, setMode, toggle }), [mode, setMode, toggle])
   return <ModeContext.Provider value={api}>{children}</ModeContext.Provider>

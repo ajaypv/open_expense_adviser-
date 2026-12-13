@@ -1,7 +1,12 @@
 import { Footprints, Heart, Moon } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { Health } from '../data/health'
+import { toast } from '../core/notify'
 import { HButton, HCard } from './ui'
 import { useHealth } from './HealthProvider'
 import { HOME_PARTS, homeOrder, useHomeLayout, type HomeKey } from './screens/home/homeLayout'
+
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata'
 
 const TALL: Partial<Record<HomeKey, string>> = { rings: 'h-56', pager: 'h-40', vitality: 'h-44', week: 'h-36', upnext: 'h-32' }
 
@@ -71,13 +76,36 @@ export function HealthNotice() {
       </div>
     )
   }
-  if (health.status === 'unavailable') return <Notice title="Health Connect is not available" text={health.message} />
+  if (health.status === 'unavailable') {
+    // The phone's own Health Connect is missing or old (Android 13 and lower keep it in Google Play; 14 and up have it built in and updated by Play).
+    const needsApp = /install|update/i.test(health.message)
+    if (needsApp && Capacitor.isNativePlatform()) {
+      return (
+        <Notice
+          title="Install Health Connect"
+          text="Health Connect is the free Google app that keeps your steps, sleep and heart rate in one place on this phone. Install or update it, then come back: this page checks again by itself."
+          action={
+            <div className="flex flex-wrap gap-2">
+              <HButton onClick={() => window.open(PLAY_URL, '_blank', 'noopener')}>Get Health Connect</HButton>
+              <HButton tone="soft" onClick={() => void health.recheck()}>I installed it</HButton>
+            </div>
+          }
+        />
+      )
+    }
+    return <Notice title="Health Connect is not available" text={health.message} />
+  }
   if (health.status === 'needs-access') {
     return (
       <Notice
         title="Connect Health Connect"
-        text="Allow the app to read your steps, heart rate, sleep and workouts. Everything stays on this phone."
-        action={<HButton onClick={() => void health.connect()}>Connect</HButton>}
+        text="Health Connect is installed. Allow the app to read your steps, heart rate, sleep and workouts: tap Allow and switch the data on. Everything stays on this phone. If the prompt does not appear, turn it on in Health Connect's own settings under App permissions."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <HButton onClick={() => void health.connect()}>Allow access</HButton>
+            <HButton tone="soft" onClick={() => void Health.openHealthConnectSettings().catch(() => toast('Open Health Connect from your phone settings.'))}>Open Health Connect</HButton>
+          </div>
+        }
       />
     )
   }

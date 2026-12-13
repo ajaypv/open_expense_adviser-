@@ -1,6 +1,6 @@
 import { useCallback, useRef, type MouseEvent, type TouchEvent } from 'react'
 import { haptics } from '../health/core/haptics'
-import { MODES, useAppMode } from './appMode'
+import { useAppMode, useEnabledModes } from './appMode'
 
 /** How far a finger must travel along a bar, and how much more sideways than up or down, for it to count as a swipe. */
 export const SWIPE_MIN = 40
@@ -62,13 +62,14 @@ export function useBarSwipe(onSwipe?: (direction: SwipeDirection) => void) {
  */
 export function useAppSwipe() {
   const { mode, setMode } = useAppMode()
+  const modes = useEnabledModes()
   return useCallback(
     (direction: SwipeDirection) => {
-      const next = MODES[MODES.indexOf(mode) + (direction === 'left' ? 1 : -1)]
+      const next = modes[modes.indexOf(mode) + (direction === 'left' ? 1 : -1)]
       if (!next) return
       haptics.select()
       setMode(next)
     },
-    [mode, setMode],
+    [mode, modes, setMode],
   )
 }

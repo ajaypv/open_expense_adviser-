@@ -1609,8 +1609,8 @@ html[data-mode-dir='backward'] .mode-root {
   position: absolute;
   inset: -2rem;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 32% 42%, color-mix(in oklab, var(--s3) 18%, transparent), transparent 62%),
-    radial-gradient(ellipse at 70% 65%, color-mix(in oklab, var(--s4) 14%, transparent), transparent 60%);
+  background: radial-gradient(ellipse at 32% 42%, rgb(40 121 254 / 0.22), transparent 62%),
+    radial-gradient(ellipse at 70% 65%, rgb(61 220 151 / 0.16), transparent 60%);
   animation: intro-bloom 1.4s ease-out both;
 }
 .intro-eyebrow {

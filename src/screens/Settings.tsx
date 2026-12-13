@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
 import { ScreenBar } from '../ui/ScreenBar'
+import { AppParts, OpenSourceNote } from '../ui/AppParts'
 import { useDisplay } from '../data/display'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getSuggestionPlacement } from '../data/preferences'
@@ -148,6 +149,15 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
 
       {/* Light or dark, the size of the text, hiding amounts and the way numbers are written: the settings that are reached for most, on the page itself. */}
       <DisplaySection part="basics" theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />
+
+      {/* Which parts of the app are in use, and where the code is. */}
+      <section aria-label="Parts of the app" className="mt-6">
+        <h2 className="px-1 text-[0.9375rem] font-medium text-ink-2">Parts of the app</h2>
+        <div className="mt-2">
+          <AppParts />
+        </div>
+        <OpenSourceNote className="mt-3 px-1" />
+      </section>
 
       <nav aria-label="Settings pages">
         {GROUPS.map((g) => (

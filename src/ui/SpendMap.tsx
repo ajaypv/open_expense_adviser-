@@ -111,7 +111,7 @@ export function SpendMap({
           minZoom: 2,
           maxZoom: 18,
           attributionControl: false,
-          cooperativeGestures: !page,
+          cooperativeGestures: false,
           pitchWithRotate: false,
           dragRotate: false,
           fadeDuration: 120,

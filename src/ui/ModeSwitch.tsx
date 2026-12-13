@@ -2,7 +2,7 @@ import { HeartPulse, Users, Wallet } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
-import { useAppMode, type AppMode } from './appMode'
+import { useAppMode, useEnabledModes, type AppMode } from './appMode'
 
 /**
  * Money, Health or Connect: a small switch for the top right corner of every screen, in both halves of the app. It is beUI's Tabs as a segment with
@@ -11,6 +11,9 @@ import { useAppMode, type AppMode } from './appMode'
  */
 export function ModeSwitch() {
   const { mode, setMode } = useAppMode()
+  const on = useEnabledModes()
+  // Only Money is on: there is nothing to switch to.
+  if (on.length < 2) return null
   return (
     <Tabs<AppMode>
       className="ai-scope shrink-0"
@@ -23,15 +26,15 @@ export function ModeSwitch() {
       }}
     >
       <TabsList aria-label="Money, Health or Connect" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
-        <TabsTrigger value="money" aria-label="Money" title="Money" className="min-h-10 px-3">
+        {on.includes('money') && <TabsTrigger value="money" aria-label="Money" title="Money" className="min-h-10 px-3">
           <Wallet size={17} aria-hidden="true" />
-        </TabsTrigger>
-        <TabsTrigger value="health" aria-label="Health" title="Health" className="min-h-10 px-3">
+        </TabsTrigger>}
+        {on.includes('health') && <TabsTrigger value="health" aria-label="Health" title="Health" className="min-h-10 px-3">
           <HeartPulse size={17} aria-hidden="true" />
-        </TabsTrigger>
-        <TabsTrigger value="connect" aria-label="Connect" title="Connect" className="min-h-10 px-3">
+        </TabsTrigger>}
+        {on.includes('connect') && <TabsTrigger value="connect" aria-label="Connect" title="Connect" className="min-h-10 px-3">
           <Users size={17} aria-hidden="true" />
-        </TabsTrigger>
+        </TabsTrigger>}
       </TabsList>
     </Tabs>
   )

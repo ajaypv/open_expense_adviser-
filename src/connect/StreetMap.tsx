@@ -89,7 +89,7 @@ export function StreetMap({ people, radius, focus, onPick, page = false, routes 
           minZoom: 11,
           maxZoom: 18,
           attributionControl: false,
-          cooperativeGestures: true,
+          cooperativeGestures: false,
           pitchWithRotate: false,
           dragRotate: false,
           fadeDuration: 120,

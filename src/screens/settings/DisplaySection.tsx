@@ -1,4 +1,5 @@
 import { setDisplay, useDisplay, type TextSize } from '../../data/display'
+import { setMoneySky, useMoneySky } from '../../ui/skyPref'
 import type { NumberFormat } from '../../db/money'
 import { DEFAULT_PALETTE, FLAT_PALETTES, fontStack, GLASS_PALETTES, PALETTES, type Palette, type PaletteId } from '../../theme/palettes'
 import type { ThemePref } from '../../theme/useTheme'
@@ -145,15 +146,54 @@ export function DisplaySection({
   palette = DEFAULT_PALETTE,
   onPalette = () => {},
   part = 'all',
+  compact = false,
 }: {
   theme: ThemePref
   onTheme: (t: ThemePref) => void
   palette?: PaletteId
   onPalette?: (p: PaletteId) => void
   part?: 'all' | 'theme' | 'basics'
+  /** Small swatches and one row for each choice, for the first-run screen. */
+  compact?: boolean
 }) {
   const display = useDisplay()
+  const sky = useMoneySky()
   const darkOnly = PALETTES.find((p) => p.id === palette)?.darkOnly ?? false
+  if (compact) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <Label icon="sun">Mode</Label>
+          <Segmented label="Mode" name="theme" value={theme} options={THEMES} onChange={onTheme} />
+          {darkOnly && <p className="mt-1.5 text-sm text-ink-2">{PALETTES.find((p) => p.id === palette)!.name} is always dark.</p>}
+        </div>
+        <div>
+          <Label icon="sliders">Colour theme</Label>
+          <div role="radiogroup" aria-label="Colour theme" className="grid grid-cols-4 gap-x-2 gap-y-3">
+            {PALETTES.map((p) => (
+              <label key={p.id} className="flex cursor-pointer flex-col items-center gap-1 text-center text-xs font-medium">
+                <input type="radio" name="palette" className="peer sr-only" checked={palette === p.id} onChange={() => onPalette(p.id)} />
+                <span data-palette={p.id} data-preview aria-hidden="true" className="relative flex size-12 items-center justify-center rounded-full bg-bg shadow-[0_0_0_1px_var(--line)] transition-shadow peer-checked:shadow-[0_0_0_2.5px_var(--ink)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
+                  <span className="size-5 rounded-full bg-btn" />
+                  <span className="absolute bottom-1.5 right-1.5 size-2 rounded-full" style={{ background: 'var(--accent)' }} />
+                </span>
+                <span className="leading-tight">{p.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Label icon="sliders">Text size</Label>
+          <Segmented label="Text size" name="text-size" value={display.textSize} options={TEXT_SIZES} onChange={(textSize) => setDisplay({ textSize })} />
+        </div>
+        <div>
+          <Label icon="swap">Number format</Label>
+          <Segmented label="Number format" name="number-format" value={display.numberFormat} options={NUMBER_FORMATS.map((n) => ({ id: n.id, label: n.id === 'auto' ? 'Device' : n.id === 'indian' ? 'Indian' : 'Intl.' }))} onChange={(numberFormat) => setDisplay({ numberFormat })} />
+        </div>
+        <Switch icon="eyeOff" label="Hide amounts" checked={display.privacy} onChange={(privacy) => setDisplay({ privacy })} />
+      </div>
+    )
+  }
   return (
     <>
       {part !== 'basics' && (
@@ -181,6 +221,14 @@ export function DisplaySection({
             <Segmented label="Text size" name="text-size" value={display.textSize} options={TEXT_SIZES} onChange={(textSize) => setDisplay({ textSize })} />
             <p className="mt-2 text-ink-2">The whole app follows this size.</p>
           </div>
+
+          <Switch
+            icon="sun"
+            label="Weather sky"
+            detail="A soft moving sky behind the top of Money, from the weather where you are, as in Connect. It looks up your area, rounded to about 1 km. Turn it off to keep it plain."
+            checked={sky}
+            onChange={setMoneySky}
+          />
 
           <Switch
             icon="eyeOff"
