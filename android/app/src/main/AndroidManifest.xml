@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -108,6 +108,10 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
+
+    <!-- Bluetooth heart rate sensor for meditation sessions. Not required: the app also works without Bluetooth LE. -->
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" tools:replace="android:required" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Where you were when you spent, only when you turn that on in Settings (the phone asks first). -->

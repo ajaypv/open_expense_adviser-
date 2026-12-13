@@ -32,6 +32,7 @@ import { WeatherQualityPicker } from '../../../ui/WeatherQualityPicker'
 import { GestureControls } from '../../../screens/settings/GestureSection'
 import { ensurePlaces, useMinute } from './more/placesInit'
 import { ScreenTimeCard } from './more/ScreenTime'
+import { MeditationCard } from './more/Meditation'
 import { VoiceRemindersCard } from './more/VoiceReminders'
 
 ensurePlaces()
@@ -100,6 +101,7 @@ export default function MoreScreen() {
   return (
     <div className="pb-24">
       <ScreenTimeCard />
+      <MeditationCard />
       <HSection title="Your records">
         <MedicineFolder now={now} />
         <DoseMonth now={now} />
