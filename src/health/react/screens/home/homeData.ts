@@ -56,13 +56,14 @@ export const homeUi = {
 
 // ---------- Overview or Timeline ----------
 
-export type HomeView = 'overview' | 'timeline' | 'next'
+export type { HomeView } from '../../../../ui/HomePager'
+import type { HomeView } from '../../../../ui/HomePager'
 const VIEW_KEY = 'h2ai.home.view'
 
 export function savedHomeView(): HomeView {
   try {
     const v = localStorage.getItem(VIEW_KEY)
-    return v === 'timeline' || v === 'next' ? v : 'overview'
+    return v === 'timeline' || v === 'next' || v === 'journal' ? v : 'overview'
   } catch {
     return 'overview'
   }

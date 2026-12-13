@@ -148,6 +148,18 @@ function summary(data: ExportData): string {
     }
   }
 
+  const journal = data.journal;
+  if (journal) {
+    const totals = [
+      `${journal.entries} ${journal.entries === 1 ? 'activity' : 'activities'}`,
+      `${fmtMinutes(journal.durationMinutes)} total`,
+      journal.distanceM === undefined ? '' : fmtDistance(journal.distanceM),
+      journal.steps === undefined ? '' : `${journal.steps.toLocaleString()} steps`,
+    ].filter(Boolean);
+    out.push('', `## Journal activity totals (last ${journal.rangeDays} ${journal.rangeDays === 1 ? 'day' : 'days'})`);
+    out.push(`- ${totals.join(' · ')}. ${journal.note}`);
+  }
+
   const fd = data.food;
   if (fd && fd.meals.length) {
     out.push('', '## Food log (meals I logged in the app)');

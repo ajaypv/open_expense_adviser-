@@ -54,6 +54,13 @@ function mount() {
 }
 
 describe('The More tab', () => {
+  it('opens Screen time without Health Connect and explains the browser limitation', () => {
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'View screen time' }))
+    expect(screen.getByText(/Available in the Android app. Browsers and iPhones/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide screen time' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('lists the places the app keeps things, and each opens its own page', () => {
     mount()
     expect(screen.getByText('Doses, reminders, injuries and conditions')).toBeInTheDocument()

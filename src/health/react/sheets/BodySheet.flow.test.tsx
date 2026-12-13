@@ -10,106 +10,69 @@ import BodySheet from './BodySheet'
 
 const viewer = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('../body/testViewer').makeFakeViewer> }))
 vi.mock('../../body/bodyViewer', async () => {
-  const { makeFakeViewer: make } = await import('../body/testViewer')
-  viewer.current = make()
+  const { makeFakeViewer } = await import('../body/testViewer')
+  viewer.current = makeFakeViewer()
   return { getBodyViewer: () => viewer.current }
 })
-
-const data = {
-  sleep: [],
-  workouts: [],
-  insights: { trends: { weight: [80, 79.5, null, 79] }, sleep: { score: 80 } },
-  denied: [],
-  empty: [],
-  problems: [],
-} as unknown as AppData
-const health = vi.hoisted(() => ({ data: null as unknown }))
-vi.mock('../HealthProvider', () => ({ useHealth: () => ({ data: health.data, version: 0, days: 1 }) }))
+const health = vi.hoisted(() => ({ data: null as AppData | null, refresh: vi.fn().mockResolvedValue(undefined), connect: vi.fn() }))
+vi.mock('../HealthProvider', () => ({ useHealth: () => health }))
 
 function Probe() {
   const { sheet } = useHealthUi()
-  return <p data-testid="sheet">{sheet ? sheet.id : 'none'}</p>
+  return <p data-testid="sheet">{sheet?.id ?? 'none'}</p>
 }
-
-function mount(withData = true) {
-  health.data = withData ? data : null
+function mount() {
+  health.data = { now: new Date(), days: 1, results: [{ id: 'heartRate', kind: 'stat', group: 'Heart & stress', label: 'Heart rate', count: 1, latest: { value: 72, at: new Date().toISOString(), source: 'Example watch' } }], withData: [], byId: new Map(), sleep: [], workouts: [], insights: null, stress: null, spo2: null, denied: [], empty: [], problems: [] }
   const onClose = vi.fn()
-  render(
-    <HealthUiProvider>
-      <BodySheet onClose={onClose} props={{}} />
-      <Probe />
-    </HealthUiProvider>,
-  )
+  render(<HealthUiProvider><BodySheet onClose={onClose} props={{}} /><Probe /></HealthUiProvider>)
   return onClose
 }
+afterEach(() => { bodyUi.setLayer('overview'); bodyUi.select(null); R.removeAllHealthRecords() })
 
-afterEach(() => {
-  bodyUi.setLayer('overview')
-  bodyUi.select(null)
-  R.removeAllHealthRecords()
-})
-
-describe('The body page', () => {
-  it('is a full page with the body, the layers, a chip for every part and the weight', () => {
+describe('Body anatomy and readings', () => {
+  it('keeps accessible anatomy, real source labels, and model attribution', () => {
     mount()
-    expect(screen.getByRole('heading', { name: 'Body' })).toBeInTheDocument()
-    expect(screen.getByText('Drag sideways to turn · tap a part')).toBeInTheDocument()
-    expect(within(screen.getByRole('group', { name: 'Body parts' })).getAllByRole('button')).toHaveLength(14)
-    expect(screen.getByRole('button', { name: 'Heart, no data yet' })).toBeInTheDocument()
-    expect(screen.getByText('No meals logged in the last 7 days.')).toBeInTheDocument()
-    // Weight: the figure, the change, and a line for it.
-    expect(screen.getByText('79')).toBeInTheDocument()
-    expect(screen.getByText('−1 kg over the last 30 days')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Weight over the last 30 days' })).toBeInTheDocument()
-    expect(screen.getByText(/Educational only, not medical advice/)).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Body parts' })).getAllByRole('button')).toHaveLength(15)
+    expect(within(screen.getByRole('article', { name: 'Heart rate' })).getByText('72 bpm')).toBeInTheDocument()
+    expect(screen.getByText('Example watch')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/')
+    expect(screen.getByText(/not a personalised body scan/)).toBeInTheDocument()
   })
-
-  it('says what is missing for weight when there is none', () => {
-    mount(false)
-    expect(screen.getByText(/No weight yet/)).toBeInTheDocument()
-    expect(screen.getByText('Connect Health Connect to see your weight here.')).toBeInTheDocument()
-  })
-
-  it('picks a part from its chip or from a tap on the body, shows why, and lets go on a second tap', () => {
+  it('filters readings by region without pretending they measure organ health', () => {
     mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Heart, no data yet' }))
-    expect(screen.getByRole('button', { name: 'Heart, no data yet' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Heart', exact: true }))
     expect(screen.getByText('Pumps blood around the body.')).toBeInTheDocument()
-    expect(screen.getByText('Log a meal and this part will light up.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Heart · no data yet · details/ })).toBeInTheDocument()
-    expect(viewer.current.calls.selects.at(-1)).toBe('heart')
-
-    act(() => viewer.current.pick('lungs'))
-    expect(screen.getByText('Breathing and airways.')).toBeInTheDocument()
-    expect(viewer.current.calls.selects.at(-1)).toBe('lungs')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lungs, no data yet' }))
-    expect(screen.queryByText('Breathing and airways.')).not.toBeInTheDocument()
-    expect(viewer.current.calls.selects.at(-1)).toBeNull()
+    expect(screen.getByRole('article', { name: 'Heart rate' })).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'Steps' })).not.toBeInTheDocument()
+    act(() => viewer.current.pick('liver'))
+    expect(screen.getByText(/No direct measurements for this selection/)).toBeInTheDocument()
+    expect(viewer.current.calls.selects.at(-1)).toBe('liver')
+    fireEvent.click(screen.getByRole('button', { name: 'Whole body' }))
+    expect(screen.getByRole('article', { name: 'Steps' })).toBeInTheDocument()
   })
-
-  it('marks a part that has a health note, in the notes layer and the detail', () => {
-    R.addNote({ kind: 'injury', title: 'Sore knee', region: 'bones', date: new Date(2026, 10, 1).getTime(), status: 'active', source: 'manual' })
+  it('preserves regional notes and actions', () => {
+    R.addNote({ kind: 'injury', title: 'Knee note', region: 'bones', date: Date.now(), status: 'active', source: 'manual' })
     mount()
-    expect(screen.getByRole('button', { name: 'Bones, has a health note' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Notes' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Bones, has a health note' }))
-    expect(screen.getByText('Your health notes')).toBeInTheDocument()
-    expect(screen.getByText(/Sore knee · since/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Lungs, no data yet' }))
-    expect(screen.getByText('No injury or condition noted for this part. Add one in the chat and it will show here.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skeleton' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Notes', exact: true }))
+    expect(screen.getByText('Knee note')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add an injury or condition' }))
+    expect(screen.getByTestId('sheet')).toHaveTextContent('records')
   })
-
-  it('lists what would help, and a tap goes to where it is done', () => {
-    mount()
-    fireEvent.click(screen.getByRole('button', { name: /^Log a meal/ }))
+  it('filters nutrition, opens food logging and closes normally', () => {
+    const close = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Nutrition' }))
+    expect(screen.queryByRole('article', { name: 'Heart rate' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Log a meal' }))
     expect(screen.getByTestId('sheet')).toHaveTextContent('food')
+    fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))
+    expect(close).toHaveBeenCalledOnce()
   })
-
-  it('closes', () => {
-    const onClose = mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(onClose).toHaveBeenCalled()
+  it('reports refresh failures and keeps the last reported readings visible', async () => {
+    mount()
+    health.refresh.mockRejectedValueOnce(new Error('Health Connect is unavailable'))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh readings' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Health Connect is unavailable')
+    expect(within(screen.getByRole('article', { name: 'Heart rate' })).getByText('72 bpm')).toBeInTheDocument()
   })
 })

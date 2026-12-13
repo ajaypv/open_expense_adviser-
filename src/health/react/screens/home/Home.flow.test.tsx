@@ -248,14 +248,30 @@ describe('Home: food and water', () => {
   })
 })
 
-describe('Home: the three pages', () => {
-  it('has Timeline, Overview and Next, and moves between them', () => {
+describe('Home: the four pages', () => {
+  it('has Timeline, Overview, Next and Journal, and moves between them', () => {
     mount()
+    expect(screen.getByRole('tab', { name: 'Journal' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('tab', { name: 'Next' }))
     expect(screen.getByRole('tab', { name: 'Next' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByRole('region', { name: 'What to do next' })).toBeInTheDocument()
+  })
+
+  it('keeps the body explorer available before Health Connect returns data', () => {
+    h.data = null
+    render(<HealthUiProvider><Home /><Probe /></HealthUiProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Open the body full size' }))
+    expect(probe()).toContain('body')
+  })
+
+  it('opens Journal without waiting for the other Health data', async () => {
+    h.data = null
+    render(<HealthUiProvider><Home /></HealthUiProvider>)
+    fireEvent.click(screen.getByRole('tab', { name: 'Journal' }))
+    expect(await screen.findByRole('heading', { name: 'Journal' })).toBeInTheDocument()
+    expect(await screen.findByText('Health Connect is needed to sync')).toBeInTheDocument()
   })
 
   it('lays the day out as a plan with the water to add and the check-in in it', () => {

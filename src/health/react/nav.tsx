@@ -53,8 +53,7 @@ function ScanButton({ onScan }: { onScan: () => void }) {
 }
 
 /**
- * The bar. Until Health has data to show (no Health Connect, or no permission yet) there are no places to go to, and nothing to log a meal
- * in, so `switchOnly` draws nothing; the Money / Health switch at the top right is still there, so the way back is never lost.
+ * Before Health Connect is ready, Home and More remain available for local features such as Screen time.
  *
  * The places are beUI's Tabs (icons="selected"): a pill slides to the picked place and opens its icon beside the name, and the others are
  * just their names. Its soft tick plays on a pick when Sounds is on (More). `ai-scope` gives the beUI parts the app's colours.
@@ -73,8 +72,7 @@ export function HealthBottomNav({
 }) {
   const swipe = useBarSwipe(useAppSwipe())
   if (isVitals(current)) lastVitals = current
-  // Until there is something to go to the bar is not drawn; the Money / Health switch at the top is always there.
-  if (switchOnly) return null
+  const places = switchOnly ? PLACES.filter(p => p.id === 'today' || p.id === 'more') : PLACES
   // More is the round button at the top of the screen, not a place, so on it no place is picked.
   const picked = isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
   return (
@@ -97,7 +95,7 @@ export function HealthBottomNav({
               }}
             >
               <TabsList className="gap-0 bg-transparent p-0" wrapperClassName="rounded-full">
-                {PLACES.map((p) => (
+                {places.map((p) => (
                   <TabsTrigger key={p.id} value={p.id} icon={<HealthIcon name={p.icon} size={16} />} className="min-h-12 px-3.5 text-[0.8125rem] short:min-h-11">
                     {p.label}
                   </TabsTrigger>
@@ -105,7 +103,7 @@ export function HealthBottomNav({
               </TabsList>
           </Tabs>
         </div>
-        {onScan && <ScanButton onScan={onScan} />}
+        {onScan && !switchOnly && <ScanButton onScan={onScan} />}
       </div>
     </nav>
   )

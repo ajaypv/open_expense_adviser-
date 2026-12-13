@@ -46,6 +46,16 @@ export interface FoodExport {
   meals: { at: string; name: string; kcal: number; protein: number; carbs: number; fat: number; source: string }[];
 }
 
+/** Journal activity totals only; route points, entry IDs and source names are never exported. */
+export interface JournalActivityExport {
+  note: string;
+  rangeDays: number;
+  entries: number;
+  durationMinutes: number;
+  steps?: number;
+  distanceM?: number;
+}
+
 /** Everything the app read, in the shape that is copied out as JSON. */
 export interface ExportData {
   source: string;
@@ -56,6 +66,7 @@ export interface ExportData {
   workouts: Workout[];
   places?: PlacesExport;
   food?: FoodExport;
+  journal?: JournalActivityExport;
   stress?: StressExport;
   spo2?: Spo2Export;
   insights?: InsightsExport;

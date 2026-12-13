@@ -4,7 +4,7 @@
  * on the Next page, and the detail of heart, sleep and activity is in their own tabs. A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useToday } from '../../../data/useToday'
 import { HomePager } from '../../../ui/HomePager'
 import { openHomeOn, showHomeView, useHomeTabsSlot } from '../../../ui/homeView'
@@ -16,6 +16,7 @@ import { useBodyDock } from '../body/bodyDock'
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { Note } from '../kit'
+import { HealthNotice, HomeSkeleton } from '../Notices'
 import { DayLine } from './home/DayLine'
 import { FoodAndWater } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
@@ -37,6 +38,8 @@ import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
 import './home/overview.css'
 
 const overviewDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+const JournalView = lazy(() => import('./home/JournalView'))
+const journalPage = <Suspense fallback={<p role="status" className="mt-5 text-body-regular text-text-secondary">Opening Journal...</p>}><JournalView /></Suspense>
 
 /**
  * Remembers which of the two pages was last open (the Overview or the Timeline), as the old app did. The pager does not say when it
@@ -80,7 +83,7 @@ function useCelebrations(on: boolean, steps: number | null, version: number) {
 }
 
 export default function HomeScreen() {
-  const { data, version } = useHealth()
+  const { data, version, status } = useHealth()
   const today = useToday()
   const { day } = useHomeUi()
   const layout = useHomeLayout()
@@ -101,7 +104,16 @@ export default function HomeScreen() {
   const steps = data?.byId.get('steps')?.today ?? null
   useCelebrations(isToday, steps, version)
 
-  if (!data) return null
+  if (!data) return (
+    <div ref={box}>
+      {homeOrder(layout).includes('body') && <HomeHero />}
+      <HomePager
+        beside={homeOrder(layout).includes('body') && !dockOpen ? <BodyMini /> : undefined}
+        overview={status === 'starting' || status === 'syncing' ? <HomeSkeleton /> : <HealthNotice />}
+        timeline={<HealthNotice />} nextPage={<HealthNotice />} journalPage={journalPage}
+      />
+    </div>
+  )
 
   const shown: Record<HomeKey, ReactNode> = {
     // The line of the day fills the space above the card, under the heading; on another day there is no line.
@@ -150,7 +162,7 @@ export default function HomeScreen() {
     <div ref={box}>
       {showBody && <HomeHero />}
       {/* The body preview, minimised, sits beside the tabs (where the streak used to be); open, it is the card above and the tabs have the row. */}
-      <HomePager beside={showBody && !dockOpen ? <BodyMini /> : undefined} nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
+      <HomePager beside={showBody && !dockOpen ? <BodyMini /> : undefined} nextPage={<NextUp data={data} />} nextLabel="Next" journalPage={journalPage} overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
       {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
       {editing && <LayoutSheet onClose={() => setEditing(false)} />}
     </div>

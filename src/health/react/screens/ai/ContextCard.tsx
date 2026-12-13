@@ -36,7 +36,7 @@ export function ContextCard() {
         <p className="mt-3 text-sm text-ink" aria-live="polite">
           {hidden.length ? `Hidden from the AI: ${hidden.map((c) => c.label.toLowerCase()).join(', ')}.` : 'The AI can see all of these when you ask it to summarise or chat.'}
         </p>
-        <p className="mt-1 text-sm text-ink-2">A new summary or chat only reads what is switched on. Copy for AI is your own copy and always includes everything.</p>
+        <p className="mt-1 text-sm text-ink-2">A new summary or chat only reads what is switched on. Copy for AI follows its export options; Journal totals are off until you select them there.</p>
       </CardContent>
     </Card>
   )

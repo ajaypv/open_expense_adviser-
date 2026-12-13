@@ -4,7 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { sounds } from '../health/core/sounds'
 import { onHomeViewRequest, takeWaitingHomeView, useHomeTabsSlot } from './homeView'
 
-export type HomeView = 'overview' | 'timeline' | 'next'
+export type HomeView = 'overview' | 'timeline' | 'next' | 'journal'
 
 interface Tab {
   id: HomeView
@@ -111,6 +111,8 @@ interface Props {
   nextPage?: ReactNode
   /** The tab's name for `nextPage`. */
   nextLabel?: string
+  /** Health's cached Journal. Mounted only when selected so its polling stops off screen. */
+  journalPage?: ReactNode
 }
 
 /**
@@ -124,15 +126,20 @@ interface Props {
  * It stays smooth because a drag never goes through React: the position is written straight onto the track and the marker, and the
  * component only redraws when a drag starts and when it ends, not at every move of the finger.
  */
-export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'Next' }: Props) {
-  const tabs: Tab[] = nextPage === undefined ? TABS : [...TABS, { id: 'next', label: nextLabel }]
+export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'Next', journalPage }: Props) {
+  const tabs: Tab[] = [...TABS,
+    ...(nextPage === undefined ? [] : [{ id: 'next' as const, label: nextLabel }]),
+    ...(journalPage === undefined ? [] : [{ id: 'journal' as const, label: 'Journal' }]),
+  ]
   const last = tabs.length - 1
+  const hasNext = nextPage !== undefined
+  const hasJournal = journalPage !== undefined
   // On Health's Home the tabs sit on the top row, where the strip of days was, and the thumbnail goes on a row of its own.
   const slot = useHomeTabsSlot()
   // Home opens on the overview, unless the bottom bar was just swiped from another screen towards the timeline.
   const [view, setView] = useState<HomeView>(() => {
     const asked = takeWaitingHomeView() ?? 'overview'
-    return asked === 'next' && nextPage === undefined ? 'overview' : asked
+    return tabs.some((tab) => tab.id === asked) ? asked : 'overview'
   })
   const [built, setBuilt] = useState(view === 'timeline')
   // The Next page is made after the timeline, in the same way, so the first screen is not held up by pages that are not in view.
@@ -147,7 +154,7 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
   const timer = useRef(0)
   // Where the page in view is, from the left: the timeline is 0, the overview 1, and the page on the right, if there is one, 2.
   const index = Math.max(0, tabs.findIndex((t) => t.id === view))
-  const panels = useRef<Record<HomeView, HTMLDivElement | null>>({ overview: null, timeline: null, next: null })
+  const panels = useRef<Record<HomeView, HTMLDivElement | null>>({ overview: null, timeline: null, next: null, journal: null })
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
   // The timeline is made while nothing else is happening, so the first time it is opened it is already there.
@@ -159,7 +166,7 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
   }, [built, nextBuilt, nextPage])
 
   function go(next: HomeView) {
-    if (next === view) return
+    if (next === view || !tabs.some((tab) => tab.id === next)) return
     if (next === 'timeline') setBuilt(true)
     if (next === 'next') setNextBuilt(true)
     setMoving(true)
@@ -276,15 +283,15 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
     const watch = new ResizeObserver(fit)
     watch.observe(active)
     return () => watch.disconnect()
-  }, [view, rest, built, nextBuilt, nextPage !== undefined])
+  }, [view, rest, built, nextBuilt, hasNext, hasJournal])
 
   // The tabs are beUI's Tabs as a segment (see docs/BEUI.md): the marker springs to the page that is picked, whether by a tap, a swipe
   // or the bottom bar, and `sound` plays its soft tick on a tap. `ai-scope` gives the beUI parts the app's own colours.
   const strip = (
     <Tabs<HomeView> className="ai-scope min-w-0" variant="segment" sound={sounds.enabled()} value={view} onValueChange={(id) => go(id)}>
-      <TabsList aria-label="Home view" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
+      <TabsList aria-label="Home view" className="bg-background-secondary-default shadow-[inset_0_0_0_1px_var(--ring)]">
         {tabs.map((tab) => (
-          <TabsTrigger key={tab.id} value={tab.id} className="min-h-10 px-3 text-[0.8125rem] font-semibold">
+          <TabsTrigger key={tab.id} value={tab.id} className={hasJournal ? 'min-h-11 px-2 text-caption-1-semibold' : 'min-h-10 px-3 text-[0.8125rem] font-semibold'}>
             {tab.label}
           </TabsTrigger>
         ))}
@@ -322,6 +329,11 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
           {nextPage !== undefined && (
             <div ref={(el) => void (panels.current.next = el)} data-page="next" data-rest={rest && view !== 'next'} inert={rest && view !== 'next'} className="pager-panel">
               {nextBuilt && nextPage}
+            </div>
+          )}
+          {journalPage !== undefined && (
+            <div ref={(el) => void (panels.current.journal = el)} data-page="journal" data-rest={rest && view !== 'journal'} inert={rest && view !== 'journal'} className="pager-panel">
+              {view === 'journal' && journalPage}
             </div>
           )}
         </div>

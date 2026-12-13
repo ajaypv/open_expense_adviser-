@@ -13,8 +13,9 @@ import { DEMO, NATIVE, errText } from '../../core/util'
 import { approxTokens, buildExport } from '../../data/export'
 import type { ExportFormat } from '../../data/export'
 import { foodExport } from '../../data/makeExport'
+import { journalActivityExport } from '../../data/journal/journalExport'
 import { placesExport } from '../../data/places'
-import type { ExportData } from '../../data/types'
+import type { ExportData, JournalActivityExport } from '../../data/types'
 import { useHealth } from '../HealthProvider'
 import { HButton, HEmpty, HSegmented, HSheet } from '../ui'
 import { Switch } from '../screens/more/common'
@@ -34,6 +35,13 @@ export default function CopySheet({ onClose }: SheetViewProps) {
   const [format, setFormat] = useState<ExportFormat>('text')
   const [ask, setAsk] = useState(true)
   const [places, setPlaces] = useState(false)
+  const [includeJournal, setIncludeJournal] = useState(false)
+  const [journalResult, setJournalResult] = useState<{
+    key: string
+    totals?: JournalActivityExport
+    error?: string
+  }>()
+  const [journalRetry, setJournalRetry] = useState(0)
   const [edit, setEdit] = useState<{ base: string; text: string } | null>(null)
   const [copiedText, setCopiedText] = useState<string | null>(null)
   const [canShare, setCanShare] = useState(false)
@@ -41,7 +49,16 @@ export default function CopySheet({ onClose }: SheetViewProps) {
 
   // The meals and places are read again when the sheet opens, as the old sheet did (they may have changed since the data was read).
   const base = app.exportData
-  const source: ExportData | null = useMemo(() => (base ? { ...base, places: placesExport(), food: foodExport() } : null), [base])
+  const baseGeneratedAt = base?.generatedAt
+  const baseRangeDays = base?.rangeDays
+  const journalKey = `${baseGeneratedAt ?? ''}:${baseRangeDays ?? ''}:${journalRetry}`
+  const currentJournalResult = journalResult?.key === journalKey ? journalResult : undefined
+  const journalTotals = currentJournalResult?.totals
+  const journalError = currentJournalResult?.error ?? ''
+  const journalLoading = includeJournal && !currentJournalResult
+  const source: ExportData | null = useMemo(() => (
+    base ? { ...base, places: placesExport(), food: foodExport(), journal: includeJournal ? journalTotals : undefined } : null
+  ), [base, includeJournal, journalTotals])
 
   const hasPlaces = !!source?.places
 
@@ -49,6 +66,16 @@ export default function CopySheet({ onClose }: SheetViewProps) {
   const built = useMemo(() => (source ? buildExport(source, format, { ask, places: places && hasPlaces }) : ''), [source, format, ask, places, hasPlaces])
   const text = edit && edit.base === built ? edit.text : built
   const copied = copiedText === text
+  const journalBlocked = includeJournal && (journalLoading || !!journalError)
+
+  useEffect(() => {
+    if (!includeJournal || baseRangeDays === undefined) return
+    let gone = false
+    void journalActivityExport(baseRangeDays)
+      .then((totals) => { if (!gone) setJournalResult({ key: journalKey, totals }) })
+      .catch((e: unknown) => { if (!gone) setJournalResult({ key: journalKey, error: errText(e) }) })
+    return () => { gone = true }
+  }, [includeJournal, baseGeneratedAt, baseRangeDays, journalRetry, journalKey])
 
   useEffect(() => {
     if (DEMO) return
@@ -122,6 +149,24 @@ export default function CopySheet({ onClose }: SheetViewProps) {
           />
           <Switch label="Start with a question for the AI" checked={ask} onChange={setAsk} />
           {hasPlaces && <Switch label="Include places (names and times, no coordinates)" checked={places} onChange={setPlaces} />}
+          <Switch
+            label="Include Journal activity totals (no route points or maps)"
+            checked={includeJournal}
+            onChange={(on) => {
+              setIncludeJournal(on)
+              if (on) setJournalRetry((n) => n + 1)
+            }}
+          />
+          {includeJournal && journalLoading && <p role="status" className="text-sm text-ink-2">Loading Journal activity totals…</p>}
+          {includeJournal && journalError && (
+            <div role="alert" className="flex items-center justify-between gap-3 text-sm text-ink">
+              <span>Could not load Journal totals: {journalError}</span>
+              <HButton tone="soft" onClick={() => setJournalRetry((n) => n + 1)}>Retry</HButton>
+            </div>
+          )}
+          {includeJournal && !journalLoading && !journalError && !journalTotals && (
+            <p className="text-sm text-ink-2">No Journal activities in this range.</p>
+          )}
           <textarea
             ref={area}
             rows={10}
@@ -135,9 +180,9 @@ export default function CopySheet({ onClose }: SheetViewProps) {
           />
           <p className="text-sm text-ink-2">{`About ${approxTokens(text).toLocaleString()} tokens, ${words.toLocaleString()} words. You can edit the text before copying.`}</p>
           <div className="flex flex-wrap gap-2">
-            <HButton onClick={() => void copyNow()}>{copied ? 'Copied ✓' : 'Copy'}</HButton>
+            <HButton disabled={journalBlocked} onClick={() => void copyNow()}>{copied ? 'Copied ✓' : 'Copy'}</HButton>
             {canShare && (
-              <HButton tone="soft" onClick={() => void shareNow()}>
+              <HButton tone="soft" disabled={journalBlocked} onClick={() => void shareNow()}>
                 Share…
               </HButton>
             )}

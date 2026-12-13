@@ -1,8 +1,7 @@
 /**
- * Whether the body preview at the top of Home is open or minimised to a thumbnail beside Refresh. It opens when the app does, shows its
- * pointers for a few seconds (or until the page is scrolled), and then minimises by itself, once. After that it is only the person who
- * opens and closes it: a tap on the thumbnail opens it, the minimise button on the card closes it. The opening show is once a day: the first
- * time the app is opened on a day (remembered on this phone), not every time it is opened. Later on that day it starts as the thumbnail.
+ * Whether the body preview is open or minimised to its thumbnail. The readings view never auto-minimises.
+ * A manual minimise is remembered for today; the thumbnail always lets the person reopen it.
+ * Tour state is retained for the older tour helpers, not used by the readings view.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -72,6 +71,7 @@ export const bodyDock = {
   /** The person opens or closes it. From then on it stays as they left it. */
   setOpen(next: boolean) {
     settled = true
+    if (!next) rememberToday()
     if (open === next) return
     open = next
     emit()

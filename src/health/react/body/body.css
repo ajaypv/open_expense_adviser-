@@ -288,6 +288,17 @@
   color: var(--pin-good);
 }
 
+.pin-label.info {
+  min-height: 44px;
+  border-color: var(--color-accent-500);
+}
+.pin-line.info {
+  stroke: var(--color-accent-500);
+}
+.pin-dot.info {
+  fill: var(--color-accent-500);
+}
+
 /* The stage the body stands on: a soft glow of the body colour behind it. */
 .body-stage {
   background: radial-gradient(120% 90% at 50% 35%, color-mix(in srgb, var(--surface) 78%, var(--h-body)) 0%, var(--surface) 72%);

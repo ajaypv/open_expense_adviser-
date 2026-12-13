@@ -2,7 +2,7 @@
 import '../test/dom'
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Profiler } from 'react'
+import { Profiler, useEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { HomePager } from './HomePager'
 import { openHomeOn, showHomeView, takeWaitingHomeView } from './homeView'
@@ -52,6 +52,31 @@ const track = () => document.querySelector('.pager-track') as HTMLElement
 const at = (index: number, px = 0) => `translate3d(calc(${-index * 100}% + ${px - index * 3}px), 0, 0)`
 
 describe('HomePager: the tabs', () => {
+  it('adds Journal only when supplied and unmounts it when leaving', () => {
+    const unmount = vi.fn()
+    function Journal() {
+      useEffect(() => unmount, [])
+      return <p>Journal content</p>
+    }
+    render(<HomePager overview={<p>Overview content</p>} timeline={<p>Timeline content</p>} nextPage={<p>Next content</p>} journalPage={<Journal />} />)
+    expect(screen.getAllByRole('tab')).toHaveLength(4)
+    for (const name of ['Timeline', 'Overview', 'Next', 'Journal']) expect(tab(name)).toBeInTheDocument()
+    expect(screen.queryByText('Journal content')).toBeNull()
+    fireEvent.click(tab('Journal'))
+    expect(screen.getByText('Journal content')).toBeInTheDocument()
+    expect(track().style.transform).toBe(at(3))
+    fireEvent.click(tab('Overview'))
+    expect(screen.queryByText('Journal content')).toBeNull()
+    expect(unmount).toHaveBeenCalledOnce()
+  })
+
+  it('ignores requests for Journal on a pager without it', () => {
+    openHomeOn('journal')
+    setup()
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
+    act(() => { showHomeView('journal') })
+    expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')
+  })
   it('starts on the overview, with the timeline not built yet', () => {
     setup()
     expect(tab('Overview')).toHaveAttribute('aria-selected', 'true')

@@ -27,6 +27,18 @@ Phone tilt and movement drive the Timeline water and duck, and the coins in Insi
 
 On iPhone, the first tap requests motion permission. Without permission or sensors, the illustrations use gentle automatic movement; with reduced motion enabled, they stay still. Browsers that only provide acceleration including gravity use a filtered movement estimate.
 
+### Your body: personal signals and reported readings
+
+Health Home's **Your body** section connects the existing licensed reference anatomy to your available data. Fresh sleep, movement, heart-rate and oxygen readings appear as labelled, tappable hotspots. Selecting a hotspot or its accessible reading button focuses that region and explains the evidence, with an action to review sleep, heart readings or activity, or start a walk. Highlights mean data is available, not that an organ is healthy or unhealthy. The **Explore skeleton** shortcut and buttons for every region remain available. This is not a scan or personalised model; its shape and sex do not determine readings. The preview stays open until you minimise it.
+
+Sleep compares daily totals, and resting heart rate compares its latest sample with prior daily averages, using at least three recorded days in the preceding seven calendar days. Comparisons exclude gaps, invalid values, the measurement's own day and future days; each states the sample count and average. Without enough history, the app shows the reading without inventing a trend. Older readings are not highlighted or compared. Steps show progress and remaining steps against the app's configured goal (8,000 by default), never an unfinished day versus a full-day average. Missing or denied readings produce no hotspot. **All readings & logs** reveals the detailed cards and logging controls.
+
+The reading cards show steps, sleep, heart rate, resting heart rate, weight, oxygen saturation, distance, active calories, HRV, breathing rate, blood pressure and body fat, plus other available Health Connect measures. Each reported value includes its source (when supplied), date/time or daily period, and an older-reading label after 24 hours (36 hours for sleep). These labels indicate age, not clinical validity. Missing, denied and failed reads are distinct; a default zero is not treated as a reported daily total. Demo values are explicitly labelled. Anatomical links organise readings, not assess organ function. The section also opens before Health Connect is connected, so local logs, notes and the connection action remain accessible.
+
+Meal, water and manual weight logs are separate from Health Connect totals to avoid double counting. Regional health notes and logging actions remain available. No new permissions, medical inference, AI calls or external data uploads are added. Refresh uses the existing Health Connect reader. Without WebGL, every reading and body-part button remains usable. The renderer sleeps after camera/material changes settle, pauses offscreen, uses low-power WebGL, and resolves neutral colours from the app's theme.
+
+Research behind these choices: [Android Health Connect data types](https://developer.android.com/health-and-fitness/health-connect/data-types), [AHA heart-rate context](https://www.heart.org/en/health-topics/high-blood-pressure/the-facts-about-high-blood-pressure/all-about-heart-rate-pulse), [CDC sleep guidance](https://www.cdc.gov/sleep/about/index.html) and [NHS fluid guidance](https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/). Consumer readings and incomplete logs are not diagnoses; the dashboard does not claim organ function or deficiencies from them.
+
 ## How the chat bar understands what you type
 
 There is no AI and no network call. A small set of rules in [`src/ingest/localParser.ts`](src/ingest/localParser.ts) runs on the device, in this order:
@@ -90,6 +102,16 @@ npm run android:debug   # ...then build a debug APK: android/app/build/outputs/a
 ```
 
 In the app, reminders are set with the phone so they arrive with the app closed, contacts open the phone's own picker, and Android's back button closes what is open before it leaves the app.
+
+### Screen time (Android)
+
+Open **Health > More > Screen time > View screen time**, then **Allow Usage Access**. In Android Settings, allow Alifebook to access usage data and return to the app. This permission is separate from Health Connect; More remains available without Health Connect access.
+
+Today and Yesterday show estimated active app time, ranked by duration, in hours and minutes. The native `UsageStatsManager` event history is clipped to local calendar days (including daylight-saving changes). A prior-day lookback carries ongoing activities across midnight. Screen-off and locked intervals are excluded when Android reports them, and overlapping split-screen activities count only once in the overall total. Individual app totals can therefore add up to more than the total. System/launcher apps can appear; a package ID is shown if Android cannot provide an app name.
+
+Usage history is read only while this view is open, on opening, Refresh, day changes, or returning to the app. No background tracking service, timer, accessibility service, or notification access is used. The app does not persist, upload, export, or send this data to AI. Use **Manage Usage Access** to revoke Android access. Browser/PWA and iOS builds explain that this Android-only feature is unavailable; they do not display invented data.
+
+Android keeps only a limited event history, and OEMs can omit events. An activity already running before the lookback cannot be reconstructed, so these are estimates, not guaranteed matches to Digital Wellbeing. Phone acceptance: allow/deny/revoke access, return from Settings, switch apps and lock/unlock, compare today/yesterday around midnight, and check split-screen usage. Automated tests cover interval accounting and the permission/display flow; real-device validation is still required.
 
 Auto-log (Settings > Automatic > Log from notifications) adds the payments your bank and UPI apps announce, on the phone, with nothing sent anywhere; it is off until you switch it on. How it works, what it reads and the Play Protect catch: [docs/AUTO_LOG.md](docs/AUTO_LOG.md).
 

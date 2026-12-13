@@ -25,6 +25,8 @@ import { weightEntries, weightGoal } from './weight';
 import { HABITS, answersOn } from './checkin';
 import { bodyAge, vitality } from './vitality';
 import { fieldOf, fmt, latestScan } from './bodyScan';
+import { journalActivityExport } from './journal/journalExport';
+import type { ExportData } from './types';
 
 export interface AreaTag { region: RegionId; level: 'good' | 'watch'; note: string; tip: string; /** 2 to 4 words, shown beside the part on the body. */ short: string }
 /** One food or one kind of movement from today: what the body uses it for and how it is affecting you now. */
@@ -116,9 +118,9 @@ export function aboutMe(d: AppData): string[] {
 }
 
 /** Everything the model is shown, as plain text. No name and no coordinates. Place names and times are included when place tracking is on and the Places switch is on. */
-export function summaryContext(d: AppData): string {
+export function summaryContext(d: AppData, exportData: ExportData | null = app.exportData): string {
   const out: string[] = [];
-  if (app.exportData) out.push(buildExport(scopeExport(app.exportData), 'text', { ask: false, places: true }));
+  if (exportData) out.push(buildExport(scopeExport(exportData), 'text', { ask: false, places: true }));
 
   const w = ctxOn('activity') ? currentWalking() : null;
   if (w) {
@@ -195,7 +197,9 @@ export function parseSummary(text: string, age: number | null = null): Summary {
 }
 
 export async function makeSummary(key: string, d: AppData): Promise<Stored> {
-  const summary = DEMO && !key ? await demoSummary() : (await askParsed(key, [{ text: `${RULES}\n\nToday is ${new Date().toDateString()}, ${pad(new Date().getHours())}:${pad(new Date().getMinutes())} now.\n\n${summaryContext(d)}` }], true, (text) => parseSummary(text, ctxOn('body') ? myAge() : null))).value;
+  const journal = ctxOn('journal') ? await journalActivityExport(app.days) : undefined;
+  const exportData = app.exportData ? { ...app.exportData, journal } : null;
+  const summary = DEMO && !key ? await demoSummary() : (await askParsed(key, [{ text: `${RULES}\n\nToday is ${new Date().toDateString()}, ${pad(new Date().getHours())}:${pad(new Date().getMinutes())} now.\n\n${summaryContext(d, exportData)}` }], true, (text) => parseSummary(text, ctxOn('body') ? myAge() : null))).value;
   const stored: Stored = { day: dayKey(new Date()), at: Date.now(), summary };
   try { localStorage.setItem(KEY, JSON.stringify(stored)); } catch { /* not kept */ }
   paintTags(summary);

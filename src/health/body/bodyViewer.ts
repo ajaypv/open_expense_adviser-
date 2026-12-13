@@ -59,7 +59,7 @@ export interface BodyPin {
   region: ViewRegion;
   title: string;
   note: string;
-  tone: 'watch' | 'good';
+  tone: 'watch' | 'good' | 'info';
   verdict?: string;
   /** A glow on the part with a tap target and no label: for a body that carries no text. A tap goes to `onPin`, not `onPick`. */
   glow?: boolean;
@@ -114,7 +114,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
   let selected: ViewRegion | null = null;
   const slots = new Map<ViewRegion, Slot>();
   // Filled in once the model has loaded; the methods below call through it.
-  const flyApi: { flyTo: () => void; intro: () => void; pins: () => void; rotate: (on: boolean) => void } = { flyTo: () => {}, intro: () => {}, pins: () => {}, rotate: () => {} };
+  const flyApi: { flyTo: () => void; intro: () => void; pins: () => void; rotate: (on: boolean) => void; invalidate: () => void } = { flyTo: () => {}, intro: () => {}, pins: () => {}, rotate: () => {}, invalidate: () => {} };
   // Whether the body should turn by itself; asked for before the model has loaded, and applied as soon as it has.
   let wantRotate = false;
 
@@ -127,6 +127,9 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
   lines.setAttribute('aria-hidden', 'true');
   overlay.append(lines);
   host.append(overlay);
+  const colorProbe = document.createElement('span');
+  colorProbe.hidden = true;
+  host.append(colorProbe);
   interface PinEl { pin: BodyPin; label: HTMLButtonElement; line: SVGLineElement; dot: SVGCircleElement; tag?: SVGTextElement; anchor?: SVGCircleElement }
   let pinEls: PinEl[] = [];
   // Looks given before the model has loaded are applied as soon as it has.
@@ -137,7 +140,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
       import('three'),
       import('three/addons/controls/OrbitControls.js'),
     ]);
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     const canvas = renderer.domElement;
@@ -204,6 +207,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     let intro: number | null = null;
     flyApi.intro = () => {
       if (!reducedMotion()) intro = performance.now();
+      flyApi.invalidate();
     };
     const INTRO_SECONDS = 3.1;
     const ease = (x: number) => 1 - Math.pow(1 - x, 3);
@@ -220,6 +224,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     controls.autoRotateSpeed = 1.6;
     flyApi.rotate = (on) => {
       controls.autoRotate = on && !reducedMotion();
+      flyApi.invalidate();
     };
     flyApi.rotate(wantRotate);
     // Let a vertical swipe scroll the page; sideways swipes turn the body.
@@ -242,6 +247,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
       controls.minDistance = 0.45;
       controls.maxDistance = fitDistance * 1.6;
       if (!selected) goal.distance = fitDistance;
+      flyApi.invalidate();
     };
     camera.position.set(bodyCenter.x, bodyCenter.y, bodyCenter.z + fitDistance);
     controls.target.copy(bodyCenter);
@@ -254,7 +260,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
         const s = slots.get(selected);
         if (s) {
           goal.target = s.center.clone();
-          goal.distance = Math.max(0.7, Math.min(fitDistance, s.radius * 3.2));
+          goal.distance = selected === 'bones' ? fitDistance * 1.08 : Math.max(0.7, Math.min(fitDistance, s.radius * 3.2));
         }
       } else {
         goal.target = bodyCenter.clone();
@@ -266,16 +272,18 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
         camera.position.copy(goal.target).addScaledVector(dir, goal.distance);
         controls.update();
       } else tween.active = true;
+      flyApi.invalidate();
     };
     flyApi.flyTo = flyTo;
 
     // ---------- the loop ----------
     let visible = false;
     let raf = 0;
+    let settleUntil = 0;
     const clock = performance.now();
     const tmp = new Vector3();
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+      raf = 0;
       const t = (now - clock) / 1000;
       const calm = reducedMotion();
 
@@ -322,6 +330,8 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
       }
       renderer.render(scene, camera);
       if (pinEls.length) placePins(!introOn);
+      const moving = tween.active || introOn || controls.autoRotate || [...slots.values()].some(s => s.look.pulse && !calm);
+      if (visible && !document.hidden && !raf && (moving || now < settleUntil)) raf = requestAnimationFrame(frame);
     };
 
     // Put each pin's dot on its part and its label at the side of the body, nudged apart so labels never overlap.
@@ -428,12 +438,15 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
     flyApi.pins = () => placePins(true);
     const run = () => {
       const should = visible && !document.hidden;
+      settleUntil = performance.now() + 500;
       if (should && !raf) raf = requestAnimationFrame(frame);
       else if (!should && raf) {
         cancelAnimationFrame(raf);
         raf = 0;
       }
     };
+    flyApi.invalidate = run;
+    controls.addEventListener('change', run);
     new IntersectionObserver((entries) => {
       visible = entries.some((e) => e.isIntersecting);
       run();
@@ -485,6 +498,7 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
           if (el.tag) el.tag.textContent = String(pin.n ?? '');
           return { ...el, pin };
         });
+        flyApi.invalidate();
         return;
       }
       for (const p of pinEls) { p.label.remove(); p.line.remove(); p.dot.remove(); p.tag?.remove(); p.anchor?.remove(); }
@@ -537,16 +551,20 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
         overlay.append(label);
         return { pin, label, line, dot, tag, anchor };
       });
+      flyApi.invalidate();
     },
     setLooks(looks) {
       for (const [id, look] of Object.entries(looks) as [ViewRegion, RegionLook][]) {
         const s = slots.get(id);
         if (!s) continue;
         s.look = look;
-        s.material.color.set(look.color);
-        s.material.emissive.set(look.color);
+        colorProbe.style.color = look.color;
+        const color = getComputedStyle(colorProbe).color;
+        s.material.color.set(color);
+        s.material.emissive.set(color);
       }
       pending = looks;
+      flyApi.invalidate();
     },
     select(region) {
       selected = region;
@@ -572,5 +590,8 @@ function createViewer(reducedMotion: () => boolean): BodyViewer {
       if (selected) flyApi.flyTo();
     })
     .catch(() => {});
+  new MutationObserver(() => api.setLooks(pending)).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['class', 'data-theme', 'data-palette'],
+  });
   return api;
 }

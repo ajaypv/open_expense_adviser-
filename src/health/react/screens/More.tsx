@@ -30,6 +30,7 @@ import { Small, Switch } from './more/common'
 import { setHealthSky, useHealthSky } from '../../../ui/skyPref'
 import { GestureControls } from '../../../screens/settings/GestureSection'
 import { ensurePlaces, useMinute } from './more/placesInit'
+import { ScreenTimeCard } from './more/ScreenTime'
 
 ensurePlaces()
 
@@ -96,6 +97,7 @@ export default function MoreScreen() {
 
   return (
     <div className="pb-24">
+      <ScreenTimeCard />
       <HSection title="Your records">
         <MedicineFolder now={now} />
         <DoseMonth now={now} />

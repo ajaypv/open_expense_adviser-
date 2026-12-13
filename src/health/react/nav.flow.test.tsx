@@ -57,8 +57,12 @@ describe('HealthBottomNav', () => {
     expect(screen.queryByRole('button', { name: 'Scan food' })).toBeNull()
   })
 
-  it('draws no bar while Health has nothing to show (the switch at the top is still there)', () => {
-    draw(true)
-    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
+  it('keeps Home and More accessible without Health Connect for local features', () => {
+    const onSelect = vi.fn()
+    draw(true, undefined, 'today', onSelect)
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    expect(nav.getAllByRole('tab').map(t => t.getAttribute('data-tabs-value'))).toEqual(['today', 'more'])
+    fireEvent.click(nav.getByRole('tab', { name: 'More' }))
+    expect(onSelect).toHaveBeenCalledWith('more')
   })
 })

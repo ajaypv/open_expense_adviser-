@@ -4,10 +4,8 @@
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType, type LazyExoticComponent } from 'react'
-import { useToday } from '../../data/useToday'
 import { handleNativeBack } from '../../native/back'
 import { useBackClose } from '../../ui/backStack'
-import { greetingFor } from '../../ui/HomeHeader'
 import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
 import type { TabId } from '../core/store'
 import './../health.css'
@@ -17,7 +15,7 @@ import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
 import { VitalsSwitch } from './VitalsSwitch'
 import { HealthSky } from '../../ui/MoneySky'
-import { HealthNotice, HomeSkeleton, HomeTabsGhost } from './Notices'
+import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
@@ -50,13 +48,12 @@ export default function HealthApp({ onReady }: Props) {
 function HealthShell({ onReady }: Props) {
   const health = useHealth()
   const { tab, setTab, openSheet } = useHealthUi()
-  const today = useToday()
   const main = useRef<HTMLElement>(null)
   const scrollAt = useRef<Partial<Record<TabId, number>>>({})
   const lastTab = useRef<TabId>(tab)
   const ready = health.data !== null
   // Home with its data: the top of the screen is the days and two buttons (not the greeting).
-  const home = ready && tab === 'today'
+  const home = tab === 'today'
 
   useEffect(() => {
     if (health.status !== 'starting') onReady?.()
@@ -66,7 +63,7 @@ function HealthShell({ onReady }: Props) {
   }, [])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])
-  useBackClose(ready && tab !== 'today', () => setTab('today'))
+  useBackClose(tab !== 'today', () => setTab('today'))
 
   // Each screen keeps its place while another is open.
   useLayoutEffect(() => {
@@ -86,15 +83,13 @@ function HealthShell({ onReady }: Props) {
         className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
         <HealthSky />
-        <header className="flex items-center justify-between gap-3 pt-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 pt-3">
           {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
-          {tab === 'today' && !health.data && (health.status === 'starting' || health.status === 'syncing') ? (
-            <div className="min-w-0 flex-1"><HomeTabsGhost /></div>
-          ) : home && health.data ? (
-            <div ref={setHomeTabsSlot} className="min-w-0 flex-1" />
+          {home ? (
+            <div ref={setHomeTabsSlot} className="order-2 min-w-0 basis-full" />
           ) : (
             <div className="min-w-0">
-              <h1 className="type-greeting truncate">{tab === 'today' ? greetingFor(today) : TAB_TITLES[tab]}</h1>
+              <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
               <div className="flex items-center gap-2">
                 <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
                   {health.message || 'Health'}
@@ -105,7 +100,7 @@ function HealthShell({ onReady }: Props) {
             </div>
           )}
           {/* The Money / Health switch is the corner of every screen, as on the Money side; More is a place in the bar below. */}
-          <ModeSwitch />
+          <div className="ms-auto"><ModeSwitch /></div>
         </header>
 
         {ready && isVitals(tab) && (
@@ -114,7 +109,7 @@ function HealthShell({ onReady }: Props) {
           </div>
         )}
 
-        {ready ? (
+        {ready || home || tab === 'more' ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
             <div key={tab} className="mt-4">
               <Screen />
@@ -122,7 +117,7 @@ function HealthShell({ onReady }: Props) {
           </Suspense>
         ) : (
           <div className="mt-4">
-            {tab === 'today' && (health.status === 'starting' || health.status === 'syncing') ? <HomeSkeleton /> : <HealthNotice />}
+            <HealthNotice />
           </div>
         )}
 

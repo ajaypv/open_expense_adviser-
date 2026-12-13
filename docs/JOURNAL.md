@@ -1,8 +1,51 @@
 # Journal: a Fit-style activity timeline for the Health app
 
-Status: **design only, nothing is built yet** (written 2026-12-07). This file is the full context for building it: why, what Google Fit does (found by reading its shipped app), what we decided, how to build it in phases, and what is still unknown.
+Status: **Phases 1–5 implemented; Android device acceptance is still required.** A successful local build does not verify Health Connect consent, screen-off recording, route writes, automatic activity transitions, or WorkManager timing on a phone.
 
-If you are picking this up cold, read sections 1 to 4, then go to section 11 (phases) and start with phase 1.
+### Phase 1 implementation
+
+- Native: [JournalPlugin](../android/app/src/main/java/com/expensetracker/app/JournalPlugin.kt), [Room cache and source records](../android/app/src/main/java/com/expensetracker/app/journal/JournalDatabase.kt), [sync repository](../android/app/src/main/java/com/expensetracker/app/journal/JournalRepository.kt), and [pure session rules/builders](../android/app/src/main/java/com/expensetracker/app/journal/SessionRules.kt). Kotlin 2.2.20 matches capgo; Room uses kapt.
+- Web: [bridge and permission facade](../src/health/data/journal/plugin.ts), [useJournal](../src/health/data/journal/useJournal.ts), and [JournalView](../src/health/react/screens/home/JournalView.tsx). Health Home has four tabs; Money keeps its existing pages. Journal is available even before the other Health data loads.
+- The list reads Room independently of sync. First import reads the last 30 days in seven-day windows, recording completed windows so an interrupted import resumes. Tokens are acquired **before** importing; per-type changes, source deletions and token advancement commit transactionally. An expired/invalid token reconciles the last 30 days and leaves older cached data intact.
+- Original source IDs and normalized records are retained alongside merged entries. This lets a deletion unmerge a duplicate correctly and lets a step, distance or heart-rate change rebuild an affected summary. Route points remain local to the Android Journal database; route previews are used by the Journal UI, and full points are requested only to display a selected route.
+- Permission ownership is settled: `requestPermissions({ kinds })` in the design is exposed as `requestJournalPermissions(kinds)` on the web side, calling capgo's existing `requestAuthorization`. Native Journal checks grants only; there is no second permission launcher. History and background grants are reported, not requested. Automatic backfill beyond the initial 30 days is not included; the native range API supports explicitly requested ranges subject to Health Connect permissions.
+- `getEntries` supports offset/limit/kinds plus an optional `afterId` anchor for stable older pages while new rows arrive. It returns `total`. `journalChanged` includes updated entries and removed IDs, so already-loaded older rows are corrected without re-reading every page.
+- While Journal is selected and foregrounded, refresh runs every 15 seconds and on resume. Leaving the segment unmounts its hook. Hidden-page loading animations stop. Errors retain cached entries and offer Retry; pagination has its own error/retry state.
+- Cards expand inline for source/heart-rate details and reuse the existing sleep hypnogram. Weight stays in kg, matching the app's current settings (there is no weight-unit preference yet). New-entry refresh preserves the visible card's scroll position.
+- The Journal database is excluded from Android cloud backup and device transfer. Journal totals are excluded from AI context until the separate Journal switch is enabled, and from manual exports until the user selects the Journal totals option. Both paths use activity count, duration, steps and distance only; they never include route points, maps, entry IDs or source names.
+- Automatic activity detection is an explicit opt-in. Android's Activity Recognition Transition API detects sustained walking, running and cycling; sessions of at least five minutes are saved locally as inferred entries. It does not request location, create routes, or write detected sessions to Health Connect. A real overlapping Health Connect workout takes precedence. Detection is restored after device reboot while permission remains granted.
+- No new UI library components were needed: the installed beUI Tabs, Button, RefreshButton, Loader and TextShimmer are reused with existing semantic tokens. The four-tab strip gets its own header row on Health so it fits small phones.
+- Journal route maps now reuse expense Maps' MapLibre/OpenFreeMap street style. Activity cards offer a direct **View route map** action, Start/Finish markers, zoom, fit and expand controls. Tiles load only after that action; hiding the map releases it. Light/dark style changes preserve the route. Tile failures retain a local route sketch and offer Retry. Automatic time-only detections never fabricate a map. The development-only demo includes one illustrative route; production web does not.
+
+### Validation and phone acceptance
+
+Local checks:
+
+```powershell
+npx tsc -b
+npx vitest run src\health\data\journal\journalExport.test.ts src\health\data\aiContext.test.ts src\health\react\screens\home\JournalView.flow.test.tsx
+npm run build
+npx vitest run src\health\react\screens\home\JournalView.flow.test.tsx src\ui\HomePager.flow.test.tsx src\health\react\screens\home\Home.flow.test.tsx --testNamePattern Journal
+cd android
+.\gradlew.bat :app:testDebugUnitTest --tests com.expensetracker.app.journal.JournalBuilderTest --tests com.expensetracker.app.journal.JournalRulesTest --console=plain
+```
+
+The broader Home/Pager regression run has seven existing failures, reproduced with the unchanged HEAD implementations: two stale pager assertions (button roles and a CSS regex), and five Home expectations about Next, check-in, customisation and timeline text. They are not changed as part of Journal.
+
+Browser checks cover the development-only `?demo` fallback, 20-entry paging, 320px width with 44px tab targets, light/dark semantic colours, and keeping a visible card in the same position when a new entry arrives above it. Ordinary web/production builds never fabricate health entries; `?demo&empty` previews the empty state.
+
+Still required on a real phone before the Journal is accepted:
+
+1. On Android 13 and Android 14+, grant only sleep/weight, then activity; deny all and verify the access guidance. Confirm there is only the existing capgo permission dialog.
+2. With Health Connect Toolbox or another connected app, write a five-minute walk with steps, a sleep session with stages and a weight. Verify all three entry kinds and source attribution.
+3. Insert, update and delete a source record while Journal is open. Check the next refresh (normally within 15 seconds after the source writes to Health Connect), including a duplicate from another source.
+4. Kill/reopen during initial import, then reopen offline. Verify cached rows appear without waiting for the other Health screens and import resumes its completed windows.
+5. Revoke a grant, return to the app, and verify cached entries remain readable with clear access guidance.
+6. Enable automatic activity detection, grant activity recognition, and verify screen-off walking/running/cycling produces one local entry after five minutes; short activity is ignored, Health Connect workouts take precedence, and disabling detection closes or discards the active interval by the same five-minute rule. Reboot and confirm detection is restored. This path should not request location or show a route.
+
+No APK has been published and no real-device acceptance result is claimed. Complete the device acceptance checklist before treating the feature as production-accepted.
+
+If you are picking this up cold, read the implementation notes above and sections 1 to 4, then section 11 (phases). The architecture and build facts below describe the original design snapshot where not superseded above.
 
 ---
 
@@ -26,7 +69,7 @@ Not goals: copying Google's code or look, a social feed, workout coaching, anyth
 |---|---|
 | Language of the data engine | **Kotlin**, in a new Capacitor plugin in the Android app |
 | Order of work | **In phases** (section 11); stop for review after each phase |
-| Map | **Leaflet + OpenStreetMap**, behind one component so Google Maps can replace it later |
+| Map | **MapLibre + OpenFreeMap**, sharing expense Maps' street style; supersedes the original Leaflet choice |
 | Where it shows | A new **Journal segment** next to Timeline / Overview / Next in Health Home |
 | Live data | Own recorded walks are live; data from watches and other apps is near-live (section 9) |
 
@@ -307,10 +350,10 @@ A flagged entry sets flag bit 0 and shows a prompt card under it: "Looks off: th
 
 ### 8.2 The map (web side)
 
-- One component `JournalMap` that takes points and options and hides which library is used. Start with **Leaflet + OpenStreetMap tiles**.
-- List thumbnails: **do not load tiles in the list.** Draw the simplified path as a small SVG polyline on a flat tinted background (fast, offline, no tile traffic). The full map with tiles only opens on the entry's page.
-- Entry page: route polyline coloured by pace (slow to fast), start and end markers, fit bounds, distance / duration / pace / steps / kcal under it.
-- OSM tile rules: set a proper attribution, cache tiles, never bulk download. For production traffic plan to use a tile provider with an API key kept in native config, not in the repo.
+- One component `JournalMap` takes recorded points and hides the map library. It uses **MapLibre + OpenFreeMap** and the same `streetStyle` as expense Maps. Opening it shares the viewed tile area with OpenFreeMap; the route geometry stays in the local renderer.
+- List previews do not load tiles. A simplified local SVG trace opens the street map inline when **View route map** is tapped. The same trace remains available if tiles fail.
+- The map has an accent-coloured route with a contrasting outline, Start/Finish markers, zoom, fit and expand controls. Duration, distance, steps and calories remain in the activity card. Theme changes retain route geometry; closing a map releases its observers, markers and WebGL renderer.
+- Credit OpenStreetMap contributors, OpenMapTiles and OpenFreeMap, respect the provider's usage policy, and never bulk download tiles.
 - Google Maps option for later: needs a Maps SDK key and billing on the user's Google Cloud account. If wanted, implement the same `JournalMap` props on top of it. Do not paste keys into chat or commit them.
 
 ### 8.3 Privacy
@@ -360,7 +403,7 @@ Rules: read `docs/BEUI.md` first. Use beUI components where one exists and keep 
 
 ---
 
-## 11. Phases (stop for review after each)
+## 11. Phases and acceptance status
 
 **Phase 1: read-only Journal**
 - Kotlin set up in the app module; `JournalPlugin` with `status`, `requestPermissions`, `getEntries`, `refresh`, `journalChanged`.
@@ -373,14 +416,24 @@ Rules: read `docs/BEUI.md` first. Use beUI components where one exists and keep 
 **Phase 2: routes and live walk**
 - `WalkRecorder` service, `session_points`, `startWalk` / `stopWalk` / `walkTick`, saving to Health Connect with route.
 - `JournalMap`, thumbnails, entry page.
-- **Done when** a 10 minute walk records with the screen off, shows live steps and a route, saves as an entry with a thumbnail, and appears in another Health Connect app.
+- Implemented: foreground recording service, local route persistence, live metrics and route preview, per-session route consent, Health Connect exercise/route write with local fallback, and lazy full-route map.
+- **Device acceptance pending:** a 10 minute walk must record with the screen off, show live steps and a route, save as an entry with a thumbnail, and appear in another Health Connect app.
 
 **Phase 3: the checker and the background worker**
 - `ConsistencyChecker`, flagged-entry prompt, `correctEntry`.
 - `RefreshWorker` with the background permission.
-- **Done when** a fake sleep-with-steps entry is flagged and can be hidden, and the cache updates with the app closed.
+- Implemented: consistency flags and corrections, hide/delete controls, and a 15-minute minimum WorkManager refresh that skips when background-read permission is absent.
+- **Device acceptance pending:** a fake sleep-with-steps entry must be flagged and can be hidden, and the cache must update with the app closed when Android schedules the worker.
 
-**Phase 4 (optional)**: Google Maps option behind `JournalMap`; export of Journal entries without routes; AI coach summary line from Journal totals (no points).
+**Phase 4: coordinate-free export and opt-in AI context**
+- Implemented: manual export can include Journal activity totals, only after the user selects the option. AI context has a separate Journal switch that is off by default.
+- Totals include activity count, duration, steps and distance where available. Entry IDs, source names, maps, route previews and route points are excluded.
+- The Google Maps SDK alternative remains optional and is not implemented; the full map uses OpenFreeMap street tiles when deliberately opened, with OpenStreetMap/OpenMapTiles credit.
+
+**Phase 5: opt-in automatic activity detection**
+- Implemented: Android Activity Recognition transitions detect walking, running and cycling without requesting location. Activities lasting at least five minutes are saved locally as inferred, route-free entries; Health Connect workouts take precedence over overlapping detections.
+- Detection can be enabled or disabled from the Journal, persists across device reboot while permission remains granted, and does not write these estimates to Health Connect.
+- **Device acceptance pending:** verify screen-off transitions, five-minute filtering, Health Connect deduplication, revocation and reboot behavior on a supported Android phone.
 
 Size guess: phase 1 is the largest because of the Kotlin and Health Connect setup; phases 2 and 3 are each about the same as one of the existing native plugins plus a screen.
 
@@ -390,7 +443,7 @@ Size guess: phase 1 is the largest because of the Kotlin and Health Connect setu
 
 The standing rule for this project: **do not run the test suite unless asked** or when building or publishing. When tests are wanted:
 
-- **Pure logic in Kotlin** (SessionBuilder, SleepBuilder, WeightMerger, ConsistencyRules, polyline simplification): plain JVM unit tests with fixed inputs, no device. Put the rules in classes that do not touch Android types so they run fast.
+- **Pure logic in Kotlin** (SessionBuilder, SleepBuilder, WeightMerger, ConsistencyRules, automatic activity transitions, polyline simplification): plain JVM unit tests with fixed inputs, no device. Put the rules in classes that do not touch Android types so they run fast.
 - **TypeScript**: vitest, matching the existing `*.test.ts` and `*.flow.test.tsx` style. Test `useJournal()` with the web fallback (demo entries), the paging states and the list rendering. Update `HomePager.flow.test.tsx` and the Health Home flow tests for the fourth segment.
 - **On a phone** (cannot be unit tested): permission flow on Android 14+ (Health Connect built in) and Android 13 and below (separate Health Connect app); a real walk with the screen off; battery-saver behaviour of the worker; two apps writing the same walk; route consent for another app's session.
 - Seed data for a phone: write sample sessions, sleep and weights into Health Connect with a test app or the Health Connect toolbox, and keep the steps for doing so in this file once known.
