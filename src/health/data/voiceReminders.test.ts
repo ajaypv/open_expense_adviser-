@@ -65,3 +65,31 @@ describe('the words', () => {
     expect(m.get(2)?.text.length).toBeGreaterThan(8)
   })
 })
+
+describe('message length', () => {
+  const long = 'x'.repeat(150)
+  const json = (t: string) => JSON.stringify({ items: [{ id: 1, title: 'Water', text: t }] })
+  it('drops a line longer than the chosen length allows', async () => {
+    const { parseMessages, LENGTHS } = await import('./voiceReminders')
+    const max = (id: string) => LENGTHS.find((l) => l.id === id)!.max
+    expect(parseMessages(json(long), max('short')).size).toBe(0)
+    expect(parseMessages(json(long), max('medium')).size).toBe(1)
+    expect(parseMessages(json('y'.repeat(300)), max('long')).size).toBe(1)
+  })
+})
+
+describe('tone', () => {
+  it('uses the preset, or the person\'s own words, kept short and kind', async () => {
+    const { tonePrompt, spoken, CUSTOM_TONE_MAX } = await import('./voiceReminders')
+    expect(tonePrompt({ style: 'angry', customTone: '' })).toMatch(/stern/)
+    expect(tonePrompt({ style: 'custom', customTone: '  like a   pirate ' })).toMatch(/^like a pirate \(but never cruel/)
+    expect(tonePrompt({ style: 'custom', customTone: '' })).toMatch(/kind friend/)
+    expect(tonePrompt({ style: 'custom', customTone: 'x'.repeat(500) }).split(' (but')[0].length).toBe(CUSTOM_TONE_MAX)
+  })
+  it('puts the emotion in front of the spoken words only when asked', async () => {
+    const { spoken } = await import('./voiceReminders')
+    expect(spoken('Drink water.', { style: 'angry', voiceTone: true })).toBe('[angry] Drink water.')
+    expect(spoken('Drink water.', { style: 'angry', voiceTone: false })).toBe('Drink water.')
+    expect(spoken('Drink water.', { style: 'warm', voiceTone: true })).toBe('Drink water.')
+  })
+})

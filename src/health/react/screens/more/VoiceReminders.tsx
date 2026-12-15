@@ -5,7 +5,7 @@ import { toast } from '../../../core/notify'
 import { askPermission } from '../../../core/reminders'
 import { errText } from '../../../core/util'
 import { gatewayKey } from '../../../data/gemini'
-import { KINDS, STYLES, saveVoicePrefs, sendTestReminder, syncVoiceReminders, voicePrefs, voiceRemindersAvailable, type VoiceKind, type VoicePrefs, type VoiceStyle } from '../../../data/voiceReminders'
+import { CUSTOM_TONE_MAX, KINDS, LENGTHS, STYLES, saveVoicePrefs, sendTestReminder, syncVoiceReminders, voicePrefs, voiceRemindersAvailable, type TestResult, type VoiceKind, type VoiceLength, type VoicePrefs } from '../../../data/voiceReminders'
 import { VoiceReminders, type VoiceReminderStatus } from '../../../../native/voiceReminders'
 import { useHealth } from '../../HealthProvider'
 import { HButton, HCard, HCardHead, HSegmented } from '../../ui'
@@ -24,6 +24,7 @@ export function VoiceRemindersCard() {
   const [, bump] = useReducer((n: number) => n + 1, 0)
   const [status, setStatus] = useState<VoiceReminderStatus | null>(null)
   const [busy, setBusy] = useState<'test' | 'plan' | null>(null)
+  const [tested, setTested] = useState<TestResult | null>(null)
   const available = voiceRemindersAvailable()
   const p = voicePrefs()
   const hasKey = !!gatewayKey.get()
@@ -53,8 +54,11 @@ export function VoiceRemindersCard() {
 
   async function test() {
     setBusy('test')
+    setTested(null)
     try {
-      const { voiced } = await sendTestReminder(data)
+      const r = await sendTestReminder(data)
+      setTested(r)
+      const { voiced } = r
       toast(voiced ? 'A test reminder is on its way, with its voice.' : p.speak && !hasKey ? 'A test reminder is on its way. Add your AI Gateway key to give it a voice.' : 'A test reminder is on its way.')
     } catch (e) {
       toast(`Could not send the test. ${errText(e)}`)
@@ -122,7 +126,42 @@ export function VoiceRemindersCard() {
 
               <div>
                 <p className="mb-1.5 text-sm font-medium text-ink">Tone</p>
-                <HSegmented<VoiceStyle> label="Tone of the reminders" options={STYLES.map((s) => [s.id, s.label] as [VoiceStyle, string])} value={p.style} onChange={(style) => change({ ...p, style })} />
+                <div role="group" aria-label="Tone of the reminders" className="flex flex-wrap gap-2">
+                  {STYLES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={p.style === t.id}
+                      onClick={() => change({ ...p, style: t.id })}
+                      className={`min-h-10 rounded-full px-4 text-sm font-medium active:opacity-80 ${p.style === t.id ? 'bg-btn text-btn-ink' : 'bg-surface-2 text-ink'}`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {p.style === 'custom' && (
+                  <input
+                    aria-label="Describe the tone"
+                    value={p.customTone}
+                    maxLength={CUSTOM_TONE_MAX}
+                    placeholder="For example: like a pirate, or a proud grandmother"
+                    onChange={(e) => change({ ...p, customTone: e.target.value }, false)}
+                    onBlur={() => change(p)}
+                    className="mt-2 min-h-11 w-full rounded-xl bg-surface-2 px-3 text-ink shadow-[inset_0_0_0_1px_var(--edge)]"
+                  />
+                )}
+                <div className="mt-2 flex flex-col divide-y divide-line">
+                  <Switch label="Match my day" detail="The tone grows stronger about what you have fallen behind on, such as water or steps, and eases off when you are on track. An angry coach is angry about the right thing." checked={p.react} onChange={(react) => change({ ...p, react })} />
+                  <Switch label="Say the tone in the voice" detail="Asks the voice to sound angry, sad or excited, not only the words. Try “Send a test now” first: if you hear the tag read out, turn this off." checked={p.voiceTone} onChange={(voiceTone) => change({ ...p, voiceTone })} />
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-sm font-medium text-ink">Length</p>
+                <HSegmented<VoiceLength> label="How long each reminder is" options={LENGTHS.map((l) => [l.id, l.label] as [VoiceLength, string])} value={p.length} onChange={(length) => change({ ...p, length })} />
+                <div className="mt-1">
+                  <Small>{LENGTHS.find((l) => l.id === p.length)?.hint}. This is what the AI is asked to write.</Small>
+                </div>
               </div>
 
               <div>
@@ -160,6 +199,18 @@ export function VoiceRemindersCard() {
                   {busy === 'plan' ? 'Planning…' : 'Plan again'}
                 </HButton>
               </div>
+              {tested && (
+                <div className="rounded-2xl bg-surface-2 p-3" role="status" aria-live="polite">
+                  <p className="text-sm text-ink-2">
+                    {tested.source === 'ai' ? 'Written by the AI' : 'A stock line'} · {(tested.ms / 1000).toFixed(1)} s · {tested.voiced ? 'with a voice' : 'no voice'}
+                  </p>
+                  <p className="mt-1 font-medium text-ink">{tested.title}</p>
+                  <p className="mt-0.5 text-[0.9375rem] text-ink">{tested.text}</p>
+                  <p className="mt-1 text-xs text-ink-2">{tested.text.length} characters</p>
+                  {tested.why && <p className="mt-1 text-sm text-ink-2">{tested.why}</p>}
+                  {tested.voiceWhy && <p className="mt-1 text-sm text-ink-2">{tested.voiceWhy}</p>}
+                </div>
+              )}
             </div>
           )}
         </>

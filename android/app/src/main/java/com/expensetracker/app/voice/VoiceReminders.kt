@@ -172,7 +172,16 @@ class VoiceReminderReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra("id", -1)
         val items = VoiceStore.load(context)
         val item = items.firstOrNull { it.id == id } ?: return
-        VoiceNotifier.show(context, item)
+        // If the voice cannot be set up (a missing file, a refused channel), the reminder still comes, as text with the phone's usual sound.
+        try {
+            VoiceNotifier.show(context, item)
+        } catch (e: Exception) {
+            try {
+                VoiceNotifier.show(context, item.copy(audio = null))
+            } catch (e2: Exception) {
+                android.util.Log.w("VoiceReminders", "Could not post reminder ${item.id}", e2)
+            }
+        }
         VoiceStore.save(context, items.filter { it.id != id })
     }
 }
