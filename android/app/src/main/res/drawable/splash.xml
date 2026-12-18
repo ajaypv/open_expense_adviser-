@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Match the web launch surface before Android 12; later versions use the launch theme. -->
+<!-- What shows while the app starts on Android 11 and earlier (later versions draw it from the theme): the app's colour, with its icon in the middle. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <color android:color="@color/launch_background" />
+        <color android:color="@color/ic_launcher_background" />
     </item>
     <item>
         <bitmap

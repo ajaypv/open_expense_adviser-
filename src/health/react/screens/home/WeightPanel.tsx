@@ -1,17 +1,20 @@
 import { useId, useMemo, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { RiAddLine, RiCloseLine, RiSubtractLine } from '@remixicon/react'
+import { Button } from '@/components/motion/button/base'
+import { Input } from '@/components/ui/input'
 import SwipeRow from '@/components/SwipeRow'
-import { BTN } from '@/lib/look'
+import { cx } from '@/utils/cx'
 import { requestRefresh } from '../../../core/events'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
 import { logWeight, removeWeight, setWeightGoal, validKg, weightEntries, weightGoal, weightPoints, type WeightPoint } from '../../../data/weight'
-import { HealthIcon } from '../../../ui/HealthIcon'
 import { useVersion } from '../../kit/useVersion'
 
-export const TONE = 'var(--h-body, #0f8f9d)'
+export const TONE = 'var(--h-body, var(--h-water))'
+const PANEL = 'rounded-3xl border border-border-button-default p-4'
+const ACTION = 'min-h-11 rounded-xl text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 export const RANGES = [
   { id: '30', label: '30 days', days: 30 },
   { id: '90', label: '90 days', days: 90 },
@@ -80,7 +83,7 @@ function Chart({ points, goal }: { points: WeightPoint[]; goal: number | null })
   if (tickX(dateOf(last.day)) - tickX(ticks[ticks.length - 1]) > plotW * 0.2) ticks.push(dateOf(last.day))
   const anchor = (px: number) => (px < padL + 20 ? 'start' : px > W - padR - 20 ? 'end' : 'middle')
 
-  const at = active ?? points.length - 1
+  const at = Math.min(active ?? points.length - 1, points.length - 1)
   const cur = points[at]
   const prev = points[at - 1]
   const pick = (clientX: number) => {
@@ -96,11 +99,11 @@ function Chart({ points, goal }: { points: WeightPoint[]; goal: number | null })
 
   return (
     <div data-no-pager>
-      <p className="mb-1 flex items-baseline justify-between gap-3 text-sm" aria-live="polite">
-        <span className="font-semibold text-ink">{long(cur.day)}</span>
-        <span className="text-right">
-          <b className="num font-semibold text-ink">{`${kgText(cur.kg)} kg`}</b>
-          {prev && <span className="ml-1.5 text-ink-2">{`${signed(cur.kg - prev.kg)} from ${short(prev.day)}`}</span>}
+      <p className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-caption-1-regular" aria-live="polite">
+        <span className="text-caption-1-medium text-text-primary">{long(cur.day)}</span>
+        <span className="flex flex-col items-end text-end">
+          <b className="text-body-2-semibold tabular-nums text-text-primary">{`${kgText(cur.kg)} kg`}</b>
+          {prev && <span className="text-text-secondary">{`${signed(cur.kg - prev.kg)} from ${short(prev.day)}`}</span>}
         </span>
       </p>
       <svg
@@ -157,13 +160,16 @@ function Chart({ points, goal }: { points: WeightPoint[]; goal: number | null })
  * place to log today's weight or fix an earlier day, and the latest readings, each of which swipes away. Readings are kept on this phone;
  * Health Connect's own weights, when there are any, are drawn with them.
  */
-export function WeightPanel({ data }: { data: AppData | null }) {
+export function WeightPanel({ data, view = 'full' }: { data: AppData | null; view?: 'quick' | 'full' }) {
   useVersion() // a reading was logged, changed or removed: draw again
   const [range, setRange] = useState<RangeId>('30')
   const [editDay, setEditDay] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [goalDraft, setGoalDraft] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [goalError, setGoalError] = useState('')
   const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const goalId = useId()
   const today = dayKey(new Date())
   const day = editDay ?? today
@@ -187,12 +193,13 @@ export function WeightPanel({ data }: { data: AppData | null }) {
   const value = draft.trim() === '' ? (logged.find((e) => e.day === day)?.kg ?? now?.kg ?? 70) : typed
   const step = (by: number) => {
     haptics.select()
+    setError('')
     setDraft(kgText(Math.max(20, Math.min(400, (validKg(value) ? value : 70) + by))))
   }
   const save = () => {
-    const kg = value
-    if (!validKg(kg)) {
-      toast('Enter a weight between 20 and 400 kg')
+    const kg = typed
+    if (draft.trim() === '' || !validKg(kg)) {
+      setError('Enter a weight between 20 and 400 kg.')
       return
     }
     const before = logged.find((e) => e.day === day)
@@ -200,6 +207,7 @@ export function WeightPanel({ data }: { data: AppData | null }) {
     haptics.success()
     requestRefresh()
     setDraft('')
+    setError('')
     setEditDay(null)
     toast(`${before ? 'Updated' : 'Logged'} ${kgText(kg)} kg${day === today ? '' : ` for ${short(day)}`}`, {
       label: 'Undo',
@@ -215,133 +223,116 @@ export function WeightPanel({ data }: { data: AppData | null }) {
     if (goalDraft !== null && goalDraft.trim() === '') setWeightGoal(null)
     else if (validKg(kg)) setWeightGoal(kg)
     else {
-      toast('Enter a goal between 20 and 400 kg')
+      setGoalError('Enter a goal between 20 and 400 kg.')
       return
     }
     requestRefresh()
     setGoalDraft(null)
+    setGoalError('')
   }
 
   const recent = [...logged].reverse().slice(0, 5)
-  const inputCls = 'h-11 min-w-0 flex-1 rounded-xl border-0 bg-surface-2 px-3 text-center text-lg font-semibold tabular-nums text-ink outline-none select-text focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
-  const round = 'grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-xl font-semibold text-ink outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+  const inputCls = 'h-12 min-w-0 flex-1 rounded-xl border-border-button-default bg-transparent px-3 text-center text-headline-regular tabular-nums text-text-primary shadow-none outline-none select-text focus-visible:ring-2 focus-visible:ring-border-focus-ring'
+  const round = 'size-12 shrink-0 rounded-xl border-border-button-default bg-transparent p-0 text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        {now ? (
-          <span className="flex min-w-0 items-baseline gap-3">
-            <span className="flex items-baseline gap-1.5">
-              <span className="num text-[2.25rem] font-semibold leading-none text-ink">{kgText(now.kg)}</span>
-              <span className="text-ink-2">kg</span>
-            </span>
-            {change !== null && (
-              <span className="min-w-0 text-sm text-ink-2">
-                <b className="font-semibold text-ink">{signed(change)}</b> {range === 'all' ? 'since the first' : `in ${RANGES.find((r) => r.id === range)!.label}`}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="min-w-0 text-ink-2">No weight yet. Log today’s below.</span>
-        )}
-        {goalDraft === null && (
-          <button type="button" onClick={() => setGoalDraft(goal === null ? '' : kgText(goal))} className="min-h-9 shrink-0 rounded-full bg-surface-2 px-3.5 text-sm font-semibold text-ink active:opacity-80">
-            {goal === null ? 'Set a goal' : `Goal ${kgText(goal)} kg`}
-          </button>
-        )}
-      </div>
-
-      {goalDraft !== null && (
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-surface-2 p-2">
-          <label htmlFor={goalId} className="pl-2 text-sm font-medium text-ink-2">
-            Goal, kg
-          </label>
-          <input
-            id={goalId}
-            inputMode="decimal"
-            autoFocus
-            value={goalDraft}
-            onChange={(e) => setGoalDraft(e.target.value.replace(',', '.'))}
-            onKeyDown={(e) => e.key === 'Enter' && saveGoal()}
-            placeholder="e.g. 70"
-            className="h-10 min-w-0 flex-1 rounded-xl border-0 bg-surface px-3 text-base font-semibold tabular-nums text-ink outline-none select-text"
-          />
-          <Button className="h-10 rounded-full px-4 text-sm font-semibold" onClick={saveGoal}>
-            Save
-          </Button>
-          <button type="button" onClick={() => setGoalDraft(null)} className="grid size-10 place-items-center rounded-full text-ink-2" aria-label="Cancel">
-            <HealthIcon name="close" size={16} />
-          </button>
-        </div>
-      )}
-
-      {now && (
-        <>
-          <div role="group" aria-label="Range" className="mt-4 flex gap-1 rounded-full bg-surface-2 p-1">
-            {RANGES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                aria-pressed={range === r.id}
-                onClick={() => setRange(r.id)}
-                className={`h-8 flex-1 rounded-full text-sm font-semibold outline-none transition-colors ${range === r.id ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]' : 'text-ink-2'}`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3">{points.length >= 2 ? <Chart points={points} goal={goal} /> : <p className="py-4 text-center text-sm text-ink-2">Log a second weight to see the line.</p>}</div>
-
-          {progress !== null && toGo !== null && (
-            <div className="mt-2">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium text-ink">{reached ? 'Goal reached' : `${Math.abs(r1(toGo)).toFixed(1)} kg to go`}</span>
-                <span className="num text-ink-2">{`${Math.round(progress * 100)}%`}</span>
-              </div>
-              <div role="progressbar" aria-label="Progress to the weight goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full transition-[width] duration-500 ease-out" style={{ width: `${progress * 100}%`, background: TONE }} />
-              </div>
-              <p className="mt-1 text-xs text-ink-2">{`From ${kgText(start.kg)} kg on ${short(start.day)}, to ${kgText(goal!)} kg.`}</p>
-            </div>
+    <div className={cx('flex flex-col', view === 'full' ? 'gap-6' : 'gap-4')}>
+      <section aria-label="Latest weight" className={cx(view === 'full' && PANEL, 'flex flex-col gap-2')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-body-semibold text-text-primary">Latest weight</h2>
+          {view === 'full' && goalDraft === null && (
+            <Button variant="outline" onClick={() => { setGoalError(''); setGoalDraft(goal === null ? '' : kgText(goal)) }}
+              className="min-h-11 rounded-full border-border-button-default bg-transparent px-3 text-caption-1-semibold text-text-primary">
+              {goal === null ? 'Set a goal' : `Goal ${kgText(goal)} kg`}
+            </Button>
           )}
-        </>
-      )}
+        </div>
+        {now ? (
+          <>
+            <p className="flex items-baseline gap-2">
+              <span className="text-display-3-semibold tabular-nums text-text-primary">{kgText(now.kg)}</span>
+              <span className="text-body-regular text-text-secondary">kg</span>
+            </p>
+            <time dateTime={now.day} className="text-caption-1-regular text-text-secondary">Recorded {long(now.day)}</time>
+          </>
+        ) : <p className="text-body-2-regular text-text-secondary">No weight yet. Your first reading starts your history.</p>}
+      </section>
 
-        <div className="mt-4 border-t border-line pt-4">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <label htmlFor={inputId} className="text-sm font-medium text-ink-2">
-              {editDay ? `Weight on ${long(editDay)}` : 'Today’s weight'}
-            </label>
-            {editDay && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditDay(null)
-                  setDraft('')
-                }}
-                className="text-sm font-semibold text-ink underline underline-offset-2"
-              >
-                Back to today
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="0.1 kg less" onClick={() => step(-0.1)} className={round}>
-              −
-            </button>
-            <input id={inputId} inputMode="decimal" value={draft} placeholder={kgText(validKg(value) ? value : 70)} onChange={(e) => setDraft(e.target.value.replace(',', '.'))} onKeyDown={(e) => e.key === 'Enter' && save()} className={inputCls} />
-            <button type="button" aria-label="0.1 kg more" onClick={() => step(0.1)} className={round}>
-              +
-            </button>
-            <Button className={`${BTN} shrink-0`} onClick={save}>
-              {logged.some((e) => e.day === day) ? 'Update' : 'Log'}
+      {view === 'full' && goalDraft !== null && (
+        <form onSubmit={(event) => { event.preventDefault(); saveGoal() }} className={cx(PANEL, 'flex flex-col gap-3')}>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor={goalId} className="text-body-semibold text-text-primary">Goal, kg</label>
+            <Button variant="ghost" onClick={() => { setGoalDraft(null); setGoalError('') }}
+              className="size-11 rounded-xl p-0 text-foreground-icon-secondary" aria-label="Cancel">
+              <RiCloseLine aria-hidden="true" className="size-5" />
             </Button>
           </div>
-        </div>
+          <Input id={goalId} inputMode="decimal" autoFocus value={goalDraft}
+            onChange={(event) => { setGoalDraft(event.target.value.replace(',', '.')); setGoalError('') }}
+            placeholder="e.g. 70" className={inputCls}
+            aria-invalid={Boolean(goalError)} aria-describedby={`${goalId}-help${goalError ? ` ${goalId}-error` : ''}`} />
+          <p id={`${goalId}-help`} className="text-caption-1-regular text-text-secondary">Optional. Leave empty and save to remove the goal.</p>
+          {goalError && <p id={`${goalId}-error`} role="alert" className="text-caption-1-regular text-text-error-primary">{goalError}</p>}
+          <Button type="submit" className={cx(ACTION, 'text-primary-foreground')}><span className="text-body-2-medium">Save goal</span></Button>
+        </form>
+      )}
 
-        {recent.length > 0 && (
-          <div data-no-pager className="mt-4">
-            <p className="mb-2 text-sm font-medium text-ink-2">Latest readings. Tap one to change it, swipe it left to delete.</p>
+      <form onSubmit={(event) => { event.preventDefault(); save() }} className={cx(view === 'full' && PANEL, 'flex flex-col gap-3')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={inputId} className="text-body-semibold text-text-primary">{editDay ? `Weight on ${long(editDay)}` : 'Today’s weight'}</label>
+          {editDay && (
+            <Button variant="ghost" onClick={() => { setEditDay(null); setDraft(''); setError('') }}
+              className="min-h-11 rounded-xl px-2 text-caption-1-semibold text-text-primary">Back to today</Button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" aria-label="0.1 kg less" onClick={() => step(-0.1)} className={round}><RiSubtractLine aria-hidden="true" className="size-5" /></Button>
+          <Input ref={inputRef} id={inputId} inputMode="decimal" value={draft} placeholder={`e.g. ${kgText(validKg(value) ? value : 70)}`}
+            onChange={(event) => { setDraft(event.target.value.replace(',', '.')); setError('') }}
+            aria-invalid={Boolean(error)} aria-describedby={`${inputId}-help${error ? ` ${inputId}-error` : ''}`} className={inputCls} />
+          <Button variant="outline" aria-label="0.1 kg more" onClick={() => step(0.1)} className={round}><RiAddLine aria-hidden="true" className="size-5" /></Button>
+        </div>
+        <p id={`${inputId}-help`} className="text-caption-1-regular text-text-secondary">In kilograms. The buttons adjust by 0.1 kg.</p>
+        {error && <p id={`${inputId}-error`} role="alert" className="text-caption-1-regular text-text-error-primary">{error}</p>}
+        <Button type="submit" className={cx(ACTION, 'w-full text-primary-foreground')}><span className="text-body-2-medium">{logged.some((entry) => entry.day === day) ? 'Update weight' : 'Log weight'}</span></Button>
+      </form>
+
+      {view === 'full' && now && (
+        <section aria-label="Weight trend" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-body-semibold text-text-primary">Your trend</h2>
+            {change !== null && <span className="text-caption-1-medium text-text-secondary">{signed(change)} {range === 'all' ? 'since first reading' : `in ${RANGES.find((entry) => entry.id === range)!.label}`}</span>}
+          </div>
+          <div role="group" aria-label="Range" className="flex gap-1 rounded-xl bg-background-secondary-default p-1">
+            {RANGES.map((entry) => (
+              <Button key={entry.id} variant="ghost" aria-pressed={range === entry.id} onClick={() => setRange(entry.id)}
+                className={cx('min-h-11 min-w-0 flex-1 rounded-lg px-2 text-caption-1-semibold focus-visible:ring-2 focus-visible:ring-border-focus-ring', range === entry.id ? 'bg-background-primary-default text-text-primary' : 'text-text-secondary')}>
+                {entry.label}
+              </Button>
+            ))}
+          </div>
+          {points.length >= 2 ? <Chart points={points} goal={goal} /> : <p className="py-4 text-center text-body-2-regular text-text-secondary">Log another reading in this period to see the line.</p>}
+          {progress !== null && toGo !== null && (
+            <div className={cx(PANEL, 'flex flex-col gap-2')}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-body-2-medium text-text-primary">{reached ? 'Goal reached' : `${Math.abs(r1(toGo)).toFixed(1)} kg to go`}</span>
+                <span className="text-caption-1-regular tabular-nums text-text-secondary">{`${Math.round(progress * 100)}%`}</span>
+              </div>
+              <div role="progressbar" aria-label="Progress to the weight goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="h-2 overflow-hidden rounded-full bg-background-secondary-default">
+                <div className="h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${progress * 100}%`, background: TONE }} />
+              </div>
+              <p className="text-caption-1-regular text-text-secondary">{`From ${kgText(start.kg)} kg on ${short(start.day)}, to ${kgText(goal!)} kg.`}</p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {view === 'full' && recent.length > 0 && (
+          <section aria-label="Latest readings" data-no-pager className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-body-semibold text-text-primary">Latest readings</h2>
+              <p className="text-caption-1-regular text-text-secondary">Tap to edit. Swipe left to delete.</p>
+            </div>
             {recent.map((e, i) => {
               const prev = logged[logged.length - 2 - i]
               const diff = prev ? e.kg - prev.kg : null
@@ -351,24 +342,29 @@ export function WeightPanel({ data }: { data: AppData | null }) {
                   label={`${kgText(e.kg)} kg on ${long(e.day)}`}
                   height={52}
                   radius={14}
-                  rowColor="var(--surface-2)"
+                  rowColor="var(--bg)"
                   textColor="var(--ink)"
-                  drawerColor="var(--surface-2)"
+                  drawerColor="var(--bg)"
                   actionColor="var(--critical)"
                   commitAt={0.5}
                   resistance={0.8}
                   actionWidth={84}
-                  style={{ marginBottom: 6 }}
                   onPress={() => {
                     haptics.tap()
                     setEditDay(e.day)
                     setDraft(kgText(e.kg))
+                    setError('')
+                    inputRef.current?.focus()
                   }}
                   onCommit={() => {
                     removeWeight(e.day)
                     haptics.success()
                     requestRefresh()
-                    if (editDay === e.day) setEditDay(null)
+                    if (editDay === e.day) {
+                      setEditDay(null)
+                      setDraft('')
+                      setError('')
+                    }
                     toast(`Deleted ${kgText(e.kg)} kg from ${short(e.day)}`, {
                       label: 'Undo',
                       run: () => {
@@ -379,17 +375,18 @@ export function WeightPanel({ data }: { data: AppData | null }) {
                   }}
                 >
                   <div className="flex w-full min-w-0 items-center justify-between gap-3">
-                    <span className="text-[0.9375rem] text-ink">{e.day === today ? 'Today' : long(e.day)}</span>
-                    <span className="flex items-baseline gap-2">
-                      {diff !== null && <small className="text-xs text-ink-2">{signed(diff)}</small>}
-                      <b className="num text-ink">{kgText(e.kg)} kg</b>
+                    <span className="text-caption-1-medium text-text-primary">{e.day === today ? 'Today' : long(e.day)}</span>
+                    <span className="flex shrink-0 flex-col items-end">
+                      <b className="text-body-2-semibold tabular-nums text-text-primary">{kgText(e.kg)} kg</b>
+                      {diff !== null && <small className="text-caption-2-regular text-text-secondary">{signed(diff)}</small>}
                     </span>
                   </div>
                 </SwipeRow>
               )
             })}
-          </div>
+          </section>
         )}
+      {view === 'full' && <p className="text-caption-2-regular text-text-secondary">Daily weight can fluctuate. Look at your trend rather than one reading.</p>}
     </div>
   )
 }

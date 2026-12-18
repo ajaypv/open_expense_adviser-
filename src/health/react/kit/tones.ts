@@ -4,6 +4,7 @@
  */
 
 import type { Metric } from '../../data/metrics'
+import type { DietBalance } from '../../data/dietBalance'
 import { recoveryZone, sleepZone, strainZone, type StrainZone } from '../../data/performance'
 
 export type Slug = 'activity' | 'sleep' | 'heart' | 'stress' | 'body' | 'food' | 'workout' | 'today' | 'water'
@@ -58,6 +59,8 @@ const STRAIN_SCORE_COLORS: Record<StrainZone, string> = {
 export const sleepScoreColor = (score: number) => SLEEP_SCORE_COLORS[sleepZone(score)]
 export const recoveryScoreColor = (score: number) => RECOVERY_SCORE_COLORS[recoveryZone(score)]
 export const strainScoreColor = (score: number) => STRAIN_SCORE_COLORS[strainZone(score)]
+export const dietBalanceColor = (balance: Pick<DietBalance, 'score' | 'status'>) =>
+  balance.score === null ? 'var(--ink-2)' : balance.status === 'Balanced' ? 'var(--h-activity)' : 'var(--h-nutrition)'
 
 /** Which part of the body a group of measurements belongs to. */
 export const GROUP_SLUG: Record<Metric['group'], Slug> = { Activity: 'activity', 'Heart & stress': 'heart', Body: 'body', Nutrition: 'food' }

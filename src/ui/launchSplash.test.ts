@@ -35,8 +35,11 @@ beforeEach(() => {
   element.id = 'launch-splash'
   element.open = true
   element.dataset.startedAt = String(performance.now())
-  element.style.cssText = '--launch-intro:2200ms; --launch-dissolve:250ms; --launch-short:180ms'
+  element.style.cssText = '--launch-intro:1100ms; --launch-expand:950ms; --launch-dissolve:450ms; --launch-short:180ms'
+  element.innerHTML = '<div class="launch-bloom"></div>'
   document.body.append(element)
+  Object.defineProperties(element, { clientWidth: { value: 390, configurable: true }, clientHeight: { value: 844 } })
+  Object.defineProperty(element.firstElementChild, 'offsetWidth', { value: 160 })
 })
 
 afterEach(() => {
@@ -49,15 +52,18 @@ afterEach(() => {
 })
 
 describe('Launch sequence', () => {
-  it('finishes the circle/symbol/wordmark sequence before fading into the ready app', () => {
+  it('reveals, expands to cover every corner, and dissolves in 2.5 seconds', () => {
     splash = createLaunchSplash(element)
     splash.ready()
-    vi.advanceTimersByTime(2199)
+    vi.advanceTimersByTime(1099)
     expect(element.dataset.phase).toBe('reveal')
     vi.advanceTimersByTime(1)
+    expect(element.dataset.phase).toBe('expand')
+    expect(Number(element.style.getPropertyValue('--launch-cover')) * 160).toBeGreaterThan(Math.hypot(390, 844))
+    vi.advanceTimersByTime(950)
     expect(element.dataset.phase).toBe('fade')
     expect(element).toBeInTheDocument()
-    vi.advanceTimersByTime(250)
+    vi.advanceTimersByTime(450)
     expect(element).not.toBeInTheDocument()
     expect(sessionStorage.getItem('launch-complete')).toBe('1')
     expect(vi.getTimerCount()).toBe(0)
@@ -69,8 +75,8 @@ describe('Launch sequence', () => {
     vi.advanceTimersByTime(2000)
     expect(element.dataset.phase).toBe('reveal')
     splash.ready()
-    expect(element.dataset.phase).toBe('fade')
-    vi.advanceTimersByTime(250)
+    expect(element.dataset.phase).toBe('expand')
+    vi.advanceTimersByTime(1400)
     expect(element).not.toBeInTheDocument()
   })
 
@@ -85,7 +91,7 @@ describe('Launch sequence', () => {
     expect(element).not.toBeInTheDocument()
   })
 
-  it('honors reduced motion if enabled during the symbol reveal', () => {
+  it('honors reduced motion if enabled during the expansion', () => {
     splash = createLaunchSplash(element)
     splash.ready()
     vi.advanceTimersByTime(1300)
@@ -107,15 +113,14 @@ describe('Launch sequence', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('raises the splash above the first-run dialog without restarting the artwork', () => {
+  it('raises the splash above the first-run dialog and recalculates coverage on resize', () => {
     splash = createLaunchSplash(element)
     const opens = vi.mocked(element.showModal).mock.calls.length
     splash.ready()
     expect(element.showModal).toHaveBeenCalledTimes(opens + 1)
-    vi.advanceTimersByTime(2200)
-    expect(element.dataset.phase).toBe('fade')
-    vi.advanceTimersByTime(250)
-    expect(element).not.toBeInTheDocument()
+    Object.defineProperty(element, 'clientWidth', { value: 1440 })
+    window.dispatchEvent(new Event('resize'))
+    expect(Number(element.style.getPropertyValue('--launch-cover')) * 160).toBeGreaterThan(Math.hypot(1440, 844))
   })
 
   it('removes a ready splash when backgrounded instead of replaying on return', () => {
@@ -182,9 +187,9 @@ describe('Launch sequence', () => {
     splash = createLaunchSplash(element)
     splash.ready()
     vi.advanceTimersByTime(500)
-    expect(element.dataset.phase).toBe('fade')
+    expect(element.dataset.phase).toBe('expand')
     splash.dismiss()
-    element.style.setProperty('--launch-dissolve', 'invalid')
-    expect(() => createLaunchSplash(element)).toThrow(/launch-dissolve/)
+    element.style.setProperty('--launch-expand', 'invalid')
+    expect(() => createLaunchSplash(element)).toThrow(/launch-expand/)
   })
 })

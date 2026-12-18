@@ -20,15 +20,19 @@
     <title>Alifebook</title>
     <style>
       .launch-screen {
-        /* A finite circle/symbol/wordmark sequence, followed by the ready app. */
-        --launch-intro: 2200ms;
-        --launch-dissolve: 250ms;
+        /* Timing: 1.5s (the mark, then the name letter by letter) + .95s expansion + .45s dissolve on a ready cold launch. */
+        --launch-intro: 1500ms;
+        --launch-expand: 950ms;
+        --launch-dissolve: 450ms;
         --launch-short: 180ms;
+        --launch-rotation: 3s;
+        --launch-reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+        --launch-expand-ease: cubic-bezier(0.65, 0, 0.35, 1);
         --launch-fade-ease: ease-in-out;
-        /* System semantic colors work before the application stylesheet loads. */
-        color-scheme: dark;
-        --color-background-primary-default: Canvas;
-        --color-text-primary: CanvasText;
+        /* The icon's blue with its white mark; the expansion then opens onto the colour of the app itself (light or dark). */
+        --launch-bg: #2879fe;
+        --launch-ink: #ffffff;
+        --launch-app: #f2f1ed;
         position: fixed;
         inset: 0;
         display: block;
@@ -40,73 +44,93 @@
         padding: 0;
         border: 0;
         overflow: hidden;
-        background: var(--color-background-primary-default);
-        color: var(--color-text-primary);
+        background: var(--launch-bg);
+        color: var(--launch-ink);
+        font: 600 15px/1.5 system-ui, sans-serif;
       }
       .launch-screen::backdrop { background: transparent; }
-      .launch-stage {
+      .launch-emblem, .launch-bloom {
         position: absolute;
         left: 50%;
         top: 50%;
         translate: -50% -50%;
-        display: grid;
-        width: min(20rem, 85vw);
-        height: 8rem;
-        place-items: center;
-      }
-      .launch-orbit, .launch-emblem, .launch-name {
-        grid-area: 1 / 1;
-      }
-      .launch-orbit {
-        width: 5.5rem;
-        height: 5.5rem;
-        border: 2px solid currentColor;
-        border-top-color: transparent;
-        border-radius: 50%;
-        animation: launch-orbit var(--launch-intro) ease-in-out both;
+        will-change: transform, opacity;
       }
       .launch-emblem {
-        width: 4rem;
-        height: 4rem;
-        animation: launch-symbol var(--launch-intro) ease-in-out both;
+        width: clamp(88px, 22vmin, 120px);
+        aspect-ratio: 1;
+        animation: launch-reveal var(--launch-intro) var(--launch-reveal-ease) both;
       }
       .launch-mark {
         display: block;
         width: 100%;
         height: 100%;
-        background: currentColor;
+        background: var(--launch-ink);
         mask: url('/brand-mark.svg') center / contain no-repeat;
+        /* One turn while the mark lands, then still: nothing animates forever, and the phone is free to start the app. */
+        animation: brand-turn var(--launch-intro) var(--launch-reveal-ease) both;
+      }
+      .launch-bloom {
+        width: 160px;
+        height: 160px;
+        border-radius: 50%;
+        opacity: 0;
+        transform: scale(0.35);
+        background: var(--launch-app);
       }
       .launch-name {
+        position: absolute;
+        top: calc(50% + 5rem);
+        inset-inline: max(1.5rem, env(safe-area-inset-left)) max(1.5rem, env(safe-area-inset-right));
         margin: 0;
-        max-width: 100%;
         text-align: center;
-        font: var(--text-title-1-medium--font-weight, 500) var(--text-title-1-medium, 2rem) / var(--text-title-1-medium--line-height, 2.5rem) system-ui, sans-serif;
-        letter-spacing: var(--text-title-1-medium--letter-spacing, 0);
-        animation: launch-wordmark var(--launch-intro) ease-in-out both;
+        font: 700 1.75rem/1.2 system-ui, sans-serif;
+        letter-spacing: 0.04em;
+      }
+      /* The name comes in a letter at a time, each rising and fading in (transform and opacity only, so it runs on the GPU), after the mark has landed. */
+      .launch-word span {
+        display: inline-block;
+        animation: launch-letter 620ms var(--launch-reveal-ease) both;
+        animation-delay: calc(380ms + var(--i) * 55ms);
+        will-change: transform, opacity;
       }
       .launch-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .launch-screen noscript { position: absolute; inset: auto 1.5rem max(2rem, env(safe-area-inset-bottom)); text-align: center; }
+      .launch-screen:is([data-phase="expand"], [data-phase="fade"]) .launch-bloom {
+        animation: launch-expand var(--launch-expand) var(--launch-expand-ease) forwards;
+      }
+      .launch-screen:is([data-phase="expand"], [data-phase="fade"]) .launch-emblem {
+        animation: launch-morph var(--launch-expand) var(--launch-expand-ease) forwards;
+      }
+      .launch-screen:is([data-phase="expand"], [data-phase="fade"]) .launch-name {
+        animation: launch-dissolve var(--launch-short) ease forwards;
+      }
       .launch-screen[data-phase="fade"] {
         animation: launch-dissolve var(--launch-dissolve) var(--launch-fade-ease) forwards;
       }
-      .launch-screen[data-mode="short"] :is(.launch-orbit, .launch-emblem) { display: none; }
-      .launch-screen[data-mode="short"] .launch-name { animation: none; }
+      .launch-screen[data-mode="short"] .launch-bloom { display: none; }
+      .launch-screen[data-mode="short"] :is(.launch-emblem, .launch-mark, .launch-word span) { animation: none; }
       .launch-screen[data-mode="short"][data-phase="fade"] { animation-duration: var(--launch-short); }
-      @keyframes launch-orbit {
-        0%, 5% { opacity: 0; transform: rotate(-160deg) scale(0.75); }
-        16% { opacity: 1; }
-        42% { opacity: 1; transform: rotate(170deg) scale(1); }
-        56%, 100% { opacity: 0; transform: rotate(240deg) scale(0.9); }
+      [data-theme="dark"] .launch-screen { --launch-app: #121314; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .launch-screen { --launch-app: #121314; }
       }
-      @keyframes launch-symbol {
-        0%, 12% { opacity: 0; transform: scale(0.78); }
-        30%, 52% { opacity: 1; transform: scale(1); }
-        66%, 100% { opacity: 0; transform: scale(0.86); }
+      @keyframes launch-reveal {
+        from { opacity: 0; transform: scale(0.6) rotate(-90deg); }
+        45%, to { opacity: 1; transform: none; }
       }
-      @keyframes launch-wordmark {
-        0%, 54% { opacity: 0; transform: translateX(-0.5rem); }
-        78%, 100% { opacity: 1; transform: translateX(0); }
+      @keyframes launch-letter {
+        from { opacity: 0; transform: translateY(0.6em); }
+        to { opacity: 1; transform: none; }
+      }
+      @keyframes launch-expand {
+        from { opacity: 0; transform: scale(0.35); }
+        18% { opacity: 1; }
+        to { opacity: 1; transform: scale(var(--launch-cover)); }
+      }
+      @keyframes launch-morph {
+        from { opacity: 1; transform: scale(1); }
+        75%, to { opacity: 0; transform: scale(4); }
       }
       @keyframes launch-dissolve {
         from { opacity: 1; }
@@ -118,8 +142,8 @@
         to { rotate: 120deg; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .launch-screen :is(.launch-orbit, .launch-emblem) { display: none; }
-        .launch-screen .launch-name { animation: none; }
+        .launch-screen .launch-bloom { display: none; }
+        .launch-screen :is(.launch-emblem, .launch-mark, .launch-word span) { animation: none; }
         .launch-screen[data-phase="fade"] { animation-duration: var(--launch-short); }
       }
     </style>
@@ -143,11 +167,9 @@
   <body>
     <div id="root"></div>
     <dialog id="launch-splash" class="launch-screen" open aria-labelledby="launch-title">
-      <div class="launch-stage">
-        <span class="launch-orbit" aria-hidden="true"></span>
-        <div class="launch-emblem" aria-hidden="true"><span class="launch-mark"></span></div>
-        <p class="launch-name text-title-1-medium" id="launch-title" translate="no">Alifebook</p>
-      </div>
+      <div class="launch-bloom" aria-hidden="true"></div>
+      <div class="launch-emblem" aria-hidden="true"><span class="launch-mark"></span></div>
+      <p class="launch-name" id="launch-title" aria-label="Alifebook"><span class="launch-word" aria-hidden="true"><span style="--i:0">A</span><span style="--i:1">l</span><span style="--i:2">i</span><span style="--i:3">f</span><span style="--i:4">e</span><span style="--i:5">b</span><span style="--i:6">o</span><span style="--i:7">o</span><span style="--i:8">k</span></span></p>
       <span class="launch-status" role="status">Opening Alifebook</span>
       <noscript>Enable JavaScript to open Alifebook.</noscript>
     </dialog>

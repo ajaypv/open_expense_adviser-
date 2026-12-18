@@ -23,6 +23,7 @@ import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
+// import { TodayButton } from '../../ui/TodaySheet' // switched off for now
 import { ModeSwitch } from '../../ui/ModeSwitch'
 
 const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {

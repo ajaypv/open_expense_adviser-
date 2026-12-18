@@ -7,9 +7,10 @@ const ringPath = 'M100 8 H126 C164 8 192 36 192 74 V126 C192 164 164 192 126 192
 const stressPath = 'M8 172 V100 C8 49 39 20 80 20 H120 C161 20 192 49 192 100 V172'
 export const GAUGE_DURATION = 2
 
-export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue, wide = false, caption, status, count, valueCaption, borderMarkers = [], children }: {
+export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue, wide = false, caption, status, count, valueCaption, borderMarkers = [], borderMode = 'persistent', children }: {
   value: number; max?: number; color: string; label: string; compact?: boolean; missing?: boolean; stress?: boolean; replay?: boolean; formatValue?: (value: number) => string; wide?: boolean; caption?: string; status?: string; count?: number; valueCaption?: string
   borderMarkers?: readonly { label: string; color: string; position: number }[]
+  borderMode?: 'persistent' | 'outline'
   children?: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -21,20 +22,29 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   const fraction = Math.min(1, Math.max(0, value / max))
   const path = stress ? stressPath : ringPath
   const duration = reduce || !replay ? 0 : GAUGE_DURATION
+  const outline = wide && borderMode === 'outline'
+  const strokeFraction = outline ? 1 : fraction
   const [markersVisible, setMarkersVisible] = useState(false)
   const markerTimer = useRef<ReturnType<typeof window.setTimeout> | null>(null)
+  const markerFrame = useRef<number | null>(null)
   const revealMarkers = useCallback(() => {
-    if (markerTimer.current !== null) return
-    markerTimer.current = window.setTimeout(() => setMarkersVisible(true), 5000)
+    if (markerTimer.current !== null || markerFrame.current !== null) return
+    // Let Motion paint the final SVG frame before starting the hold.
+    markerFrame.current = window.requestAnimationFrame(() => {
+      markerFrame.current = null
+      markerTimer.current = window.setTimeout(() => setMarkersVisible(true), 5000)
+    })
   }, [])
   useEffect(() => {
     setMarkersVisible(false)
-    if (wide && shown && (missing || duration === 0)) revealMarkers()
+    if (wide && shown && ((missing && !outline) || duration === 0)) revealMarkers()
     return () => {
       if (markerTimer.current !== null) window.clearTimeout(markerTimer.current)
+      if (markerFrame.current !== null) window.cancelAnimationFrame(markerFrame.current)
       markerTimer.current = null
+      markerFrame.current = null
     }
-  }, [wide, shown, missing, fraction, duration, revealMarkers])
+  }, [wide, shown, missing, fraction, duration, outline, revealMarkers])
   const format = formatValue ?? ((current: number) => `${max === 21 || stress ? current.toFixed(1) : Math.round(current)}${max === 100 ? '%' : ''}`)
   const reading = (
     <span style={{ transform: 'scaleX(0.82)' }} className={cx('inline-block tabular-nums', compact ? 'text-title-2-bold' : 'text-display-1-bold')}>
@@ -55,15 +65,18 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
         {wide ? (
           <>
             <rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke="var(--axis)" strokeWidth="4" />
-            {!missing && <motion.rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
-              initial={{ pathLength: reduce || !replay ? fraction : 0 }}
-              animate={{ pathLength: shown ? fraction : 0 }}
+            {(!missing || outline) && <motion.rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+              initial={{ pathLength: reduce || !replay ? strokeFraction : 0 }}
+              animate={{ pathLength: shown ? strokeFraction : 0 }}
               transition={{ duration, ease: 'linear' }}
-              onAnimationComplete={() => { if (shown && duration > 0) revealMarkers() }} />}
+              onAnimationComplete={(definition) => {
+                if (shown && duration > 0 && !markersVisible && typeof definition === 'object' && 'pathLength' in definition && definition.pathLength === strokeFraction) revealMarkers()
+              }} />}
             {markersVisible && borderMarkers.map((marker) => (
-              <circle key={marker.label} cx={`${marker.position}%`} cy="calc(100% - 4px)" r="4" fill={marker.color} stroke="var(--bg)" strokeWidth="2">
+              <motion.circle key={marker.label} cx={`${marker.position}%`} cy="calc(100% - 4px)" r="4" fill={marker.color} stroke="var(--bg)" strokeWidth="2"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.35 }}>
                 <title>{marker.label}</title>
-              </circle>
+              </motion.circle>
             ))}
           </>
         ) : <path d={path} fill="none" stroke={stress ? `url(#${gradient})` : 'var(--axis)'} strokeWidth={compact ? 8 : 7} strokeLinecap="round" />}

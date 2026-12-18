@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { useLive } from "../../../ui/liveContext";
 import { useSway } from "../../../ui/useSway";
 import {
@@ -54,10 +55,12 @@ export function WaterBottle({
   ml,
   goal,
   className,
+  animation = "ambient",
 }: {
   ml: number;
   goal: number;
   className?: string;
+  animation?: "ambient" | "on-change" | "static";
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const water = useRef<SVGPolygonElement>(null);
@@ -71,29 +74,63 @@ export function WaterBottle({
   const id = useId().replace(/:/g, "");
   // On a card that is not in view the water just stands at its level.
   const live = useLive();
+  const reduced = useReducedMotion();
+  const [animating, setAnimating] = useState(true);
+  const levelRef = useRef(0);
+  const lastMlRef = useRef(ml);
+
+  useEffect(() => {
+    if (animation !== "on-change") return;
+    if (!live || reduced) {
+      setAnimating(false);
+      return;
+    }
+    setAnimating(true);
+    const timer = window.setTimeout(() => setAnimating(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [animation, ml, goal, live, reduced]);
 
   // With no motion (or no animation frames) the water is just a level, drawn once and again whenever it changes.
   useEffect(() => {
-    if (live && motionAllowed()) return;
+    if (animation !== "static" && live && !reduced && motionAllowed()) return;
     const d = depthOf(ml, goal);
+    levelRef.current = d;
+    lastMlRef.current = ml;
     const y = Y0 + H - d;
     water.current?.setAttribute(
       "points",
       `${X0},${y} ${X0 + W},${y} ${X0 + W},${Y0 + H} ${X0},${Y0 + H}`,
     );
     foam.current?.setAttribute("points", `${X0},${y} ${X0 + W},${y}`);
-  }, [ml, goal, live]);
+  }, [ml, goal, live, reduced, animation]);
+
+  useEffect(() => {
+    if (animation !== "on-change" || animating) return;
+    const depth = depthOf(now.current.ml, now.current.goal);
+    levelRef.current = depth;
+    lastMlRef.current = now.current.ml;
+    const y = Y0 + H - depth;
+    water.current?.setAttribute(
+      "points",
+      `${X0},${y} ${X0 + W},${y} ${X0 + W},${Y0 + H} ${X0},${Y0 + H}`,
+    );
+    foam.current?.setAttribute("points", `${X0},${y} ${X0 + W},${y}`);
+    ripple.current?.setAttribute("points", "");
+    cap.current?.removeAttribute("transform");
+    stream.current?.setAttribute("opacity", "0");
+    bubbles.current.forEach((bubble) => bubble?.setAttribute("opacity", "0"));
+  }, [animation, animating]);
 
   useSway(box, {
-    active: live,
+    active: live && !reduced && (animation === "ambient" || (animation === "on-change" && animating)),
     idle: false,
     setup: () => {
-      let level = 0;
+      let level = animation === "on-change" ? levelRef.current : 0;
       let vel = 0;
       let lean: Lean = { angle: 0, speed: 0 };
       let last = 0;
       let began = false;
-      let lastMl = now.current.ml;
+      let lastMl = animation === "on-change" ? lastMlRef.current : now.current.ml;
       let pourUntil = -10;
       let kick = 0;
       const flying: Bubble[] = [];
@@ -104,8 +141,9 @@ export function WaterBottle({
         if (!began) {
           began = true;
           // The first time it shows, the water is poured in and thrown to one side.
-          lean = { angle: 0, speed: 1.8 };
-          pourUntil = seconds + 0.9;
+          const pouringIn = animation === "ambient" || now_ml > lastMl || (level === 0 && now_ml > 0);
+          lean = { angle: 0, speed: pouringIn ? 1.8 : 0 };
+          if (pouringIn) pourUntil = seconds + 0.9;
         }
         if (now_ml > lastMl) {
           pourUntil = seconds + 0.9;
@@ -125,6 +163,7 @@ export function WaterBottle({
           lean = { angle: lean.angle, speed: lean.speed - 0.9 };
         }
         lastMl = now_ml;
+        lastMlRef.current = now_ml;
         kick *= Math.pow(0.15, dt);
 
         // The level springs to where it should be: up a little past it and back, as poured water does.
@@ -135,6 +174,7 @@ export function WaterBottle({
           vel += (70 * (goalDepth - level) - 9 * vel) * h;
           level = Math.max(0, level + vel * h);
         }
+        levelRef.current = level;
 
         const target =
           (sensors.live
@@ -232,14 +272,14 @@ export function WaterBottle({
             <stop
               offset="0"
               style={{
-                stopColor: "color-mix(in oklab, var(--h-water) 62%, white)",
+                stopColor: "color-mix(in oklab, var(--h-water) 72%, var(--surface-2))",
               }}
             />
             <stop offset="0.55" style={{ stopColor: "var(--h-water)" }} />
             <stop
               offset="1"
               style={{
-                stopColor: "color-mix(in oklab, var(--h-water) 78%, #06223f)",
+                stopColor: "color-mix(in oklab, var(--h-water) 88%, var(--ink))",
               }}
             />
           </linearGradient>
@@ -248,7 +288,7 @@ export function WaterBottle({
           </clipPath>
         </defs>
         {/* The empty glass, then the water in it, then the lines of the glass over the water. */}
-        <path d={BODY} style={{ fill: "var(--surface-2)" }} />
+        <path d={BODY} style={{ fill: "color-mix(in srgb, var(--h-water) 10%, var(--surface-2))" }} />
         <g clipPath={`url(#${id}-b)`}>
           <polygon ref={water} fill={`url(#${id}-w)`} />
           {Array.from({ length: BUBBLES }, (_, i) => (
@@ -292,7 +332,7 @@ export function WaterBottle({
         <path
           d={BODY}
           fill="none"
-          style={{ stroke: "color-mix(in srgb, var(--ink) 45%, transparent)" }}
+          style={{ stroke: "color-mix(in srgb, var(--h-water) 60%, var(--ink))" }}
           strokeWidth="2"
           strokeLinejoin="round"
         />
@@ -332,7 +372,7 @@ export function WaterBottle({
             width="26"
             height="15"
             rx="4"
-            style={{ fill: "var(--ink)" }}
+            style={{ fill: "var(--h-water)" }}
           />
           <path
             d="M42 6V13M50 6V13M58 6V13"

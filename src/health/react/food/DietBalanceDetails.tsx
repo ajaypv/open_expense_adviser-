@@ -8,6 +8,7 @@ import { dietBalanceOn, dietBalanceTrend, reviewDietDay, yesterdayFoodDay } from
 import { useToday } from '../../../data/useToday'
 import { useVersion } from '../kit/useVersion'
 import { ReferenceGauge } from '../kit/ReferenceGauge'
+import { dietBalanceColor } from '../kit/tones'
 
 export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void }) {
   useVersion()
@@ -35,7 +36,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
       <div className="flex items-center gap-4">
         <div className="w-24 shrink-0">
           <ReferenceGauge compact label="Diet balance yesterday" value={balance.score ?? 0} missing={balance.score === null}
-            color={balance.score === null ? 'var(--ink-2)' : balance.status === 'Balanced' ? 'var(--h-activity)' : 'var(--h-nutrition)'} />
+            color={dietBalanceColor(balance)} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-3-semibold text-text-primary">{balance.status}</h3>

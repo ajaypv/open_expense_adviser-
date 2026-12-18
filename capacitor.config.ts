@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     // The page is served over https://localhost, so IndexedDB behaves as in a browser.
-    backgroundColor: '#121212',
+    backgroundColor: '#121314',
   },
   plugins: {
     LocalNotifications: {
@@ -19,12 +19,12 @@ const config: CapacitorConfig = {
       sound: 'notify_chime.wav',
     },
     SplashScreen: {
-      // The dark native start-up screen (see styles.xml) stays until the page has painted its own opening and
+      // The phone's start-up screen (the app icon on the app's blue, see styles.xml) stays until the page has painted its own opening and
       // asks for it to go (src/ui/nativeSplash.ts); the time here is only the longest it waits if the page never does.
       launchShowDuration: 3000,
       launchAutoHide: true,
       launchFadeOutDuration: 250,
-      backgroundColor: '#121212',
+      backgroundColor: '#2879FE',
       showSpinner: false,
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
