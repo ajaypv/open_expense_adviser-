@@ -1,20 +1,31 @@
 import { Button } from '@/components/motion/button/base'
+import { cx } from '@/utils/cx'
 import { useToday } from '../../../../data/useToday'
 import { haptics } from '../../../core/haptics'
-import { startOfDay } from '../../../core/util'
-import { inRange } from '../../../data/food'
-import { dietBalanceOn, yesterdayFoodDay } from '../../../data/dietBalance'
+import { dayKey, r0, startOfDay } from '../../../core/util'
+import { inRange, totalsOf } from '../../../data/food'
 import { waterOn } from '../../../data/water'
+import { weightPoints } from '../../../data/weight'
 import { useHealthUi } from '../../HealthUi'
+import { useHealth } from '../../HealthProvider'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
-import { useVersion } from '../../kit/useVersion'
 
 export function NutritionCard() {
-  useVersion()
+  const { data } = useHealth()
   const today = useToday()
+  const todayKey = dayKey(today)
   const { openSheet } = useHealthUi()
   const meals = inRange(startOfDay(today).getTime(), Date.now())
-  const waterLogged = waterOn(today) > 0
+  const calories = totalsOf(meals).kcal
+  const water = waterOn(today)
+  const waterLogged = water > 0
+  const weights = weightPoints(data?.insights?.trends.weight).filter((point) => point.day <= todayKey)
+  const latest = weights[weights.length - 1]
+  const weightDate = latest
+    ? latest.day === todayKey ? 'Today' : new Date(`${latest.day}T00:00:00`).toLocaleDateString(undefined, {
+      month: 'short', day: 'numeric', year: latest.day.slice(0, 4) === String(today.getFullYear()) ? undefined : 'numeric',
+    })
+    : 'Tap to log'
   const loggedMarkers = [
     ...meals.map((meal, index) => ({ label: `Food log ${index + 1}: ${meal.name}`, color: 'var(--h-nutrition)' })),
     ...(waterLogged ? [{ label: 'Water logged today (daily total)', color: 'var(--h-water)' }] : []),
@@ -23,19 +34,44 @@ export function NutritionCard() {
     ...marker,
     position: 20 + 60 * (index + 1) / (loggedMarkers.length + 1),
   }))
-  const balance = dietBalanceOn(yesterdayFoodDay(today))
-  const color = balance.score === null ? 'var(--ink-2)' : balance.status === 'Balanced' ? 'var(--h-activity)' : 'var(--h-nutrition)'
+  const buttonClass = 'ai-scope h-auto min-h-14 w-full min-w-0 flex-col gap-0 rounded-xl px-1 py-1 text-text-primary hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 
   return (
-    <Button variant="ghost"
-      aria-label={`Diet: yesterday ${balance.score === null ? 'not scored' : `${balance.score}%`}, ${balance.status}. ${meals.length} food ${meals.length === 1 ? 'log' : 'logs'} today. ${waterLogged ? 'Water logged today.' : 'No water logged today.'} Review diet balance and food log.`}
-      onClick={() => { haptics.select(); openSheet('food', { dietBalance: true }) }}
-      className="ai-scope h-auto w-full min-w-0 flex-col gap-1 rounded-3xl p-1 text-text-primary hover:bg-transparent focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-      <span aria-hidden="true" className="block w-full">
-        <ReferenceGauge value={balance.score ?? 0} color={color} label="Diet" status={balance.status} compact wide missing={balance.score === null}
-          valueCaption="Yesterday" borderMarkers={borderMarkers}
-          count={meals.length} caption={meals.length === 1 ? 'Log today' : 'Logs today'} />
-      </span>
-    </Button>
+    <div className="p-1">
+      <ReferenceGauge value={0} color="var(--axis)" label="Daily habits" compact wide missing borderMarkers={borderMarkers}>
+        <Button variant="ghost" aria-haspopup="dialog"
+          aria-label={`Meals: ${meals.length} food ${meals.length === 1 ? 'log' : 'logs'} today, ${r0(calories)} kcal logged. Open food log.`}
+          onClick={() => { haptics.select(); openSheet('food', { dietBalance: true }) }}
+          className={buttonClass}>
+          <span className="text-body-2-semibold">Meals</span>
+          <span className="text-title-2-bold tabular-nums">{meals.length.toLocaleString()}</span>
+          <span className="whitespace-nowrap text-caption-2-regular text-text-secondary">{r0(calories)} kcal</span>
+        </Button>
+        <Button variant="ghost" aria-haspopup="dialog"
+          aria-label={`Water: ${r0(water)} ml logged today. Open water log.`}
+          onClick={() => { haptics.select(); openSheet('water') }}
+          className={cx(buttonClass, 'rounded-none border-s border-e border-separator-border')}>
+          <span className="text-body-2-semibold">Water</span>
+          <span className="flex items-baseline justify-center gap-1 whitespace-nowrap">
+            <span className="text-title-2-bold tabular-nums">{water < 1000 ? r0(water) : (water / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+            <span className="text-caption-1-medium text-text-secondary">{water < 1000 ? 'ml' : 'L'}</span>
+          </span>
+          <span className="text-caption-2-regular text-text-secondary">Today</span>
+        </Button>
+        <Button variant="ghost" aria-haspopup="dialog"
+          aria-label={latest ? `Weight: ${latest.kg.toFixed(1)} kg, recorded ${latest.day}. Open weight history.` : 'No weight recorded. Log weight.'}
+          onClick={() => { haptics.select(); openSheet('weight') }}
+          className={buttonClass}>
+          <span className="text-body-2-semibold">Weight</span>
+          {latest ? (
+            <span className="flex items-baseline justify-center gap-1 whitespace-nowrap">
+              <span className="text-title-2-bold tabular-nums">{latest.kg.toFixed(1)}</span>
+              <span className="text-caption-1-medium text-text-secondary">kg</span>
+            </span>
+          ) : <span className="text-body-2-medium">Log weight</span>}
+          <span className="whitespace-nowrap text-caption-2-regular text-text-secondary">{weightDate}</span>
+        </Button>
+      </ReferenceGauge>
+    </div>
   )
 }
