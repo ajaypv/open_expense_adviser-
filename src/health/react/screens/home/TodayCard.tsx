@@ -4,15 +4,14 @@ import { haptics } from '../../../core/haptics'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
-import { STRAIN_WORDS, recoveryWords, recoveryZone, sleepZone } from '../../../data/performance'
+import { STRAIN_WORDS, recoveryWords, recoveryZone } from '../../../data/performance'
 import { currentWalking, statsFor, stepGoal } from '../../../data/walking'
-import { STATUS_TONE } from '../../kit'
+import { recoveryScoreColor, sleepScoreColor, strainScoreColor } from '../../kit/tones'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
+import { NutritionCard } from './NutritionCard'
 import { OverviewSnapshot } from './OverviewSnapshot'
 import type { DeepKind } from './DeepDive'
 
-const tone = (kind: 'good' | 'warn' | 'bad') => STATUS_TONE[kind]
-const CHART_COLOR: Record<DeepKind, string> = { sleep: 'var(--health-sleep)', recovery: 'var(--health-recovery)', activity: 'var(--health-strain)' }
 const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
 export interface Reading {
@@ -32,24 +31,24 @@ export function readingsOf(d: AppData): Reading[] {
   const goal = stepGoal()
   const sleep: Reading =
     score !== undefined
-      ? { kind: 'sleep', value: String(score), sub: sleepLabel(score), pct: score / 100, color: tone(sleepZone(score) === 'good' ? 'good' : sleepZone(score) === 'fair' ? 'warn' : 'bad') }
+      ? { kind: 'sleep', value: String(score), sub: sleepLabel(score), pct: score / 100, color: sleepScoreColor(score) }
       : night
-        ? { kind: 'sleep', value: fmtMinutes(night.asleepMinutes), sub: 'asleep', pct: night.asleepMinutes / SLEEP_TARGET, color: 'var(--h-sleep)' }
-        : { kind: 'sleep', value: '–', sub: 'No sleep yet', pct: 0, color: 'var(--h-sleep)' }
+        ? { kind: 'sleep', value: fmtMinutes(night.asleepMinutes), sub: 'asleep', pct: night.asleepMinutes / SLEEP_TARGET, color: 'var(--ink-2)' }
+        : { kind: 'sleep', value: '–', sub: 'No sleep yet', pct: 0, color: 'var(--ink-2)' }
   const zone = rec ? recoveryZone(rec.score) : null
   const recovery: Reading = rec && zone
-    ? { kind: 'recovery', value: String(rec.score), sub: recoveryWords(zone), pct: rec.score / 100, color: tone(zone === 'green' ? 'good' : zone === 'yellow' ? 'warn' : 'bad') }
-    : { kind: 'recovery', value: '–', sub: 'Calibrating', pct: 0, color: 'var(--h-body)' }
+    ? { kind: 'recovery', value: String(rec.score), sub: recoveryWords(zone), pct: rec.score / 100, color: recoveryScoreColor(rec.score) }
+    : { kind: 'recovery', value: '–', sub: 'Calibrating', pct: 0, color: 'var(--ink-2)' }
   const strain = d.insights?.strain
   const activity: Reading = strain
-    ? { kind: 'activity', value: strain.strain.toFixed(1), sub: `${STRAIN_WORDS[strain.zone]} strain`, pct: strain.strain / 21, color: 'var(--h-activity)' }
+    ? { kind: 'activity', value: strain.strain.toFixed(1), sub: `${STRAIN_WORDS[strain.zone]} strain`, pct: strain.strain / 21, color: strainScoreColor(strain.strain) }
     : steps !== null
-      ? { kind: 'activity', value: steps >= 1000 ? `${(steps / 1000).toFixed(1)}k` : String(Math.round(steps)), sub: `${Math.round((steps / goal) * 100)}% of goal`, pct: steps / goal, color: 'var(--h-activity)' }
-      : { kind: 'activity', value: '–', sub: 'No steps yet', pct: 0, color: 'var(--h-activity)' }
+      ? { kind: 'activity', value: steps >= 1000 ? `${(steps / 1000).toFixed(1)}k` : String(Math.round(steps)), sub: `${Math.round((steps / goal) * 100)}% of goal`, pct: steps / goal, color: 'var(--health-strain, var(--h-water))' }
+      : { kind: 'activity', value: '–', sub: 'No steps yet', pct: 0, color: 'var(--ink-2)' }
   return [sleep, recovery, activity]
 }
 
-/** Three immediately available readings, each opening its existing detail screen. */
+/** Daily health readings and nutrition, opening their existing details. */
 export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const readings = readingsOf(d)
   const walk = currentWalking()
@@ -80,7 +79,7 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
               className="ai-scope h-auto min-w-0 w-full flex-col gap-2 rounded-3xl p-1 text-text-primary hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <span aria-hidden="true" className="block w-full">
-                <ReferenceGauge value={r.pct * max} max={max} color={CHART_COLOR[r.kind]} label={title} compact missing={r.value === '–'} formatValue={format} />
+                <ReferenceGauge value={r.pct * max} max={max} color={r.color} label={title} compact missing={r.value === '–'} formatValue={format} />
               </span>
               <span aria-hidden="true" className="flex items-center gap-1 text-body-2-semibold">{title}<RiArrowRightSLine className="size-3 rtl:rotate-180" /></span>
               <span aria-hidden="true" className="min-h-8 max-w-full text-caption-2-regular text-text-secondary text-pretty">{r.sub}</span>
@@ -88,7 +87,8 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
           )
         })}
       </div>
-      <p className="text-caption-2-regular text-text-secondary">Estimates from your connected health data.</p>
+      <NutritionCard />
+      <p className="text-caption-2-regular text-text-secondary">Health estimates and today&apos;s logged nutrition.</p>
       <OverviewSnapshot data={d} />
     </section>
   )

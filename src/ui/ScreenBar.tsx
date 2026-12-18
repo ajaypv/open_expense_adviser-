@@ -1,4 +1,5 @@
 import { Icon } from './Icon'
+import { ProfileBack, ProfileButton } from './profile'
 import { ModeSwitch } from './ModeSwitch'
 import { PlaceChip } from './PlaceChip'
 import { useMoneySky } from './skyPref'
@@ -49,13 +50,15 @@ export function HeaderActions({ onOpenReels }: ActionProps) {
 
 /**
  * The top of Activity and Insights, laid out like the top of Home: the name of the screen on the left in the title face, the round
- * buttons on the right (reels, then Settings). Without a handler (a screen drawn on its own) there is only the title.
+ * buttons on the right (reels, then the Money / Health switch), and the round profile button before the title. Without a handler (a screen drawn on its own) there is only the title.
  */
-export function ScreenBar({ title, ...actions }: { title: string } & ActionProps) {
+export function ScreenBar({ title, profile = true, ...actions }: { title: string; /** Whether the round profile button shows at the top left (it does not on the Profile screen itself). */ profile?: boolean } & ActionProps) {
   const moneySky = useMoneySky()
   return (
     <header className="flex items-center justify-between gap-3 pt-3">
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-3">
+        {/* The profile (and Settings in it) is the round button at the top left, and on the Profile screen itself it is the way back. */}
+        {profile ? <ProfileButton /> : <ProfileBack />}
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="type-greeting truncate">{title}</h1>
           <PlaceChip on={moneySky} />

@@ -179,7 +179,7 @@ export default function WhoopHome({ days = WHOOP_MOCK_DAYS, onExit }: { days?: r
     <div ref={root} className="whoop-home ai-scope flex flex-col gap-6 bg-background-secondary-default pb-6" style={colors}>
       <header className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-1">
-          <Button size="icon" variant="ghost" aria-label="Leave demo for Alifebook" onClick={() => onExit ? onExit() : setTab('more')} className="size-11 shrink-0 text-text-primary">
+          <Button size="icon" variant="ghost" aria-label="Leave demo for Alifebook" onClick={() => onExit ? onExit() : setTab('profile')} className="size-11 shrink-0 text-text-primary">
             <span className="grid size-8 place-items-center rounded-full border border-border-button-default bg-background-primary-default"><RiUserLine aria-hidden="true" className="size-4" /></span>
           </Button>
           <span className="flex items-center gap-1 text-caption-1-semibold text-text-secondary"><RiFireLine aria-hidden="true" className="size-4" />18<span className="sr-only">fictional streak</span></span>

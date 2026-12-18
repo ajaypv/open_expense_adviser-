@@ -3,7 +3,6 @@
 @import 'tw-animate-css';
 @import '../styles/typography.css';
 
-
 /* BoardUI semantic names bridge to the app's existing light/dark palettes. */
 @theme inline {
   --color-text-primary: var(--ink);

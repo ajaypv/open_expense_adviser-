@@ -236,7 +236,7 @@ export default function RouteCard({
           </div>
 
           <div className="flex items-center gap-3 border-t border-[var(--line)] px-4 py-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--c-accent-soft)] text-xs font-semibold text-[var(--c-accent)]">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--c-accent-soft)] text-xs font-semibold text-[var(--c-accent-text)]">
               {stop.who.slice(0, 1)}
             </span>
             <span className="min-w-0 flex-1">

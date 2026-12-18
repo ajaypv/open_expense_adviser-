@@ -19,6 +19,7 @@ import { vitals } from '../../../data/vitals'
 import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
+import { recoveryScoreColor, sleepScoreColor, strainScoreColor, SLEEP_SCORE_COLORS } from '../../kit/tones'
 import { HSheet } from '../../ui'
 import { Hypnogram } from '../sleep/Hypnogram'
 import { SleepHeart } from '../sleep/SleepHeart'
@@ -53,7 +54,7 @@ const CARD = 'health-reference-card gap-0 rounded-3xl border border-border-butto
 const integer = (value: number) => Math.round(value).toLocaleString()
 const decimal = (value: number) => value.toFixed(1)
 const qualities = ['Poor', 'Fair', 'Good'] as const
-const qualityColors = ['var(--health-sleep)', 'var(--ink-2)', 'var(--health-recovery)']
+const qualityColors = [SLEEP_SCORE_COLORS.poor, SLEEP_SCORE_COLORS.fair, SLEEP_SCORE_COLORS.good]
 const dateLabel = (day: string) => {
   const date = new Date(`${day}T12:00:00`)
   return `${date.toLocaleDateString([], { weekday: 'short' })}\n${date.getDate()}`
@@ -113,7 +114,11 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const steps = data.byId.get('steps')?.today ?? null
   const goal = stepGoal()
   const title = kind === 'sleep' ? 'Sleep' : kind === 'recovery' ? 'Recovery' : strain ? 'Strain' : 'Activity'
-  const color = kind === 'sleep' ? 'var(--health-sleep)' : kind === 'recovery' ? 'var(--health-recovery)' : 'var(--health-strain)'
+  const color = {
+    sleep: sleep ? sleepScoreColor(sleep.score) : 'var(--ink-2)',
+    recovery: recovery ? recoveryScoreColor(recovery.score) : 'var(--ink-2)',
+    activity: strain ? strainScoreColor(strain.strain) : steps !== null ? 'var(--health-strain, var(--h-water))' : 'var(--ink-2)',
+  }[kind]
   const value = kind === 'sleep' ? sleep?.score ?? night?.asleepMinutes ?? null : kind === 'recovery' ? recovery?.score ?? null : strain?.strain ?? steps
   const max = kind === 'sleep' ? sleep ? 100 : SLEEP_TARGET : kind === 'recovery' ? 100 : strain ? 21 : goal
   const format = kind === 'sleep' && !sleep ? fmtMinutes : kind === 'activity' && !strain ? integer : kind === 'activity' ? decimal : (n: number) => `${Math.round(n)}%`

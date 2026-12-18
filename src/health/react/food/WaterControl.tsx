@@ -1,13 +1,14 @@
 import { useReducer } from 'react'
+import { RiAddLine, RiDropLine, RiSubtractLine } from '@remixicon/react'
+import { Button } from '@/components/motion/button/base'
 import { requestRefresh } from '../../core/events'
 import { haptics } from '../../core/haptics'
 import { r0 } from '../../core/util'
 import { WATER_GOAL, WATER_STEP, addWater, waterOn } from '../../data/water'
-import { HealthIcon } from '../../ui/HealthIcon'
 import { useHealth } from '../HealthProvider'
 import { HMeter } from '../ui'
 
-const round = 'flex min-h-11 items-center justify-center rounded-full px-5 font-semibold active:opacity-80 disabled:opacity-50'
+const action = 'min-h-11 rounded-xl border-border-button-default bg-transparent text-body-2-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 
 /**
  * The water drunk on one day: how much against the goal, and buttons to add or take away a glass (250 ml). The old Home page had the
@@ -24,57 +25,60 @@ export function WaterControl({ day, extra = [], onChange }: { day: Date; /** Mor
     requestRefresh()
   }
   return (
-    <div>
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2" style={{ color: 'var(--h-water)' }}>
-          <HealthIcon name="droplet" size={20} />
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background-secondary-default" style={{ color: 'var(--h-water)' }}>
+          <RiDropLine className="size-5" />
         </span>
         <p className="min-w-0 flex-1">
-          <b className="type-greeting tabular-nums">{r0(ml)}</b>
-          <span className="text-ink-2">{` ml of ${r0(WATER_GOAL)}`}</span>
+          <b className="text-title-2-bold text-text-primary tabular-nums">{r0(ml)}</b>
+          <span className="text-caption-1-regular text-text-secondary">{` ml of ${r0(WATER_GOAL)}`}</span>
         </p>
       </div>
-      <div className="mt-3">
-        <HMeter label="Water against the daily goal" fraction={ml / WATER_GOAL} tone="var(--h-water)" />
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <HMeter label="Water against the daily goal" fraction={ml / WATER_GOAL} tone="var(--h-water)" />
+      <div className="flex flex-wrap gap-2">
         {ml > 0 && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
             aria-label={`Remove ${WATER_STEP} ml of water`}
             onClick={() => {
               haptics.select()
               change(-WATER_STEP)
             }}
-            className={`${round} bg-surface-2 text-ink`}
+            className={action}
           >
-            {`− ${WATER_STEP} ml`}
-          </button>
+            <RiSubtractLine aria-hidden="true" className="size-4" />
+            {`${WATER_STEP} ml`}
+          </Button>
         )}
-        <button
+        <Button
           type="button"
+          variant="secondary"
           aria-label={`Add ${WATER_STEP} ml of water`}
           onClick={() => {
             haptics.tap()
             change(WATER_STEP)
           }}
-          className={`${round} bg-btn text-btn-ink`}
+          className={action}
         >
+          <RiAddLine aria-hidden="true" className="size-4" />
           Log water
-        </button>
+        </Button>
         {extra.map((v) => (
-          <button
+          <Button
             key={v}
             type="button"
+            variant="secondary"
             aria-label={`Add ${v} ml of water`}
             onClick={() => {
               haptics.tap()
               change(v)
             }}
-            className={`${round} bg-surface-2 text-ink`}
+            className={action}
           >
             {`+ ${v} ml`}
-          </button>
+          </Button>
         ))}
       </div>
     </div>

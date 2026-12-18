@@ -55,7 +55,7 @@ export function KeyBox({ lead, withModel = false, chat = false, onSaved }: { lea
           className={BTN}
           onClick={() => {
             haptics.tap()
-            setTab('more')
+            setTab('profile')
             closeSheet()
           }}
         >

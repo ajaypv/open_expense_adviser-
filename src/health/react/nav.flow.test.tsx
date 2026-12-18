@@ -20,11 +20,11 @@ const draw = (switchOnly = false, onScan?: () => void, current: TabId = 'today',
   )
 
 describe('HealthBottomNav', () => {
-  it('has Home, Vitals, Activity, Coach and More', () => {
+  it('has Home, Vitals, Activity and Coach (More is gone: its settings are in the Profile)', () => {
     draw()
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.getAllByRole('tab').map((t) => t.getAttribute('data-tabs-value'))).toEqual(['today', 'vitals', 'journal', 'ai', 'more'])
-    expect(nav.getAllByRole('tab').map((t) => t.textContent?.slice(0, t.textContent.length / 2))).toEqual(['Home', 'Vitals', 'Activity', 'Coach', 'More'])
+    expect(nav.getAllByRole('tab').map((t) => t.getAttribute('data-tabs-value'))).toEqual(['today', 'vitals', 'journal', 'ai'])
+    expect(nav.getAllByRole('tab').map((t) => t.textContent?.slice(0, t.textContent.length / 2))).toEqual(['Home', 'Vitals', 'Activity', 'Coach'])
     expect(nav.queryByRole('button', { name: /Switch to/ })).toBeNull()
   })
 
@@ -57,12 +57,12 @@ describe('HealthBottomNav', () => {
     expect(screen.queryByRole('button', { name: 'Scan food' })).toBeNull()
   })
 
-  it('keeps Home and More accessible without Health Connect for local features', () => {
+  it('keeps Home and Activity accessible without Health Connect for local features', () => {
     const onSelect = vi.fn()
     draw(true, undefined, 'today', onSelect)
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.getAllByRole('tab').map(t => t.getAttribute('data-tabs-value'))).toEqual(['today', 'journal', 'more'])
-    fireEvent.click(nav.getByRole('tab', { name: 'More' }))
-    expect(onSelect).toHaveBeenCalledWith('more')
+    expect(nav.getAllByRole('tab').map(t => t.getAttribute('data-tabs-value'))).toEqual(['today', 'journal'])
+    fireEvent.click(nav.getByRole('tab', { name: 'Activity' }))
+    expect(onSelect).toHaveBeenCalledWith('journal')
   })
 })

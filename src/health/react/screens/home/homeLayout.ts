@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 export type HomeKey = 'rings' | 'quick' | 'week' | 'upnext' | 'vitality' | 'pager' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
-  { key: 'rings', label: 'Today', sub: 'Three dials for sleep, recovery and strain, with activity as a fallback and your step streak' },
+  { key: 'rings', label: 'Today', sub: 'Sleep, recovery and strain dials, yesterday\'s diet balance and today\'s food-log count, and your step streak' },
   { key: 'quick', label: 'Quick actions', sub: 'Walk, add water, log a meal or wind down in one tap' },
   { key: 'upnext', label: 'Up next', sub: 'The next few things in your day, on a dotted timeline' },
   { key: 'week', label: 'This week', sub: 'Your daily average, how it compares with last week, and a bar for each day' },

@@ -13,8 +13,9 @@ import { openHomeOn, showHomeView } from '../../../ui/homeView'
 import { dayKey } from '../../core/util'
 import { nextMilestone } from '../../data/milestones'
 import { stepGoal } from '../../data/walking'
-import { BodyMini } from '../body/BodyMini'
-import { useBodyDock } from '../body/bodyDock'
+// Hidden for now: the small body preview beside the tabs.
+// import { BodyMini } from '../body/BodyMini'
+// import { useBodyDock } from '../body/bodyDock' // only the hidden body preview used it
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { Note } from '../kit'
@@ -84,7 +85,7 @@ export default function HomeScreen() {
   const today = useToday()
   const { day } = useHomeUi()
   const layout = useHomeLayout()
-  const dockOpen = useBodyDock()
+  // const dockOpen = useBodyDock() // only the hidden body preview used it
   const [deep, setDeep] = useState<DeepKind | null>(null)
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -104,7 +105,7 @@ export default function HomeScreen() {
     <div ref={box}>
       {homeOrder(layout).includes('body') && <HomeHero />}
       <HomePager
-        beside={homeOrder(layout).includes('body') && !dockOpen ? <BodyMini /> : undefined}
+        // beside={homeOrder(layout).includes('body') && !dockOpen ? <BodyMini /> : undefined}
         overview={status === 'starting' || status === 'syncing' ? <HomeSkeleton /> : <HealthNotice />}
         timeline={<HealthNotice />} nextPage={<HealthNotice />}
       />
@@ -124,7 +125,7 @@ export default function HomeScreen() {
   }
   const order = homeOrder(layout)
   const parts = order.filter((k) => shown[k] !== null)
-  const showBody = order.includes('body')
+  // const showBody = order.includes('body') // only the hidden body preview used it
 
   const pickDay = (date: Date) => {
     homeUi.selectDay(date)
@@ -146,7 +147,8 @@ export default function HomeScreen() {
   return (
     <div ref={box}>
       {/* Keep the body shortcut available while the daily readings lead the overview. */}
-      <HomePager beside={showBody && !dockOpen ? <BodyMini /> : undefined} nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
+      {/* The small body preview beside the tabs is hidden for now: beside={showBody && !dockOpen ? <BodyMini /> : undefined} */}
+      <HomePager nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
       {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
       {editing && <LayoutSheet onClose={() => setEditing(false)} />}
     </div>

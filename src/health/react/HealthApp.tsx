@@ -3,13 +3,15 @@
  * Money switch, and Scan; Vitals is heart, sleep and activity on one page, with a switch at its top), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
 import { handleNativeBack } from '../../native/back'
 import { useBackClose } from '../../ui/backStack'
 import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
 import type { TabId } from '../core/store'
 import './../health.css'
 import { setHomeTabsSlot } from '../../ui/homeView'
+import { ProfileBack, ProfileButton, ProfileProvider } from '../../ui/profile'
+import { takeProfileRequest } from '../../ui/profileLink'
 import { HealthUiProvider, useHealthUi } from './HealthUi'
 import { HealthProvider, useHealth } from './HealthProvider'
 import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
@@ -32,6 +34,7 @@ const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   journal: lazy(() => import('./screens/home/JournalView')),
   more: lazy(() => import('./screens/More')),
   whoop: lazy(() => import('./screens/WhoopHome')),
+  profile: lazy(() => import('./screens/Profile')),
 }
 
 interface Props {
@@ -66,9 +69,14 @@ function HealthShell({ onReady }: Props) {
   useEffect(() => {
     document.title = 'Health - Alifebook'
   }, [])
+  // Coming over from Money's profile (its Health card) opens on Health's profile.
+  useEffect(() => {
+    if (takeProfileRequest()) setTab('profile')
+  }, [setTab])
+  const profileLinks = useMemo(() => ({ open: () => setTab('profile'), close: () => setTab('today') }), [setTab])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])
-  useBackClose(tab !== 'today', () => setTab(tab === 'whoop' ? 'more' : 'today'))
+  useBackClose(tab !== 'today', () => setTab(tab === 'whoop' ? 'profile' : 'today'))
 
   // Each screen keeps its place while another is open.
   useLayoutEffect(() => {
@@ -82,33 +90,37 @@ function HealthShell({ onReady }: Props) {
   const Screen = SCREENS[tab]
 
   return (
+    <ProfileProvider value={profileLinks}>
     <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
         className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
       >
         <HealthSky />
-        <header className="flex flex-wrap items-center justify-between gap-3 pt-3">
-          {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
+        <header className="pt-3">
+          {/* The top row is the same as Money's: the round profile button (Health's settings are inside it) and the Money / Health switch. */}
+          <div className="flex items-center justify-between gap-3">
+            {tab === 'profile' ? <ProfileBack /> : <ProfileButton />}
+            <ModeSwitch />
+          </div>
+          {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
           {home ? (
             <div ref={setHomeTabsSlot} className="hidden" />
           ) : (
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
-                <PlaceChip on={weatherOn && tab !== 'whoop'} />
-              </div>
-              <div className="flex items-center gap-2">
-                <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
-                  {tab === 'whoop' ? 'Demo only. No device or account needed.' : health.message || 'Health'}
-                </p>
-                {/* Refresh lives with the line that says when it was last read, not in the corner. */}
-                {ready && tab !== 'journal' && tab !== 'whoop' && <RefreshChip />}
-              </div>
+            <div className="mt-3 min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
+              <PlaceChip on={weatherOn && tab !== 'whoop'} />
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
+                {tab === 'whoop' ? 'Demo only. No device or account needed.' : health.message || 'Health'}
+              </p>
+              {/* Refresh lives with the line that says when it was last read, not in the corner. */}
+              {ready && tab !== 'journal' && tab !== 'whoop' && tab !== 'profile' && <RefreshChip />}
+            </div>
             </div>
           )}
-          {/* The Money / Health switch is the corner of every screen, as on the Money side; More is a place in the bar below. */}
-          <div className="ms-auto"><ModeSwitch /></div>
         </header>
 
         {ready && isVitals(tab) && (
@@ -117,7 +129,7 @@ function HealthShell({ onReady }: Props) {
           </div>
         )}
 
-        {ready || home || tab === 'more' || tab === 'journal' || tab === 'whoop' ? (
+        {ready || home || tab === 'more' || tab === 'journal' || tab === 'whoop' || tab === 'profile' ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
             <div key={tab} className="mt-4">
               <Screen />
@@ -143,6 +155,7 @@ function HealthShell({ onReady }: Props) {
       <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />
       <HealthSheetHost />
     </div>
+    </ProfileProvider>
   )
 }
 

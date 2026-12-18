@@ -50,6 +50,8 @@ import { useBackClose } from './ui/backStack'
 import { spendIcon } from './ui/categoryIcon'
 import { useAppSwipe } from './ui/barSwipe'
 import { BottomNav, TAB_LABELS, TAB_ORDER, type Tab } from './ui/BottomNav'
+import { ProfileProvider } from './ui/profile'
+import { takeProfileRequest } from './ui/profileLink'
 import { openHomeOn, showHomeView } from './ui/homeView'
 import { ChatBar } from './ui/ChatBar'
 import { GoalMoneySheet, GoalSheet } from './ui/GoalSheets'
@@ -80,6 +82,8 @@ const loadInsights = () => import('./screens/Insights').then((m) => ({ default: 
 const loadSettings = () => import('./screens/Settings').then((m) => ({ default: m.Settings }))
 const Insights = lazy(loadInsights)
 const Settings = lazy(loadSettings)
+// The money-flow chart is only drawn when its page is opened, so its code is fetched then.
+const CashFlowPage = lazy(() => import('./ui/CashFlowPage').then((m) => ({ default: m.CashFlowPage })))
 // The Health side (Health Connect, its screens and the 3D body) is only fetched the first time Health is switched on.
 const HealthApp = lazy(() => import('./health/react/HealthApp'))
 // Connect (people nearby to exercise with) likewise, the first time it is switched on.
@@ -149,7 +153,8 @@ function Shell({ onReady }: StartupProps) {
   const today = useToday()
   const currentMonth = localDateString(today).slice(0, 7)
 
-  const [tab, setTab] = useState<Tab>('home')
+  // Coming over from Health's profile (its Money card) opens on this half's profile.
+  const [tab, setTab] = useState<Tab>(() => (takeProfileRequest() ? 'settings' : 'home'))
   const [month, setMonth] = useState<MonthKey>(currentMonth)
   // The chat bar owns what is being typed. This only carries text pushed in from outside
   // (an example chip); a new `n` remounts the bar with that text.
@@ -172,6 +177,8 @@ function Shell({ onReady }: StartupProps) {
   const [planOpen, setPlanOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [reelsOpen, setReelsOpen] = useState(false)
+  // Once opened the money-flow page stays mounted, so closing it is instant and it can open again where it was.
+  const [flow, setFlow] = useState<{ open: boolean; used: boolean }>({ open: false, used: false })
   const [ruleSheet, setRuleSheet] = useState<{ open: boolean; rule: Recurring | null; n: number }>({ open: false, rule: null, n: 0 })
   const [moneySheet, setMoneySheet] = useState<GoalSheetState>({ open: false, goal: null, n: 0 })
 
@@ -597,11 +604,19 @@ function Shell({ onReady }: StartupProps) {
     setSettingsPage('money')
     go('settings')
   }, [go])
+  // The round button at the top left of a screen: the Profile, which holds Settings (opened on its main list, not on one page).
+  const openProfile = useCallback(() => {
+    setSettingsPage(null)
+    go('settings')
+  }, [go])
+  const profileLinks = useMemo(() => ({ open: openProfile, close: () => go('home') }), [openProfile, go])
   const openInsights = useCallback(() => go('insights'), [go])
   const openUpcoming = useCallback(() => setUpcomingOpen(true), [])
   const openPlan = useCallback(() => setPlanOpen(true), [])
   const closePlan = useCallback(() => setPlanOpen(false), [])
   const openAi = useCallback(() => setAiOpen(true), [])
+  const openFlow = useCallback(() => setFlow({ open: true, used: true }), [])
+  const closeFlow = useCallback(() => setFlow((f) => ({ ...f, open: false })), [])
   const openReels = useCallback(() => setReelsOpen(true), [])
   const closeReels = useCallback(() => setReelsOpen(false), [])
   // The reels button is there once there is some spending to tell a story about.
@@ -615,6 +630,7 @@ function Shell({ onReady }: StartupProps) {
   const fillChat = useCallback((text: string) => setDraft((d) => ({ text, n: d.n + 1 })), [])
 
   return (
+    <ProfileProvider value={profileLinks}>
     <div className="mode-root mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl">
       <PwaBanner pwa={pwa} />
 
@@ -648,6 +664,7 @@ function Shell({ onReady }: StartupProps) {
             onOpenPlan={openPlan}
             onPickPeriod={pickPeriod}
             onOpenInsights={openInsights}
+            onOpenFlow={openFlow}
           />
         )}
         {tab === 'activity' && (
@@ -729,6 +746,11 @@ function Shell({ onReady }: StartupProps) {
         onAddMoney={goalMoney}
       />
       <AiSheet open={aiOpen} onClose={closeAi} ledger={ledger} month={month} today={today} />
+      {flow.used && (
+        <Suspense fallback={null}>
+          <CashFlowPage open={flow.open} onClose={closeFlow} ledger={ledger} today={today} month={month} />
+        </Suspense>
+      )}
       <YearReels open={reelsOpen} onClose={closeReels} ledger={ledger} today={today} />
       <PlanAheadPage open={planOpen} onClose={closePlan} ledger={ledger} today={today} onAdd={newRule} onEdit={editRule} onManage={openUpcoming} />
       <UpcomingSheet open={upcomingOpen} onClose={closeUpcoming} ledger={ledger} today={today} onAdd={newRule} onEdit={editRule} />
@@ -751,5 +773,6 @@ function Shell({ onReady }: StartupProps) {
         }}
       />
     </div>
+    </ProfileProvider>
   )
 }

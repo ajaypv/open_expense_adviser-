@@ -5,20 +5,19 @@ import { Icon, type IconName } from './Icon'
 
 export type Tab = 'home' | 'activity' | 'insights' | 'map' | 'settings'
 
-/** The tabs of the bottom bar, Settings last. Goals are reached from the round button at the top of a screen, and the Money/Health switch is at the top right. */
+/** The tabs of the bottom bar. Settings is not one of them: it is inside the Profile, from the round button at the top left of a screen. */
 export const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
   { id: 'insights', label: 'Insights', icon: 'bars' },
   { id: 'map', label: 'Map', icon: 'pin' },
-  { id: 'settings', label: 'Settings', icon: 'sliders' },
 ]
 
-/** Every screen, in the order a switch between them slides: Settings is past Insights, to the right. */
+/** Every screen, in the order a switch between them slides: the Profile (with Settings) is past the bar's tabs, to the right. */
 export const TAB_ORDER: Tab[] = ['home', 'activity', 'insights', 'map', 'settings']
 
 /** What the bar says of a screen, for the title of the page. */
-export const TAB_LABELS: Record<Tab, string> = { home: 'Home', activity: 'Activity', insights: 'Insights', map: 'Map', settings: 'Settings' }
+export const TAB_LABELS: Record<Tab, string> = { home: 'Home', activity: 'Activity', insights: 'Insights', map: 'Map', settings: 'Profile' }
 
 interface Props {
   current: Tab

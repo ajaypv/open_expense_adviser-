@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { MotionConfig } from 'motion/react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/motion/button/base'
 import { Card, CardContent } from '@/components/ui/card'
 import SwipeRow from '@/components/SwipeRow'
-import { BTN, CARD } from '@/lib/look'
 import { useToday } from '../../../data/useToday'
 import { requestRefresh } from '../../core/events'
 import { haptics } from '../../core/haptics'
@@ -16,7 +15,7 @@ import { MealThumb } from './MealThumb'
 
 const DAYS_AT_A_TIME = 7
 const ROW = 72
-const GAP = 10
+const GAP = 8
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 function heading(day: Date, today: Date) {
@@ -54,12 +53,12 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
 
   if (!days.length) {
     return (
-      <Card className={CARD}>
-        <CardContent className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2">
+      <Card className="rounded-3xl border-border-button-default bg-transparent py-0 shadow-none">
+        <CardContent className="flex items-center gap-3 p-4">
+          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background-secondary-default text-foreground-icon-secondary">
             <HealthIcon name="food" size={22} />
           </span>
-          <p className="text-ink-2">No meals logged yet. Add the first one above: a photo, a description or typing it in.</p>
+          <p className="text-body-2-regular text-text-secondary">No meals logged yet. Add the first one above: a photo, a description or typing it in.</p>
         </CardContent>
       </Card>
     )
@@ -74,8 +73,8 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
           return (
             <section key={key} aria-label={title}>
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <h3 className="text-lg font-semibold text-ink">{title}</h3>
-                <span className="text-sm tabular-nums text-ink-2">{`${r0(t.kcal)} kcal`}</span>
+                <h3 className="text-body-2-semibold text-text-primary">{title}</h3>
+                <span className="text-caption-1-regular tabular-nums text-text-secondary">{`${r0(t.kcal)} kcal`}</span>
               </div>
               <div data-no-pager>
                 {meals.map((e) => {
@@ -89,7 +88,7 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
                       label={e.name}
                       height={ROW}
                       radius={16}
-                      rowColor="var(--surface)"
+                      rowColor="var(--bg)"
                       textColor="var(--ink)"
                       drawerColor="var(--surface-2)"
                       actionColor="var(--critical)"
@@ -123,16 +122,16 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
                             change()
                           }
                         }}
-                        className="flex w-full min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                        className="flex w-full min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                       >
                         <MealThumb meal={e} />
                         <span className="min-w-0 flex-1">
-                          <b className="block truncate font-semibold text-ink">{e.name}</b>
-                          <small className="mt-0.5 block truncate text-sm text-ink-2">{`${clock(e.at)} · P ${r0(e.protein)} · C ${r0(e.carbs)} · F ${r0(e.fat)} g`}</small>
+                          <b className="block truncate text-body-2-medium text-text-primary"><bdi>{e.name}</bdi></b>
+                          <small className="mt-0.5 block truncate text-caption-2-regular text-text-secondary">{`${clock(e.at)} · P ${r0(e.protein)} · C ${r0(e.carbs)} · F ${r0(e.fat)} g`}</small>
                         </span>
-                        <span className="text-right">
-                          <b className="num block text-ink">{r0(e.kcal)}</b>
-                          <small className="block text-xs text-ink-2">kcal</small>
+                        <span className="shrink-0 text-end">
+                          <b className="block text-body-semibold text-text-primary tabular-nums">{r0(e.kcal)}</b>
+                          <small className="block text-caption-2-regular text-text-secondary">kcal</small>
                         </span>
                       </div>
                     </SwipeRow>
@@ -143,7 +142,7 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
           )
         })}
         {days.length > shown && (
-          <Button variant="secondary" className={BTN} onClick={() => setShown((n) => n + DAYS_AT_A_TIME)}>
+          <Button variant="secondary" className="min-h-11 rounded-xl text-body-2-medium text-text-primary" onClick={() => setShown((n) => n + DAYS_AT_A_TIME)}>
             Show earlier days
           </Button>
         )}

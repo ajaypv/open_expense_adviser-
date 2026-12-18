@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { field } from '../../../screens/settings/parts'
-import { HButton } from '../ui'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/motion/button/base'
 
 export interface EntryValues {
   name: string
@@ -35,8 +35,8 @@ const timeValue = (ms: number) => {
 
 function Box({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
-    <div>
-      <label htmlFor={id} className="text-sm font-medium text-ink-2">
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-caption-1-medium text-text-secondary">
         {label}
       </label>
       {children}
@@ -94,6 +94,7 @@ export function EntryForm({
   }
 
   const p = idPrefix
+  const field = 'min-h-11 w-full min-w-0 rounded-xl border-border-button-default bg-transparent text-headline-regular text-text-primary focus-visible:ring-border-focus-ring'
   return (
     <form
       noValidate
@@ -105,39 +106,39 @@ export function EntryForm({
     >
       {top}
       <Box id={`${p}-name`} label="Meal name">
-        <input id={`${p}-name`} type="text" maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={`mt-1 ${field}`} />
+        <Input id={`${p}-name`} type="text" maxLength={80} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className={field} />
       </Box>
       <div className="grid grid-cols-2 gap-3">
         <Box id={`${p}-kcal`} label="Calories">
-          <input id={`${p}-kcal`} type="number" inputMode="decimal" min={0} value={kcal} onChange={(e) => setKcal(e.target.value)} className={`mt-1 ${field}`} />
+          <Input id={`${p}-kcal`} type="number" inputMode="decimal" min={0} value={kcal} onChange={(e) => setKcal(e.target.value)} className={field} />
         </Box>
         <Box id={`${p}-protein`} label="Protein g">
-          <input id={`${p}-protein`} type="number" inputMode="decimal" min={0} value={protein} onChange={(e) => setProtein(e.target.value)} className={`mt-1 ${field}`} />
+          <Input id={`${p}-protein`} type="number" inputMode="decimal" min={0} value={protein} onChange={(e) => setProtein(e.target.value)} className={field} />
         </Box>
         <Box id={`${p}-carbs`} label="Carbs g">
-          <input id={`${p}-carbs`} type="number" inputMode="decimal" min={0} value={carbs} onChange={(e) => setCarbs(e.target.value)} className={`mt-1 ${field}`} />
+          <Input id={`${p}-carbs`} type="number" inputMode="decimal" min={0} value={carbs} onChange={(e) => setCarbs(e.target.value)} className={field} />
         </Box>
         <Box id={`${p}-fat`} label="Fat g">
-          <input id={`${p}-fat`} type="number" inputMode="decimal" min={0} value={fat} onChange={(e) => setFat(e.target.value)} className={`mt-1 ${field}`} />
+          <Input id={`${p}-fat`} type="number" inputMode="decimal" min={0} value={fat} onChange={(e) => setFat(e.target.value)} className={field} />
         </Box>
       </div>
       {withTime && (
         <div className="grid grid-cols-2 gap-3">
           <Box id={`${p}-day`} label="Day">
-            <input id={`${p}-day`} type="date" value={day} onChange={(e) => setDay(e.target.value)} className={`mt-1 ${field}`} />
+            <Input id={`${p}-day`} type="date" value={day} onChange={(e) => setDay(e.target.value)} className={field} />
           </Box>
           <Box id={`${p}-time`} label="Time">
-            <input id={`${p}-time`} type="time" value={clock} onChange={(e) => setClock(e.target.value)} className={`mt-1 ${field}`} />
+            <Input id={`${p}-time`} type="time" value={clock} onChange={(e) => setClock(e.target.value)} className={field} />
           </Box>
         </div>
       )}
       {error && (
-        <p role="alert" className="text-critical">
+        <p role="alert" className="text-caption-1-regular text-text-error-primary">
           {error}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <HButton type="submit">{submitLabel}</HButton>
+        <Button type="submit" className="min-h-11 w-full rounded-xl text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">{submitLabel}</Button>
         {children}
       </div>
     </form>

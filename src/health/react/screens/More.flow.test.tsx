@@ -9,6 +9,7 @@ import type { AppData } from '../../data/health'
 import * as R from '../../data/records'
 import { HealthUiProvider, useHealthUi } from '../HealthUi'
 import MoreScreen from './More'
+import { HealthSettings } from './more/HealthSettings'
 
 const health = vi.hoisted(() => ({ data: null as unknown, connect: vi.fn() }))
 // No Health Connect in a browser: opening its settings fails, and the screen says where to go instead.
@@ -42,11 +43,12 @@ afterEach(() => {
   setNotifier(() => {})
 })
 
-function mount() {
+/** `settings`: the Settings part, which lives in the Profile now, instead of More. */
+function mount(settings = false) {
   render(
     <AppModeProvider>
       <HealthUiProvider>
-        <MoreScreen />
+        {settings ? <HealthSettings /> : <MoreScreen />}
         <Probe />
       </HealthUiProvider>
     </AppModeProvider>,
@@ -111,9 +113,9 @@ describe('The More tab', () => {
     expect(toasts).toContain('Key removed from this phone')
   })
 
-  it('turns haptic feedback off and on', async () => {
+  it('turns haptic feedback off and on (in the Profile)', async () => {
     const user = userEvent.setup()
-    mount()
+    mount(true)
     const sw = screen.getByRole('switch', { name: /Haptic feedback/ })
     expect(sw).toBeChecked()
     await user.click(sw)
@@ -125,15 +127,15 @@ describe('The More tab', () => {
 
   it('links the privacy policy, and says what is not shown and why', () => {
     health.data = { denied: ['sleep'], empty: ['weight'], problems: ['steps: timed out'] } as unknown as AppData
-    mount()
+    mount(true)
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/health-privacypolicy.html')
     expect(screen.getByText('Not allowed yet: sleep.')).toBeInTheDocument()
     expect(screen.getByText('No data in this range: weight.')).toBeInTheDocument()
     expect(screen.getByText('Errors: steps: timed out')).toBeInTheDocument()
   })
 
-  it('asks for Health Connect access, and goes back to Money', async () => {
-    mount()
+  it('asks for Health Connect access, and goes back to Money (in the Profile)', async () => {
+    mount(true)
     fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
     expect(health.connect).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Open Health Connect' }))

@@ -89,8 +89,9 @@ export default function MealSheet({ onClose, props }: SheetViewProps) {
   const id = typeof props.id === 'string' ? props.id : undefined
   const entry = id ? Food.foodEntries().find((e) => e.id === id) : undefined
   const back = props.from === 'food'
+  const foodProps = props.dietBalance === true ? { dietBalance: true } : undefined
   const done = () => {
-    if (back) openSheet('food')
+    if (back) openSheet('food', foodProps)
     else onClose()
   }
 
@@ -106,7 +107,7 @@ export default function MealSheet({ onClose, props }: SheetViewProps) {
   }
 
   return (
-    <HSheet open onClose={back ? () => openSheet('food') : onClose} title={title}>
+    <HSheet open onClose={back ? () => openSheet('food', foodProps) : onClose} title={title}>
       {estimate ? (
         <MealEditor
           estimate={estimate}

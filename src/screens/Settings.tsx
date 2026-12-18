@@ -1,6 +1,9 @@
 import { memo, useState } from 'react'
 import { ScreenBar } from '../ui/ScreenBar'
 import { AppParts, OpenSourceNote } from '../ui/AppParts'
+import { AreaCards } from '../ui/AreaCards'
+import { ProfileHero } from '../ui/ProfileHero'
+import { consumeStartPart } from '../ui/profileLink'
 import { useDisplay } from '../data/display'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getSuggestionPlacement } from '../data/preferences'
@@ -75,11 +78,14 @@ const GROUPS: { title: string; pages: SettingsPage[] }[] = [
 export const Settings = memo(function Settings({ ledger, theme, onTheme, palette, onPalette, updateReady, onApplyUpdate, onCheckUpdate, onShowWhatsNew, onOpenUpcoming, initialPage = null }: Props) {
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const [page, setPage] = useState<SettingsPage | null>(initialPage)
+  // The Money card opens Money's full settings (the list of pages). A button elsewhere that opens one page ("set your balance"), or the Money card on Health's profile, lands there too.
+  const [part, setPart] = useState(() => initialPage !== null || consumeStartPart())
   // Nothing is said on the row until the choice has been read, rather than a moment of "Off" for someone who has it on.
   const suggestionPlacement = useLiveQuery(getSuggestionPlacement, [])
   const autoLog = useAutoLogPrefs()
   // The phone's back button returns to the list, as the button at the top of a page does.
   useBackClose(page !== null, () => setPage(null))
+  useBackClose(part && page === null, () => setPart(false))
 
   const open = PAGES.find((p) => p.id === page)
 
@@ -139,9 +145,53 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
     )
   }
 
+  // The full settings of Money: its pages, in groups, with a way back to the profile.
+  if (part) {
+    return (
+      <div className="font-cred settings-page-in pb-8">
+        <header className="flex items-center gap-3 pt-3">
+          <button type="button" onClick={() => setPart(false)} aria-label="Back to Profile" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 active:opacity-70">
+            <Icon name="chevLeft" size={22} weight={1.5} />
+          </button>
+          <h1 className="type-greeting">Money settings</h1>
+        </header>
+        <nav aria-label="Settings pages">
+          {GROUPS.map((g) => (
+            <section key={g.title} aria-label={g.title} className="mt-6">
+              <h2 className="px-1 text-[0.9375rem] font-medium text-ink-2">{g.title}</h2>
+              {/* One card for the group, its pages divided by hairlines, like the panel above it. */}
+              <ul className="mt-2 divide-y divide-line overflow-hidden rounded-3xl bg-surface shadow-[0_0_0_1px_var(--ring)]">
+                {g.pages.map((id) => {
+                  const p = PAGES.find((x) => x.id === id)!
+                  return (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => setPage(p.id)} className="flex min-h-[4.5rem] w-full items-center gap-4 px-4 py-3 text-left active:bg-surface-2 [@media(hover:hover)]:hover:bg-surface-2">
+                        <IconCircle icon={p.icon} size={44} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[1.0625rem] font-semibold leading-tight">{p.title}</span>
+                          <span className="mt-0.5 line-clamp-2 text-sm text-ink-2">{p.summary}</span>
+                        </span>
+                        {glance[p.id] && <span className="num shrink-0 text-sm">{glance[p.id]}</span>}
+                        <span aria-hidden="true" className="shrink-0 text-ink-2">
+                          <Icon name="chevRight" size={18} weight={1.4} />
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      </div>
+    )
+  }
+
   return (
     <div className="font-cred pb-8">
-      <ScreenBar title="Settings" />
+      <ScreenBar title="Profile" profile={false} />
+      <ProfileHero />
+      <AreaCards current="money" onOpen={() => setPart(true)} />
 
       <div className="cred-panel mt-5">
         <UpdateCard updateReady={updateReady} onApplyUpdate={onApplyUpdate} onCheckUpdate={onCheckUpdate} onShowWhatsNew={onShowWhatsNew} />
@@ -158,35 +208,6 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
         </div>
         <OpenSourceNote className="mt-3 px-1" />
       </section>
-
-      <nav aria-label="Settings pages">
-        {GROUPS.map((g) => (
-          <section key={g.title} aria-label={g.title} className="mt-6">
-            <h2 className="px-1 text-[0.9375rem] font-medium text-ink-2">{g.title}</h2>
-            {/* One card for the group, its pages divided by hairlines, like the panel above it. */}
-            <ul className="mt-2 divide-y divide-line overflow-hidden rounded-3xl bg-surface shadow-[0_0_0_1px_var(--ring)]">
-              {g.pages.map((id) => {
-                const p = PAGES.find((x) => x.id === id)!
-                return (
-                  <li key={p.id}>
-                    <button type="button" onClick={() => setPage(p.id)} className="flex min-h-[4.5rem] w-full items-center gap-4 px-4 py-3 text-left active:bg-surface-2 [@media(hover:hover)]:hover:bg-surface-2">
-                      <IconCircle icon={p.icon} size={44} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[1.0625rem] font-semibold leading-tight">{p.title}</span>
-                        <span className="mt-0.5 line-clamp-2 text-sm text-ink-2">{p.summary}</span>
-                      </span>
-                      {glance[p.id] && <span className="num shrink-0 text-sm">{glance[p.id]}</span>}
-                      <span aria-hidden="true" className="shrink-0 text-ink-2">
-                        <Icon name="chevRight" size={18} weight={1.4} />
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ))}
-      </nav>
 
       {/* Last, below every group: a copy of everything, and the way back from one. */}
       <div className="cred-panel mt-6">

@@ -7,8 +7,9 @@ const ringPath = 'M100 8 H126 C164 8 192 36 192 74 V126 C192 164 164 192 126 192
 const stressPath = 'M8 172 V100 C8 49 39 20 80 20 H120 C161 20 192 49 192 100 V172'
 export const GAUGE_DURATION = 2
 
-export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue }: {
-  value: number; max?: number; color: string; label: string; compact?: boolean; missing?: boolean; stress?: boolean; replay?: boolean; formatValue?: (value: number) => string
+export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue, wide = false, caption, status, count, valueCaption, borderMarkers = [] }: {
+  value: number; max?: number; color: string; label: string; compact?: boolean; missing?: boolean; stress?: boolean; replay?: boolean; formatValue?: (value: number) => string; wide?: boolean; caption?: string; status?: string; count?: number; valueCaption?: string
+  borderMarkers?: readonly { label: string; color: string; position: number }[]
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const visible = useInView(ref, { once: true, amount: 0.6 })
@@ -20,19 +21,37 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   const path = stress ? stressPath : ringPath
   const duration = reduce || !replay ? 0 : GAUGE_DURATION
   const format = formatValue ?? ((current: number) => `${max === 21 || stress ? current.toFixed(1) : Math.round(current)}${max === 100 ? '%' : ''}`)
+  const reading = (
+    <span style={{ transform: 'scaleX(0.82)' }} className={cx('inline-block tabular-nums', compact ? 'text-title-2-bold' : 'text-display-1-bold')}>
+      {missing ? '--' : shown ? <AnimatedNumber value={value} duration={duration} ease="linear" startOnView={false} format={format} /> : format(0)}
+    </span>
+  )
 
   return (
-    <motion.div ref={ref} role="img" aria-label={`${label}: ${missing ? 'not recorded' : format(value)}`} className={cx('health-reference-gauge relative mx-auto aspect-square w-full', compact ? 'max-w-24' : 'max-w-52')}
+    <motion.div ref={ref} role="img" aria-label={`${label}: ${missing ? 'not recorded' : format(value)}${caption ? `, ${count === undefined ? '' : `${count} `}${caption}` : ''}${wide && borderMarkers.length ? `, ${borderMarkers.map((marker) => marker.label).join(', ')}` : ''}`} className={cx('health-reference-gauge relative mx-auto w-full', wide ? 'h-16' : compact ? 'aspect-square max-w-24' : 'aspect-square max-w-52')}
       initial={reduce || compact || !replay ? false : { scale: 0.4 }}
       animate={shown ? { scale: 1 } : undefined}
       transition={{ duration: reduce ? 0 : 0.55, ease: [0.2, 0.7, 0.3, 1] }}>
-      <svg viewBox="0 0 200 200" className="size-full overflow-visible" aria-hidden="true">
+      <svg viewBox={wide ? undefined : '0 0 200 200'} className="size-full overflow-visible" aria-hidden="true">
         <defs>
           <linearGradient id={gradient} x1="0" x2="1"><stop stopColor="var(--axis)" /><stop offset="0.55" stopColor={color} /><stop offset="1" stopColor="var(--h-sleep)" /></linearGradient>
           <linearGradient id={needle} gradientUnits="userSpaceOnUse" x1="100" x2="100" y1="65" y2="20"><stop stopColor="var(--ink)" stopOpacity="0" /><stop offset="1" stopColor="var(--ink)" /></linearGradient>
         </defs>
-        <path d={path} fill="none" stroke={stress ? `url(#${gradient})` : 'var(--axis)'} strokeWidth={compact ? 8 : 7} strokeLinecap="round" />
-        {!stress && !missing && <motion.path d={path} fill="none" stroke={color} strokeWidth={compact ? 8 : 7} strokeLinecap="round"
+        {wide ? (
+          <>
+            <rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke="var(--axis)" strokeWidth="4" />
+            {!missing && <motion.rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+              initial={{ pathLength: reduce || !replay ? fraction : 0 }}
+              animate={{ pathLength: shown ? fraction : 0 }}
+              transition={{ duration, ease: 'linear' }} />}
+            {borderMarkers.map((marker) => (
+              <circle key={marker.label} cx={`${marker.position}%`} cy="calc(100% - 4px)" r="4" fill={marker.color} stroke="var(--bg)" strokeWidth="2">
+                <title>{marker.label}</title>
+              </circle>
+            ))}
+          </>
+        ) : <path d={path} fill="none" stroke={stress ? `url(#${gradient})` : 'var(--axis)'} strokeWidth={compact ? 8 : 7} strokeLinecap="round" />}
+        {!wide && !stress && !missing && <motion.path d={path} fill="none" stroke={color} strokeWidth={compact ? 8 : 7} strokeLinecap="round"
           initial={{ pathLength: reduce || !replay ? fraction : 0 }}
           animate={{ pathLength: shown ? fraction : 0 }}
           transition={{ duration, ease: 'linear' }} />}
@@ -40,11 +59,23 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
           <path d="M100 65 L100 20" stroke={`url(#${needle})`} strokeWidth="5" strokeLinecap="round" />
         </motion.g>}
       </svg>
-      <div aria-hidden="true" className={cx('pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-text-primary', stress && 'pt-12')}>
-        <span style={{ transform: 'scaleX(0.82)' }} className={cx('inline-block tabular-nums', compact ? 'text-title-2-bold' : 'text-display-1-bold')}>
-          {missing ? '--' : shown ? <AnimatedNumber value={value} duration={duration} ease="linear" startOnView={false} format={format} /> : format(0)}
-        </span>
-        {!compact && <span className="text-body-2-medium">{label}</span>}
+      <div aria-hidden="true" className={cx('pointer-events-none absolute inset-0 items-center text-text-primary', wide ? 'grid grid-cols-3 gap-2 px-5' : 'flex flex-col justify-center', stress && 'pt-12')}>
+        {wide ? (
+          <>
+            <span className="flex min-w-0 flex-col items-center text-center">
+              <span className="text-body-2-semibold">{label}</span>
+              {status && <span className="text-caption-2-regular text-text-secondary">{status}</span>}
+            </span>
+            <span className="flex flex-col items-center justify-center border-s border-e border-separator-border">
+              {reading}
+              {valueCaption && <span className="text-caption-2-regular text-text-secondary">{valueCaption}</span>}
+            </span>
+            <span className="flex min-w-0 flex-col items-center text-center">
+              {count !== undefined && <span className="text-title-2-bold tabular-nums">{count.toLocaleString()}</span>}
+              {caption && <span className="text-caption-2-regular text-text-secondary">{caption}</span>}
+            </span>
+          </>
+        ) : <>{reading}{!compact && <span className="text-body-2-medium">{label}</span>}</>}
       </div>
       {stress && <div aria-hidden="true" className="absolute inset-x-0 bottom-0 flex justify-between text-caption-2-regular text-text-secondary"><span>{format(0)}</span><span>{format(max)}</span></div>}
     </motion.div>

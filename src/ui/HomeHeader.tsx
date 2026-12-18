@@ -1,4 +1,5 @@
 import { HeaderActions } from './ScreenBar'
+import { ProfileButton } from './profile'
 import { PlaceChip } from './PlaceChip'
 import { useMoneySky } from './skyPref'
 
@@ -17,16 +18,21 @@ export function greetingFor(now: Date): string {
 }
 
 /**
- * The top of Home, laid out like an app bar: a greeting and today's date on the left, the one action that belongs
- * to the whole app (Settings) on the right, as on every screen. The month switcher sits below, since it changes what the page shows
+ * The top of Home: the round profile button on the left (Settings is inside the profile) and the Money / Health switch on the right, then the
+ * greeting and today's date under them, with the page's whole width. The month switcher sits below, since it changes what the page shows
  * rather than being part of the title.
  */
 export function HomeHeader({ today }: Props) {
   const moneySky = useMoneySky()
   const date = (dateFormat ??= new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })).format(today)
   return (
-    <header className="flex items-center justify-between gap-3 pt-3">
-      <div className="min-w-0">
+    <header className="pt-3">
+      {/* The top row is the round profile button (Settings is inside it) and the Money / Health switch; the greeting has the width of the page below. */}
+      <div className="flex items-center justify-between gap-3">
+        <ProfileButton />
+        <HeaderActions />
+      </div>
+      <div className="mt-3 min-w-0">
         <h1 className="type-greeting truncate">
           <span className="sr-only">Home. </span>
           {greetingFor(today)}
@@ -36,7 +42,6 @@ export function HomeHeader({ today }: Props) {
           <PlaceChip on={moneySky} />
         </div>
       </div>
-      <HeaderActions />
     </header>
   )
 }

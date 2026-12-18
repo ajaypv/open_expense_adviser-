@@ -71,6 +71,8 @@ interface Props {
   onPickPeriod: (range: { from: string; to: string }) => void
   /** Opens the Insights screen, from the card that points to it. */
   onOpenInsights?: () => void
+  /** Opens the money-flow page: what came in, where it went, what was kept. */
+  onOpenFlow?: () => void
   /** Opens the AI insights page, from the card that points to Insights. */
   onOpenAi?: () => void
 }
@@ -119,6 +121,7 @@ export const Home = memo(function Home({
   onOpenCards,
   onPickPeriod,
   onOpenInsights,
+  onOpenFlow,
   onOpenAi,
 }: Props) {
   const { txs, expenses, income, categoryById, currency, budgetMinor, loading } = ledger
@@ -246,9 +249,22 @@ export const Home = memo(function Home({
             {total > 0 && (
               <>
                 <section aria-labelledby="cats-h" className="mt-8">
-                  <h2 id="cats-h" className="type-title mb-1 px-1">
-                    Where it went
-                  </h2>
+                  <div className="mb-1 flex items-center justify-between gap-3 px-1">
+                    <h2 id="cats-h" className="type-title">
+                      Where it went
+                    </h2>
+                    {onOpenFlow && (
+                      <button
+                        type="button"
+                        onClick={onOpenFlow}
+                        aria-haspopup="dialog"
+                        aria-label="Money flow: income, spending and savings"
+                        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] active:opacity-70 [@media(hover:hover)]:hover:bg-surface-2"
+                      >
+                        <Icon name="flow" size={20} />
+                      </button>
+                    )}
+                  </div>
                   <div className="px-1">
                     <CategoryBars totals={categoryTotals} categoryById={categoryById} currency={currency} limit={5} pin="Food & Dining" onPick={onPickCategory} />
                   </div>

@@ -9,7 +9,6 @@ export function createLaunchSplash(element: HTMLDialogElement) {
     return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
   }
   const intro = duration('--launch-intro')
-  const expand = duration('--launch-expand')
   const dissolve = duration('--launch-dissolve')
   const brief = duration('--launch-short')
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -26,13 +25,6 @@ export function createLaunchSplash(element: HTMLDialogElement) {
   let ready = false
   let done = false
   let timer: number | undefined
-  const bloom = element.querySelector<HTMLElement>('.launch-bloom')!
-
-  function resize() {
-    // A small, cached gradient texture scales beyond the viewport diagonal, including landscape corners.
-    const cover = Math.hypot(element.clientWidth, element.clientHeight) / bloom.offsetWidth + 0.1
-    element.style.setProperty('--launch-cover', String(cover))
-  }
 
   function schedule(callback: () => void, delay: number) {
     window.clearTimeout(timer)
@@ -44,7 +36,6 @@ export function createLaunchSplash(element: HTMLDialogElement) {
     done = true
     window.clearTimeout(timer)
     window.clearTimeout(stallTimer)
-    window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', visibility)
     motion.removeEventListener('change', motionChanged)
     element.removeEventListener('cancel', cancel)
@@ -71,11 +62,7 @@ export function createLaunchSplash(element: HTMLDialogElement) {
   function advance() {
     if (!ready || done) return
     if (document.hidden) finish()
-    else if (short) fade()
-    else if (revealed) {
-      element.dataset.phase = 'expand'
-      schedule(() => fade(), expand)
-    }
+    else if (short || revealed) fade()
   }
 
   function visibility() {
@@ -101,8 +88,6 @@ export function createLaunchSplash(element: HTMLDialogElement) {
   element.dataset.mode = short ? 'short' : 'full'
   element.close()
   element.showModal()
-  resize()
-  window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', visibility)
   motion.addEventListener('change', motionChanged)
   element.addEventListener('cancel', cancel)
