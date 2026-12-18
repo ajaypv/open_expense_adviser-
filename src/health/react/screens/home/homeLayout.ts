@@ -5,12 +5,11 @@
 import { useSyncExternalStore } from 'react'
 
 // Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
-export type HomeKey = 'rings' | 'quick' | 'week' | 'upnext' | 'vitality' | 'pager' | 'weight' | 'body'
+export type HomeKey = 'rings' | 'quick' | 'week' | 'vitality' | 'pager' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'rings', label: 'Today', sub: 'Sleep, recovery and strain dials, yesterday\'s diet balance and today\'s food-log count, and your step streak' },
-  { key: 'quick', label: 'Quick actions', sub: 'Walk, add water, log a meal or wind down in one tap' },
-  { key: 'upnext', label: 'Up next', sub: 'The next few things in your day, on a dotted timeline' },
+  { key: 'quick', label: 'My day', sub: 'Your recorded sleep and workouts, activity review and walk tracker' },
   { key: 'week', label: 'This week', sub: 'Your daily average, how it compares with last week, and a bar for each day' },
   { key: 'vitality', label: 'Body age and AI score', sub: 'Your overall score by the AI, and an estimate of your body age' },
   { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },

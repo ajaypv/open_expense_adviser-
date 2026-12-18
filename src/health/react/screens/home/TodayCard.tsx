@@ -88,7 +88,6 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
         })}
       </div>
       <NutritionCard />
-      <p className="text-caption-2-regular text-text-secondary">Health estimates and today&apos;s logged nutrition.</p>
       <OverviewSnapshot data={d} />
     </section>
   )

@@ -98,11 +98,16 @@ export function streak(today = new Date()): number {
   return n
 }
 
-/** The steps taken on `day`: today's from the live reading, earlier days from the 30-day walking list; null when there is none. */
+/** Recorded daily steps, including the live total today. Missing days stay null, not an implicit zero. */
 export function stepsOn(d: AppData, day: Date, today = new Date()): number | null {
-  const walked = currentWalking()?.days.find((x) => dayKey(x.date) === dayKey(day))?.steps ?? null
-  if (dayKey(day) === dayKey(today)) return d.byId.get('steps')?.today ?? walked
-  return walked
+  const key = dayKey(day)
+  const metric = d.byId.get('steps')
+  const recorded = currentWalking()?.days.find((x) => dayKey(x.date) === key)?.steps
+    ?? metric?.daily?.find((x) => x.date === key)?.value ?? null
+  if (key === dayKey(today) && metric?.today !== undefined && (metric.today > 0 || recorded !== null)) {
+    return Math.max(metric.today, recorded ?? 0)
+  }
+  return recorded
 }
 
 /** Picks a part of the body and brings the body card into view (a chip in the AI summary was tapped). */

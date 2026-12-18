@@ -11,14 +11,15 @@ import type { AppData } from '../../data/health'
 import { Probe } from '../food/testing'
 import { HealthUiProvider } from '../HealthUi'
 import AiScreen from './Ai'
+import MoreScreen from './More'
 
 const data = { now: new Date(), days: 1, byId: new Map(), sleep: [], workouts: [], stress: null, spo2: null, insights: null } as unknown as AppData
 vi.mock('../HealthProvider', () => ({ useHealth: () => ({ version: 0, data, days: 1, setDays: () => {}, status: 'ready' }) }))
 
-function mount() {
+function mount(settings = false) {
   render(
     <HealthUiProvider>
-      <AiScreen />
+      {settings ? <MoreScreen /> : <AiScreen />}
       <Probe />
     </HealthUiProvider>,
   )
@@ -36,8 +37,10 @@ describe('The Coach page', () => {
   it('says what the assistant does and whether a key is saved', () => {
     mount()
     expect(screen.getByRole('heading', { name: 'A coach that knows your day.' })).toBeInTheDocument()
-    expect(screen.getByText(/Chat and photo tools need your own Gemini or Vercel AI Gateway key/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Set up your AI key' })).toBeInTheDocument()
+    expect(screen.getByText(/Add your AI key in Profile/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Talk to your coach' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Photo of a meal/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Remember things about me/ })).not.toBeInTheDocument()
   })
 
   it('says a key is in use once one is saved', () => {
@@ -53,23 +56,31 @@ describe('The Coach page', () => {
     expect(screen.queryByText(/this summary needs a Gemini key/)).not.toBeInTheDocument()
   })
 
-  it('opens the chat from the main action, the two tiles and each suggested question', async () => {
+  it('opens chat and suggested questions, and routes secondary tools to Profile', async () => {
     const user = mount()
-    await user.click(screen.getByRole('button', { name: 'Set up your AI key' }))
+    await user.click(screen.getByRole('button', { name: 'Talk to your coach' }))
     expect(screen.getByTestId('where')).toHaveTextContent('sheet:chat start:type')
+    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('question:Plan my day')
+    await user.click(screen.getByRole('button', { name: 'Coach settings in Profile' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('tab:profile')
+  })
+
+  it('keeps photo and report entry points in Health settings', async () => {
+    const user = mount(true)
+    await user.click(screen.getByRole('button', { name: 'Photos and reports' }))
     await user.click(screen.getByRole('button', { name: /^Photo of a meal/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('start:meal')
     await user.click(screen.getByRole('button', { name: /^Prescription or report/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('start:doc')
-    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('question:Plan my day')
   })
 
   it('shows the plan to goal from the latest weight and the goal, and asks the coach about it', async () => {
     expect(screen.queryByText('Your plan to goal')).not.toBeInTheDocument()
     logWeight(dayKey(new Date()), 90)
     setWeightGoal(80)
-    const user = mount()
+    const user = mount(true)
+    await user.click(screen.getByRole('button', { name: 'Weight goal plan' }))
     expect(screen.getByText('90 kg to 80 kg: 10 kg to go, about 77,000 kcal')).toBeInTheDocument()
     const list = screen.getByRole('list', { name: 'Ways to reach your goal' })
     expect(within(list).getByText('Eat about 2,200 kcal a day and walk about 10,000 steps a day')).toBeInTheDocument()
@@ -83,7 +94,7 @@ describe('The Coach page', () => {
   it('has no plan card without a weight above the goal', () => {
     logWeight(dayKey(new Date()), 70)
     setWeightGoal(75)
-    mount()
+    mount(true)
     expect(screen.queryByText('Your plan to goal')).not.toBeInTheDocument()
   })
 
@@ -98,7 +109,8 @@ describe('The Coach page', () => {
   })
 
   it('lets the person add, change and delete what the coach remembers, and switch it off', async () => {
-    const user = mount()
+    const user = mount(true)
+    await user.click(screen.getByRole('button', { name: 'What your coach remembers' }))
     expect(screen.getByText(/Nothing yet. Tell your coach/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Something to remember'), 'Walks after dinner')
     await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -123,8 +135,10 @@ describe('The Coach page', () => {
   })
 
   it('shows the day summary button and what the AI may see, and remembers a switch', async () => {
-    const user = mount()
+    const user = mount(true)
+    await user.click(screen.getByRole('button', { name: 'Day review and plans' }))
     expect(screen.getByRole('button', { name: 'Summarise my day' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Your data controls' }))
     expect(screen.getByText('The AI can see all of these when you ask it to summarise or chat.')).toBeInTheDocument()
     await user.click(screen.getByRole('switch', { name: /Food and water/ }))
     await user.click(screen.getByRole('switch', { name: /Sleep/ }))

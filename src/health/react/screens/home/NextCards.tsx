@@ -169,8 +169,8 @@ export function Scene({
               <HealthIcon name="camera" size={18} />
               Take a photo
             </HButton>
-            <HButton tone="soft" className={`plan-press ${SOFT}`} onClick={() => openSheet('food', { mode: 'search' })}>
-              Type or search
+            <HButton tone="soft" className={`plan-press ${SOFT}`} onClick={() => openSheet('chat', { start: 'type' })}>
+              Describe a meal
             </HButton>
           </div>
         </Panel>

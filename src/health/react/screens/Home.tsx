@@ -1,6 +1,6 @@
 /**
  * Home: the three daily readings, then (in the order the
- * person chose) the plan, dashboard, food and water, and body explorer. Each thing is here once: the daily check-in is
+ * person chose) the day's activities, dashboard, food and water, and body explorer. Each thing is here once: the daily check-in is
  * on the Next page, and the detail of heart, sleep and activity is in their own tabs. A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
@@ -31,7 +31,6 @@ import { NextUp } from './home/NextUp'
 import { TodayCard } from './home/TodayCard'
 import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
-import { OverviewUpNext } from './home/OverviewUpNext'
 import { OverviewWeek } from './home/OverviewWeek'
 import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
 import type { HomeView } from './home/homeData'
@@ -117,7 +116,6 @@ export default function HomeScreen() {
     // The day's own cards (what is left of it, the quick things to log) only make sense for today.
     week: isToday ? <OverviewWeek data={data} /> : null,
     quick: isToday ? <OverviewQuick data={data} /> : null,
-    upnext: isToday ? <OverviewUpNext data={data} /> : null,
     vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
     weight: <WeightCard data={data} />,

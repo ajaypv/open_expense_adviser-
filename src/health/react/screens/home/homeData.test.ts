@@ -75,6 +75,25 @@ describe('stepsOn', () => {
     walk.current = null
     expect(stepsOn(data(7000), new Date(noon(1)))).toBeNull()
   })
+
+  it('distinguishes an implicit empty total from a recorded zero', () => {
+    const d = data(0)
+    expect(stepsOn(d, new Date())).toBeNull()
+    d.byId.set('steps', { ...steps(0), daily: [{ date: dayKey(new Date()), value: 0 }] })
+    expect(stepsOn(d, new Date())).toBe(0)
+  })
+
+  it('uses recorded metric history when the walking list has no reading', () => {
+    const yesterday = new Date(noon(1))
+    const d = data(7000)
+    d.byId.set('steps', { ...steps(7000), daily: [{ date: dayKey(yesterday), value: 5200 }] })
+    expect(stepsOn(d, yesterday)).toBe(5200)
+  })
+
+  it('does not lower an available walking total to an empty live total', () => {
+    walk.current = walking(5200)
+    expect(stepsOn(data(0), new Date())).toBe(111)
+  })
 })
 
 describe('Overview or Timeline', () => {

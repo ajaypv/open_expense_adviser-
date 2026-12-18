@@ -8,7 +8,7 @@ import { HOME_PARTS, homeOrder, useHomeLayout, type HomeKey } from './screens/ho
 
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata'
 
-const TALL: Partial<Record<HomeKey, string>> = { rings: 'h-56', pager: 'h-40', vitality: 'h-44', week: 'h-36', upnext: 'h-32' }
+const TALL: Partial<Record<HomeKey, string>> = { rings: 'h-56', pager: 'h-40', vitality: 'h-44', week: 'h-36' }
 
 /** Home before its data has arrived: every section is already on the page, each as a card with its own name, and fills in when its data is read. */
 export function HomeTabsGhost() {

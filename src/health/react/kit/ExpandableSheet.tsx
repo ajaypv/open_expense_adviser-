@@ -32,7 +32,7 @@ export function ExpandableSheet({ title, expanded, onExpandedChange, onClose, re
     }}
       snapPoints={expanded ? [1] : ['auto']}
       labels={{ label: title, close: `Dismiss ${title.toLowerCase()} sheet` }}
-      className={cx('ai-scope w-full text-text-primary [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-col [&>div:last-child]:overflow-hidden [&>div:last-child]:p-0',
+      className={cx('health-root ai-scope w-full text-text-primary [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-col [&>div:last-child]:overflow-hidden [&>div:last-child]:p-0',
         expanded ? 'h-dvh! max-w-none rounded-none border-0 [&>div:first-child]:hidden' : 'max-w-xl rounded-t-3xl')}>
       <div className={cx('mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 px-5 py-3', expanded && 'pt-[max(0.75rem,env(safe-area-inset-top))]')}>
         <h2 className="text-title-2-semibold text-text-primary">{title}</h2>

@@ -19,7 +19,7 @@ import {
 import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
 import { useSound } from "@/lib/sound";
 import { pressSound } from "@/lib/sounds/press";
-import { cn } from "@/lib/utils";
+import { cx } from "@/utils/cx";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
@@ -133,7 +133,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         transition={SPRING_PRESS}
         onPointerDown={handlePointerDown}
         onClick={handleClick}
-        className={cn(
+        className={cx(
           "inline-flex items-center justify-center font-medium select-none",
           "transition-colors",
           "disabled:pointer-events-none disabled:opacity-50",
@@ -196,7 +196,7 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, ButtonLinkProps>(
         ref={ref}
         whileTap={reduce ? undefined : { scale: pressScale }}
         transition={SPRING_PRESS}
-        className={cn(
+        className={cx(
           "inline-flex items-center justify-center font-medium select-none",
           "transition-colors",
           VARIANT_CLASS[variant],

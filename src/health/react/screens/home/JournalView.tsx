@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { Button } from '@/components/motion/button/base'
+import { DirectionProvider } from '@/components/foundations/direction/direction'
+import { Card } from '@/components/ui/card'
+import { cx } from '@/utils/cx'
 import { Loader } from '@/components/motion/loader'
 import { RefreshButton } from '@/components/motion/refresh-button'
 import { TextShimmer } from '@/components/motion/text-shimmer'
@@ -11,10 +14,10 @@ import { useJournal } from '../../../data/journal/useJournal'
 import { routeSvgPath } from '../../../data/journal/mapPath'
 import type { JournalEntry, JournalRoutePoint } from '../../../data/journal/types'
 import { fmtMinutes } from '../../../data/metrics'
-import { Activity, Bike, Dumbbell, Footprints, LocateFixed, Maximize2, Minimize2, Minus, Moon, Mountain, PersonStanding, Plus, Scale } from 'lucide-react'
+import { RiPulseLine as Activity, RiRidingLine as Bike, RiBoxingLine as Dumbbell, RiFootprintLine as Footprints, RiFocus3Line as LocateFixed, RiFullscreenLine as Maximize2, RiFullscreenExitLine as Minimize2, RiSubtractLine as Minus, RiMoonLine as Moon, RiLandscapeLine as Mountain, RiRunLine as PersonStanding, RiAddLine as Plus, RiScales2Line as Scale } from '@remixicon/react'
 import { HSheet } from '../../ui'
-import { JournalWalkRecorder } from './JournalWalkRecorder'
 import type { JournalMapHandle } from '../../../ui/journalMap'
+import './overview.css'
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
@@ -93,9 +96,9 @@ function JournalMap({ points, label }: { points: JournalRoutePoint[]; label: str
   const ctl = 'size-11 rounded-full shadow-md'
   return (
     <figure className={expanded ? 'fixed inset-0 z-[90] m-0 bg-background-primary-default' : 'mt-3 grid gap-2'}>
-      <div role="region" aria-label={label} data-expanded={expanded} className={'relative isolate overflow-hidden bg-background-secondary-default ' + (expanded ? 'h-dvh w-full' : 'h-80 rounded-3xl border border-border-button-default')}>
+      <div role="region" aria-label={label} data-expanded={expanded} className={cx('relative isolate overflow-hidden bg-background-secondary-default', expanded ? 'h-dvh w-full' : 'h-80 rounded-3xl border border-border-button-default')}>
         <div ref={element} className="size-full" />
-        <div role="group" aria-label="Route map controls" className={'absolute end-3 z-10 flex flex-col gap-2 ' + (expanded ? 'top-[max(0.75rem,env(safe-area-inset-top))]' : 'top-3')}>
+        <div role="group" aria-label="Route map controls" className={cx('absolute end-3 z-10 flex flex-col gap-2', expanded ? 'top-[max(0.75rem,env(safe-area-inset-top))]' : 'top-3')}>
           <Button variant="secondary" size="icon" aria-label={expanded ? 'Shrink map' : 'Expand map'} aria-pressed={expanded} className={ctl} onClick={() => setExpanded((value) => !value)}>
             {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
           </Button>
@@ -141,18 +144,18 @@ function kindIcon(entry: JournalEntry, size = 16) {
   }
 }
 
-/** The round picture at the end of a row: the route drawn small, or a tinted icon for sleep, weight and activities with no route. */
+/** A route preview, or a neutral icon when the record has no route. */
 function Thumb({ entry }: { entry: JournalEntry }) {
   const path = entry.kind === 'activity' && entry.routePreview ? routeSvgPath(entry.routePreview, 100, 100) : ''
-  const tone = entry.kind === 'sleep' ? 'bg-violet-500/20 text-violet-400' : entry.kind === 'weight' ? 'bg-teal-500/20 text-teal-400' : 'bg-sky-500/15 text-sky-400'
+  const tone = entry.kind === 'sleep' ? 'var(--h-sleep)' : entry.kind === 'weight' ? 'var(--h-body)' : 'var(--h-water)'
   return (
-    <span aria-hidden="true" className={'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full ' + (path ? 'bg-surface-2' : tone)}>
+    <span aria-hidden="true" className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-background-secondary-default" style={{ color: tone }}>
       {path ? (
-        <svg viewBox="0 0 100 100" className="size-full p-2 text-sky-400">
+        <svg viewBox="0 0 100 100" className="size-full p-2">
           <path d={path} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="5" />
         </svg>
       ) : (
-        kindIcon(entry, 26)
+        kindIcon(entry, 22)
       )}
     </span>
   )
@@ -162,23 +165,22 @@ function Row({ entry, onOpen }: { entry: JournalEntry; onOpen: () => void }) {
   const time = entry.kind === 'weight' ? timeFormat.format(entry.end) : `${timeFormat.format(entry.start)} – ${timeFormat.format(entry.end)}`
   const flagged = entry.kind !== 'weight' && ((entry.flags ?? 0) & 1) !== 0
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       onClick={() => { if (sounds.enabled()) sounds.preview(); onOpen() }}
       aria-label={`${title(entry)}, ${dateFormat.format(entry.end)}, ${time}, ${summary(entry)}. Details`}
-      className="flex min-h-20 w-full items-center gap-4 py-3 text-start active:opacity-70"
+      className="h-auto min-h-20 w-full items-center justify-start gap-3 whitespace-normal rounded-xl px-1 py-3 text-start hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
     >
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-sm text-text-secondary">
-          {kindIcon(entry)}
-          <span className="truncate">{time} · {entry.source}</span>
-        </span>
-        <span className="mt-1 block text-xl font-medium text-text-primary">{title(entry)}</span>
-        <span className="mt-0.5 block text-body-regular text-text-secondary">{summary(entry)}</span>
-        {flagged && <span className="mt-1 block text-sm font-medium text-amber-500">Looks off, tap to check</span>}
+        <span className="block text-body-2-semibold text-text-primary">{title(entry)}</span>
+        <span className="mt-1 block text-caption-1-regular text-text-secondary">{time}</span>
+        <span className="mt-1 block text-caption-1-regular text-text-secondary">{summary(entry)}</span>
+        <span className="mt-1 block truncate text-caption-2-regular text-text-tertiary"><bdi>{entry.source}</bdi></span>
+        {flagged && <span className="mt-1 block text-caption-1-medium text-text-secondary">Looks off, tap to check</span>}
       </span>
       <Thumb entry={entry} />
-    </button>
+    </Button>
   )
 }
 
@@ -187,10 +189,10 @@ function Fact({ icon, label, value, note }: { icon: React.ReactNode; label: stri
     <div className="flex items-start gap-4 py-3">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center text-text-secondary">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block text-lg text-text-primary">{label}</span>
-        {note && <span className="block text-sm text-text-secondary">{note}</span>}
+        <span className="block text-body-2-medium text-text-primary">{label}</span>
+        {note && <span className="block text-caption-1-regular text-text-secondary">{note}</span>}
       </span>
-      <span className="shrink-0 text-end text-lg text-text-secondary">{value}</span>
+      <span className="shrink-0 text-end text-body-2-semibold text-text-primary tabular-nums">{value}</span>
     </div>
   )
 }
@@ -223,14 +225,14 @@ function SleepDial({ entry }: { entry: JournalEntry }) {
           const [tx, ty] = polar((n % 12) * 30, 72)
           return <text key={n} x={tx} y={ty + 3.5} textAnchor="middle" className="fill-text-secondary" fontSize="10">{n}</text>
         })}
-        <path d={arc} fill="none" stroke="#a78bfa" strokeWidth="10" strokeLinecap="round" opacity="0.9" />
+        <path d={arc} fill="none" stroke="var(--h-sleep)" strokeWidth="10" strokeLinecap="round" opacity="0.9" />
         <text x="100" y="108" textAnchor="middle" className="fill-text-primary" fontSize="30" fontWeight="600">
           {h}<tspan fontSize="16">h </tspan>{m}<tspan fontSize="16">m</tspan>
         </text>
       </svg>
-      <p className="mt-2 flex justify-center gap-5 text-lg text-violet-400">
-        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full border-2 border-violet-400" />In bed</span>
-        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-violet-400" />Asleep</span>
+      <p className="mt-2 flex justify-center gap-5 text-body-2-regular text-text-secondary">
+        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full border-2 border-current" />In bed</span>
+        <span className="flex items-center gap-2"><span aria-hidden="true" className="size-3 rounded-full bg-current" />Asleep</span>
       </p>
     </div>
   )
@@ -247,8 +249,8 @@ function StageLanes({ entry }: { entry: JournalEntry }) {
             {entry.segments.filter((seg) => stageName(seg.stage) === k).map((seg, i) => (
               <span
                 key={i}
-                className="absolute top-0 h-3 min-w-[3px] rounded-full bg-violet-400"
-                style={{ left: `${((seg.start - entry.start) / total) * 100}%`, width: `${Math.max(((seg.end - seg.start) / total) * 100, 0.6)}%` }}
+                className="absolute top-0 h-3 min-w-[3px] rounded-full"
+                style={{ background: 'var(--h-sleep)', left: `${((seg.start - entry.start) / total) * 100}%`, width: `${Math.max(((seg.end - seg.start) / total) * 100, 0.6)}%` }}
               />
             ))}
           </div>
@@ -334,8 +336,8 @@ function EntryDetail({ entry, previousWeight, native, onClose }: { entry: Journa
   }, [entry.id])
   return (
     <HSheet open onClose={onClose} title={title(entry)} variant="page">
-      <article data-journal-entry-detail={entry.id} className="ai-scope pb-10 text-text-primary">
-        <p className="flex items-center gap-2 text-text-secondary">
+      <article data-journal-entry-detail={entry.id} className="ai-scope pb-10 text-body-2-regular text-text-primary">
+        <p className="flex items-start gap-2 text-caption-1-regular text-text-secondary">
           {kindIcon(entry)}
           <span>{dateFormat.format(entry.start)}, {time}</span>
         </p>
@@ -350,8 +352,8 @@ function EntryDetail({ entry, previousWeight, native, onClose }: { entry: Journa
             {routeRequested && !routeBusy && !routeAvailable && !actionError && <p role="status" className="mt-2 text-body-2-regular text-text-secondary">No route was shared for this entry.</p>}
             {!canRequestRoute && !sketch && <p className="text-caption-1-regular text-text-secondary">No recorded route. Start a walk, run or ride with route recording to see it on the map.</p>}
 
-            {entry.steps !== undefined && <p className="mt-6 flex items-baseline justify-center gap-2 text-5xl font-medium"><Footprints size={30} className="self-center text-sky-400" aria-hidden="true" />{entry.steps.toLocaleString()}<span className="text-lg font-normal text-text-secondary">steps</span></p>}
-            <div className="mt-4 divide-y divide-line">
+            {entry.steps !== undefined && <p className="mt-6 flex items-baseline justify-center gap-2 text-title-1-bold tabular-nums"><Footprints size={24} className="self-center text-foreground-icon-secondary" aria-hidden="true" />{entry.steps.toLocaleString()}<span className="text-caption-1-regular text-text-secondary">steps</span></p>}
+            <div className="mt-4 divide-y divide-separator-border rounded-3xl border border-border-button-default px-4">
               <Fact icon={<Activity size={22} aria-hidden="true" />} label="Duration" value={duration} />
               {entry.distanceM !== undefined && <Fact icon={<Mountain size={22} aria-hidden="true" />} label="Distance" value={`${(entry.distanceM / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} km`} />}
               {entry.kcal !== undefined && <Fact icon={<Dumbbell size={22} aria-hidden="true" />} label="Energy expended" value={`${Math.round(entry.kcal)} Cal`} />}
@@ -364,19 +366,19 @@ function EntryDetail({ entry, previousWeight, native, onClose }: { entry: Journa
         {entry.kind === 'sleep' && (
           <div className="mt-6">
             <SleepDial entry={entry} />
-            <h3 className="mt-8 text-xl font-medium">Duration</h3>
+            <h3 className="mt-8 text-body-semibold">Duration</h3>
             <div className="mt-1 divide-y divide-line">
               <Fact icon={<Moon size={22} aria-hidden="true" />} label="Asleep" note="People usually need 7–9 hours" value={fmtMinutes(entry.value ?? 0)} />
               <Fact icon={<Activity size={22} aria-hidden="true" />} label="In bed" value={duration} />
               {inBedMin > 0 && <Fact icon={<Activity size={22} aria-hidden="true" />} label="Efficiency" note="Time in bed asleep. Aim for 85–95%." value={`${Math.min(100, Math.round(((entry.value ?? 0) / inBedMin) * 100))}%`} />}
             </div>
-            <h3 className="mt-8 text-xl font-medium">Schedule</h3>
+            <h3 className="mt-8 text-body-semibold">Schedule</h3>
             <div className="mt-1 divide-y divide-line">
               <Fact icon={<Moon size={22} aria-hidden="true" />} label="Got in bed" value={timeFormat.format(entry.start)} />
               <Fact icon={<Activity size={22} aria-hidden="true" />} label="Woke up" value={timeFormat.format(entry.end)} />
             </div>
             {entry.segments.length > 0 && <>
-              <h3 className="mt-8 text-xl font-medium">Quality</h3>
+              <h3 className="mt-8 text-body-semibold">Quality</h3>
               <p className="mt-1 mb-3 text-text-secondary">Sleep stages</p>
               <StageLanes entry={entry} />
             </>}
@@ -386,12 +388,12 @@ function EntryDetail({ entry, previousWeight, native, onClose }: { entry: Journa
 
         {entry.kind === 'weight' && (
           <div className="mt-6">
-            <p className="text-center text-5xl font-medium">{entry.value?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? 'Unknown'}<span className="ms-2 text-lg font-normal text-text-secondary">kg</span></p>
+            <p className="text-center text-title-1-bold tabular-nums">{entry.value?.toLocaleString(undefined, { maximumFractionDigits: 1 }) ?? 'Unknown'}<span className="ms-2 text-body-2-regular text-text-secondary">kg</span></p>
             {change !== null && <p className="mt-2 text-center text-text-secondary">{change > 0 ? '+' : ''}{change.toFixed(1)} kg since the previous reading</p>}
           </div>
         )}
 
-        <div className="mt-8 border-t border-separator-border pt-4 text-body-regular text-text-secondary">
+        <div className="mt-8 border-t border-separator-border pt-4 text-caption-1-regular text-text-secondary">
           <p className="break-words">Source: <bdi>{entry.sources.join(', ') || entry.source}</bdi></p>
           {dayKey(new Date(entry.start)) !== dayKey(new Date(entry.end)) && <p>{dateFormat.format(entry.start)} to {dateFormat.format(entry.end)}</p>}
           {entry.origin === 'automatic'
@@ -475,31 +477,20 @@ export default function JournalView() {
 
   const canRead = journal.status?.available && journal.status.granted.length > 0
   return (
-    <section ref={list} aria-label="Journal" className="ai-scope mt-5 flex flex-col gap-4 text-text-primary">
+    <DirectionProvider locale="en-US">
+    <section ref={list} aria-label="Journal" className="health-overview ai-scope mt-5 flex flex-col gap-4 text-text-primary" dir="ltr">
       <header className="flex items-center justify-between gap-3">
         <p className="text-body-2-regular text-text-secondary">{DEMO ? 'Demo entries' : 'Your days, one activity at a time'}</p>
         {journal.visible && <RefreshButton sound={sounds.enabled()} disabled={journal.refreshing} onRefresh={journal.refresh} className="min-h-11 shrink-0" />}
       </header>
       <p className="text-caption-1-regular text-text-secondary">
-        Saved on this device. Other apps appear after they sync to Health Connect.
-        {!journal.status?.history && ' Initial import covers the last 30 days; older cached entries stay available.'}
+        Saved on this device. Other apps appear after syncing to Health Connect.
+        {!journal.status?.history && ' New imports cover 30 days; older saved entries stay available.'}
       </p>
       {journal.error && <div role="alert" className="rounded-3xl border border-border-button-default p-4">
         <p className="text-body-regular">Could not update Journal: {journal.error}. Saved entries are still shown.</p>
         <Button variant="outline" className="mt-3 min-h-11" onClick={() => { void journal.refresh().catch(() => { /* Error remains visible above. */ }) }}>Retry</Button>
       </div>}
-      {native && <JournalWalkRecorder
-        visible={visible}
-        walk={journal.walk}
-        error={journal.walkError}
-        notice={journal.walkNotice}
-        automaticDetection={journal.automaticDetection}
-        automaticDetectionError={journal.automaticDetectionError}
-        automaticDetectionBusy={journal.automaticDetectionBusy}
-        onStart={journal.startWalk}
-        onStop={journal.stopWalk}
-        onToggleAutomaticDetection={journal.toggleAutomaticDetection}
-      />}
       {journal.loading && journal.visible && <div className="flex items-center gap-3">
         <Loader size={24} label="Loading Journal" /><TextShimmer>Reading your journal...</TextShimmer>
       </div>}
@@ -527,15 +518,15 @@ export default function JournalView() {
       )}
       {[...groups].map(([day, entries]) => {
         const steps = entries.reduce((sum, e) => sum + (e.kind === 'activity' ? e.steps ?? 0 : 0), 0)
-        return <section key={day} aria-label={dayFormat.format(entries[0].end)} className="flex flex-col">
-          <h2 className="sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 border-b border-separator-border bg-background-secondary-default px-1 py-3 text-lg font-medium">
+        return <Card key={day} role="region" aria-label={dayFormat.format(entries[0].end)} className="health-reference-card gap-0 rounded-3xl border border-border-button-default p-4">
+          <h2 className="flex flex-wrap items-center justify-between gap-2 border-b border-separator-border pb-3 text-body-2-semibold text-text-primary">
             <span>{dayFormat.format(entries[0].end)}</span>
-            {steps > 0 && <span className="flex items-center gap-1.5 text-base font-normal text-text-secondary"><Footprints size={18} className="text-sky-400" aria-hidden="true" />{steps.toLocaleString()} steps</span>}
+            {steps > 0 && <span className="flex items-center gap-1 text-caption-1-regular text-text-secondary"><Footprints size={16} className="text-foreground-icon-secondary" aria-hidden="true" />{steps.toLocaleString()} steps</span>}
           </h2>
-          <div className="divide-y divide-separator-border/40">
+          <div className="divide-y divide-separator-border">
             {entries.map((entry) => <div key={entry.id} data-journal-entry={entry.id}><Row entry={entry} onOpen={() => setOpenId(entry.id)} /></div>)}
           </div>
-        </section>
+        </Card>
       })}
       {opened && <EntryDetail key={opened.id} entry={opened} previousWeight={previousWeights.get(opened.id)} native={native} onClose={() => setOpenId(null)} />}
       <div ref={sentinel} className="flex min-h-11 flex-col items-center gap-2">
@@ -546,5 +537,6 @@ export default function JournalView() {
         {!journal.loading && !journal.hasMore && journal.entries.length > 0 && <p className="text-body-2-regular text-text-secondary">That's everything so far</p>}
       </div>
     </section>
+    </DirectionProvider>
   )
 }

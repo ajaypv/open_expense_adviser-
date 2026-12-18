@@ -1,175 +1,68 @@
-/**
- * The Coach page: a coach that knows the person's meals, weight, sleep and plan. Today's plan and what stands out come first (worked out
- * from the logs, no AI needed), then questions to ask, photo and report tools, what the coach remembers, and what data it may read.
- * The key and privacy notes stay close to the actions they describe.
- */
 import { useMemo, useSyncExternalStore } from 'react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { CARD } from '@/lib/look'
-import { cn } from '@/lib/utils'
-import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { RiArrowRightLine, RiArrowRightUpLine, RiSettings3Line } from '@remixicon/react'
+import { DirectionProvider } from '@/components/foundations/direction/direction'
+import { Button } from '@/components/motion/button/base'
+import { Card } from '@/components/ui/card'
 import { haptics } from '../../core/haptics'
 import { DEMO } from '../../core/util'
 import { COACH_ASKS, coachSignals } from '../../data/coachDigest'
 import { hasGoal, memoryOn, memoryVersion, onMemory } from '../../data/coachMemory'
-import { chatKey, gatewayKey, gatewayModel, modelOverride } from '../../data/gemini'
-import { HealthIcon } from '../../ui/HealthIcon'
-import type { IconName } from '../../ui/icons'
-import { bodyUi } from '../body/bodyState'
+import { chatKey, gatewayKey } from '../../data/gemini'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
-import { AiSummaryPanel } from '../kit'
-import { HSection } from '../ui'
-import { AiStrands } from './ai/AiStrands'
-import { CoachMemory } from './ai/CoachMemory'
-import { CoachToday } from './ai/CoachToday'
-import { WeightPlanCard } from './ai/WeightPlanCard'
-import { ConnectionCheck } from './ai/ConnectionCheck'
-import { ContextCard } from './ai/ContextCard'
-
-const SET_GOAL = 'Help me set a goal'
-
-function Tile({ icon, title, sub, onClick }: { icon: IconName; title: string; sub: string; onClick: () => void }) {
-  return (
-    <Button
-      variant="outline"
-      onClick={() => {
-        haptics.tap()
-        onClick()
-      }}
-      className="ai-scope group h-auto min-h-[4.75rem] w-full justify-start gap-3 whitespace-normal rounded-2xl border-0 bg-surface! p-3.5 text-left text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2"
-    >
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink">
-        <HealthIcon name={icon} size={20} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-ink">{title}</span>
-        <span className="mt-0.5 block text-sm font-normal text-ink-2">{sub}</span>
-      </span>
-      <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-ink-2 transition-transform group-hover:translate-x-0.5" />
-    </Button>
-  )
-}
+import './home/overview.css'
 
 export default function AiScreen() {
-  const { data, version } = useHealth()
+  const { data } = useHealth()
   const { openSheet, setTab } = useHealthUi()
-  void version
-  // The coach asks about a goal until it has one (or memory is off, when it does not nag).
   const needsGoal = useSyncExternalStore(onMemory, () => (memoryVersion(), memoryOn() && !hasGoal()))
-  const asks = useMemo(
-    () => [...(data ? coachSignals(data) : []).slice(0, 3).map((s) => ({ topic: 'From your data', question: s.ask })), ...COACH_ASKS.map((q) => ({ topic: 'Coach', question: q }))].slice(0, 6),
-    [data],
-  )
-  const gateway = !!gatewayKey.get()
+  const asks = useMemo(() => [
+    ...(data ? coachSignals(data).slice(0, 1).map((signal) => signal.ask) : []),
+    ...COACH_ASKS,
+  ].slice(0, 3), [data])
   const hasKey = !!chatKey()
-  const demoPreview = DEMO && !hasKey
-  const model = gateway ? gatewayModel.get() : modelOverride.get() || 'Automatic'
-
-  const status = demoPreview ? 'Demo preview' : hasKey ? (gateway ? 'AI Gateway key saved' : 'Gemini key saved') : 'Setup needed'
-  const statusCopy = demoPreview
-    ? 'You’re looking at sample data. No key is needed for this preview.'
-    : hasKey
-      ? gateway
-        ? 'Chat and meal photos use your Vercel AI Gateway key.'
-        : 'Using your Gemini key for chat and meal photos.'
-      : 'Chat and photo tools need your own Gemini or Vercel AI Gateway key. It is saved only on this phone.'
+  const status = DEMO && !hasKey ? 'Demo preview' : hasKey ? 'Ready to talk' : 'Add your AI key in Profile → Health settings → AI.'
 
   return (
-    <div className="ai-scope">
-      <Card className={cn(CARD, 'overflow-hidden')}>
-        <CardHeader className="gap-4">
-          <AiStrands className="-mx-2 h-36" />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-2">Your coach</p>
-            <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-2">{status}</span>
-          </div>
-          <div className="grid gap-2">
-            <h2 className="type-title text-3xl leading-tight tracking-tight text-ink">A coach that knows your day.</h2>
-            <p className="max-w-prose text-base leading-relaxed text-ink-2">It reads your meals, weight, sleep and plan, then helps you choose the next small step.</p>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <Button
-            onClick={() => {
-              haptics.tap()
-              openSheet('chat', needsGoal && (hasKey || DEMO) ? { start: 'type', question: SET_GOAL } : { start: 'type' })
-            }}
-            className="h-12 w-full justify-between rounded-2xl px-4 text-base font-semibold"
-          >
-            <span>{!hasKey && !DEMO ? 'Set up your AI key' : needsGoal ? 'Set a goal with your coach' : 'Talk to your coach'}</span>
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Button>
-          <p className="text-sm leading-relaxed text-ink-2">{statusCopy}</p>
-          {hasKey && (
-            <div className="grid gap-3 border-t border-line pt-3">
-              <p className="text-sm text-ink-2">
-                Model: <b className="font-semibold text-ink">{model}</b>. If it is busy or fails, up to two others are tried before you see an error.
-              </p>
-              <ConnectionCheck />
+    <DirectionProvider locale="en-US">
+      <div className="health-overview ai-scope flex flex-col gap-6" dir="ltr">
+        <Card className="health-reference-card gap-4 rounded-3xl border border-border-button-default p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h2 className="text-title-2-semibold text-text-primary">A coach that knows your day.</h2>
+              <p className="text-body-2-regular text-text-secondary">Ask a question, log a meal or choose your next small step.</p>
             </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {data && <CoachToday data={data} />}
-
-      {data && (
-        <HSection title="Read my day">
-          <Card className={CARD}>
-            <CardContent>
-              <AiSummaryPanel
-                data={data}
-                onArea={(id) => {
-                  bodyUi.select(id)
-                  setTab('today')
-                }}
-              />
-            </CardContent>
-          </Card>
-        </HSection>
-      )}
-
-      <WeightPlanCard />
-
-      <HSection title="Ask your coach" intro="Tapping a question sends it straight to your coach.">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {asks.map(({ topic, question }) => (
-            <Button
-              key={question}
-              aria-label={question}
-              variant="outline"
-              onClick={() => {
-                haptics.select()
-                openSheet('chat', { start: 'type', question })
-              }}
-              className="ai-scope group h-auto min-h-[5.25rem] w-full justify-between whitespace-normal rounded-2xl border-0 bg-surface! p-3.5 text-left text-ink shadow-[0_0_0_1px_var(--ring)] hover:bg-surface-2 active:bg-surface-2"
-            >
-              <span className="min-w-0">
-                <span className="block text-xs font-semibold uppercase tracking-[0.1em] text-ink-2">{topic}</span>
-                <span className="mt-1 block text-[0.9375rem] font-medium leading-snug">{question}</span>
-              </span>
-              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-ink-2 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <Button variant="ghost" size="icon" aria-label="Coach settings in Profile"
+              onClick={() => setTab('profile')}
+              className="size-11 shrink-0 rounded-full text-foreground-icon-secondary focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+              <RiSettings3Line aria-hidden="true" className="size-5" />
             </Button>
-          ))}
-        </div>
-      </HSection>
+          </div>
+          <Button onClick={() => {
+            haptics.tap()
+            openSheet('chat', needsGoal && (hasKey || DEMO) ? { start: 'type', question: 'Help me set a goal' } : { start: 'type' })
+          }} className="min-h-12 w-full justify-between rounded-xl px-4 text-body-2-semibold focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+            <span>{needsGoal && (hasKey || DEMO) ? 'Set a goal with your coach' : 'Talk to your coach'}</span>
+            <RiArrowRightLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+          </Button>
+          <p className="text-caption-1-regular text-text-secondary">{status}</p>
+          {hasKey && <p className="text-caption-2-regular text-text-secondary">{gatewayKey.get() ? 'Chat and meal photos use your Vercel AI Gateway key.' : 'Using your Gemini key for chat and meal photos.'}</p>}
+        </Card>
 
-      <HSection title="Add to your log">
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Tile icon="camera" title="Photo of a meal" sub="Estimate what’s on your plate" onClick={() => openSheet('chat', { start: 'meal' })} />
-          <Tile icon="file" title="Prescription or report" sub="Read a photo of it" onClick={() => openSheet('chat', { start: 'doc' })} />
-        </div>
-      </HSection>
-
-      <HSection title="What your coach remembers" intro="Short notes about your goals and routine, so you do not have to repeat yourself. You can change or delete any of them.">
-        <CoachMemory />
-      </HSection>
-
-      <HSection title="Your data controls" intro="Your coach only reads what is switched on.">
-        <ContextCard />
-      </HSection>
-    </div>
+        <section aria-label="Ask your coach" className="flex flex-col gap-3">
+          <h2 className="text-body-semibold text-text-primary">Try asking</h2>
+          <div className="flex flex-col gap-2">
+            {asks.map((question) => <Button key={question} variant="ghost" onClick={() => {
+              haptics.select()
+              openSheet('chat', { start: 'type', question })
+            }} className="min-h-12 h-auto w-full justify-between gap-3 whitespace-normal rounded-xl border border-border-button-default px-4 py-3 text-start text-body-2-medium text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+              <span className="min-w-0">{question}</span>
+              <RiArrowRightUpLine aria-hidden="true" className="size-4 shrink-0 text-foreground-icon-secondary rtl:-rotate-90" />
+            </Button>)}
+          </div>
+          <p className="text-caption-1-regular text-text-secondary">Memory, data controls, reports and other tools are in Profile → Health settings.</p>
+        </section>
+      </div>
+    </DirectionProvider>
   )
 }

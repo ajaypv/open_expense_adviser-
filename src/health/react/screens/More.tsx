@@ -3,6 +3,9 @@
  * page; reminders, the Gemini key and the settings are here on the screen; and one button goes back to Money.
  */
 import { useEffect } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { Button } from '@/components/motion/button/base'
+import { BouncyAccordion } from '@/components/motion/bouncy-accordion'
 import { startOfDay } from '../../core/util'
 import { calorieGoal } from '../../data/goals'
 import * as Food from '../../data/food'
@@ -12,9 +15,17 @@ import { stepGoal } from '../../data/walking'
 import { HealthIcon } from '../../ui/HealthIcon'
 import type { IconName } from '../../ui/icons'
 import { registerRecordActions } from '../body/actions'
+import { bodyUi } from '../body/bodyState'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi, type SheetId } from '../HealthUi'
 import { HCard, HSection } from '../ui'
+import { AiSummaryPanel } from '../kit'
+import { CoachMemory } from './ai/CoachMemory'
+import { CoachToday } from './ai/CoachToday'
+import { ContextCard } from './ai/ContextCard'
+import { ConnectionCheck } from './ai/ConnectionCheck'
+import { WeightPlanCard } from './ai/WeightPlanCard'
+import { JournalWalkSettings } from './home/JournalWalkRecorder'
 import { GatewaySettings } from './more/GatewaySettings'
 import { VoiceSettings } from './more/VoiceSettings'
 import { GeminiSettings } from './more/GeminiSettings'
@@ -51,7 +62,7 @@ function MoreRow({ icon, title, sub, sheet, onOpen }: { icon: IconName; title: s
 }
 
 export default function MoreScreen({ embedded = false }: { /** Shown inside Health's settings page, which has its own space below. */ embedded?: boolean }) {
-  const { version } = useHealth()
+  const { data, version } = useHealth()
   const { openSheet, setTab } = useHealthUi()
   const now = useMinute()
 
@@ -83,6 +94,7 @@ export default function MoreScreen({ embedded = false }: { /** Shown inside Heal
       </HSection>
       <ScreenTimeCard />
       <MeditationCard />
+      {Capacitor.isNativePlatform() && <HSection title="Activity recording"><JournalWalkSettings /></HSection>}
       <HSection title="Your records">
         <MedicineFolder now={now} />
         <DoseMonth now={now} />
@@ -109,6 +121,30 @@ export default function MoreScreen({ embedded = false }: { /** Shown inside Heal
         <GeminiSettings />
       </HSection>
 
+      <HSection title="Coach tools" intro="Manage what your coach remembers, what it can read and the tools behind your conversations.">
+        <BouncyAccordion className="ai-scope" classNames={{
+          item: 'rounded-3xl border border-border-button-default bg-transparent',
+          trigger: 'min-h-12 gap-2 px-4 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring',
+          title: 'text-body-2-medium text-text-primary',
+          description: 'px-0 pb-0 text-body-2-regular text-text-secondary',
+          chevron: 'text-foreground-icon-secondary',
+        }} items={[
+          { id: 'memory', title: 'What your coach remembers', description: <CoachMemory /> },
+          { id: 'context', title: 'Your data controls', description: <ContextCard /> },
+          { id: 'tools', title: 'Photos and reports', description: <div className="flex flex-col gap-2">
+            <Button variant="secondary" className="min-h-11 rounded-xl text-body-2-medium" onClick={() => openSheet('chat', { start: 'meal' })}>Photo of a meal</Button>
+            <Button variant="secondary" className="min-h-11 rounded-xl text-body-2-medium" onClick={() => openSheet('chat', { start: 'doc' })}>Prescription or report</Button>
+          </div> },
+          { id: 'connection', title: 'Check AI connection', description: <ConnectionCheck /> },
+          { id: 'weight-plan', title: 'Weight goal plan', description: <WeightPlanCard /> },
+          ...(data ? [{
+            id: 'day', title: 'Day review and plans', description: <div>
+              <AiSummaryPanel data={data} onArea={(id) => { bodyUi.select(id); setTab('today') }} />
+              <CoachToday data={data} />
+            </div>,
+          }] : []),
+        ]} />
+      </HSection>
 
     </div>
   )

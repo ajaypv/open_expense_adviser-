@@ -19,8 +19,9 @@ import { ReferenceGauge } from '../../kit/ReferenceGauge'
 import { RecordedSessionMarkers } from '../../kit/RecordedSessionMarkers'
 import { HSheet } from '../../ui'
 import { HeartRateMonitor } from './HeartRateMonitor'
+import { StepsMonitor } from './StepsMonitor'
 
-export type MonitorKind = 'stress' | 'health' | 'heart'
+export type MonitorKind = 'stress' | 'health' | 'heart' | 'steps'
 type Explanation = { title: string; description: string; history?: boolean }
 const CARD = 'health-reference-card gap-3 rounded-3xl border border-border-button-default p-4'
 const STRESS_HEIGHT = 190
@@ -193,7 +194,7 @@ export function MonitorPages({ kind, data, onClose }: { kind: MonitorKind; data:
   const fade = useScrollFade()
   const signals = vitals(data)
   const vital = signals.find((item) => item.id === selected)
-  const rootTitle = kind === 'heart' ? 'Heart rate' : kind === 'stress' ? 'Stress monitor' : 'Health monitor'
+  const rootTitle = kind === 'heart' ? 'Heart rate' : kind === 'stress' ? 'Stress monitor' : kind === 'steps' ? 'Steps' : 'Health monitor'
   const title = vital?.label ?? rootTitle
   const closeMetric = () => setSelected(null)
   useBackClose(selected !== null, closeMetric)
@@ -214,7 +215,9 @@ export function MonitorPages({ kind, data, onClose }: { kind: MonitorKind; data:
     origin.current = id
     setSelected(id)
   }
-  const about = () => setExplanation({ title: `About ${rootTitle}`, description: kind === 'heart'
+  const about = () => setExplanation({ title: `About ${rootTitle}`, description: kind === 'steps'
+    ? 'Daily step totals and today’s hourly buckets shared by your connected health source. The outline compares the selected day with your current saved step goal; past goals are not stored. Missing days and future hours stay empty. A daily total may use a higher single-source total, so hourly buckets need not add up to it. No distance, calories or walking time is inferred from steps.'
+    : kind === 'heart'
     ? 'The latest recorded heart-rate sample, today’s supplied hourly averages and a separate resting-heart-rate history. These are connected Health readings, not a live stream or a WHOOP score. Missing values are never filled with mock measurements.'
     : kind === 'stress'
     ? 'A local, hourly resting-heart-rate estimate on a 0-100 scale. Gaps are not scored as zero. WHOOP-inspired layout only; no WHOOP readings, algorithms or account are used.'
@@ -242,9 +245,10 @@ export function MonitorPages({ kind, data, onClose }: { kind: MonitorKind; data:
                   {selected ? vital ? <VitalHistory vital={vital} data={data} /> : <p className="text-body-2-regular text-text-secondary">This metric is no longer available. Go back to see the current readings.</p> : kind === 'health'
                     ? <VitalsOverview signals={signals} onSelect={selectMetric} onExplain={setExplanation} />
                     : kind === 'heart' ? <HeartRateMonitor data={data} resting={signals.find((item) => item.id === 'resting')} onResting={() => selectMetric('resting')} onExplain={setExplanation} onOpenHeart={() => { onClose(); setTab('heart') }} />
+                    : kind === 'steps' ? <StepsMonitor data={data} />
                     : <StressMonitor data={data} onExplain={setExplanation} onBreathe={() => { breathingOrigin.current = true; openSheet('breathing') }} />}
                 </div>
-                <p className="text-caption-2-regular text-text-secondary">{kind === 'heart' ? 'Connected Health readings, not a continuous live stream or medical advice.' : 'From your available Health data. Reference-inspired design, not WHOOP device measurements or medical advice.'}</p>
+                <p className="text-caption-2-regular text-text-secondary">{kind === 'heart' || kind === 'steps' ? 'Connected Health readings, not a continuous live stream or medical advice.' : 'From your available Health data. Reference-inspired design, not WHOOP device measurements or medical advice.'}</p>
               </div>
               <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />
             </div>

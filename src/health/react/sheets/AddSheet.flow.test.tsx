@@ -37,7 +37,7 @@ describe('Add or ask', () => {
     ['Type or ask', 'sheet:chat start:type'],
     ['Prescription or report', 'sheet:chat start:doc'],
     ['Water', 'sheet:water'],
-    ['Log food', 'sheet:food'],
+    ['Log food', 'sheet:chat start:type'],
   ])('%s opens its sheet', async (title, where) => {
     const user = await open()
     await user.click(screen.getByRole('button', { name: new RegExp(`^${title}`) }))

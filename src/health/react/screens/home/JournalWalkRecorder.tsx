@@ -3,6 +3,7 @@ import { Button } from '@/components/motion/button/base'
 import { haptics } from '../../../core/haptics'
 import { sounds } from '../../../core/sounds'
 import { routeSvgPath } from '../../../data/journal/mapPath'
+import { useJournal } from '../../../data/journal/useJournal'
 import type { JournalRoutePoint, LiveWalk } from '../../../data/journal/types'
 
 const activities = [
@@ -10,6 +11,22 @@ const activities = [
   { id: 'running', label: 'Run' },
   { id: 'biking', label: 'Bike ride' },
 ] as const
+
+export function JournalWalkSettings() {
+  const journal = useJournal()
+  return <JournalWalkRecorder
+    visible={journal.visible}
+    walk={journal.walk}
+    error={journal.walkError}
+    notice={journal.walkNotice}
+    automaticDetection={journal.automaticDetection}
+    automaticDetectionError={journal.automaticDetectionError}
+    automaticDetectionBusy={journal.automaticDetectionBusy}
+    onStart={journal.startWalk}
+    onStop={journal.stopWalk}
+    onToggleAutomaticDetection={journal.toggleAutomaticDetection}
+  />
+}
 
 function pace(distanceM: number, durationMs: number) {
   if (distanceM < 20 || durationMs <= 0) return '—'

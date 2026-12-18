@@ -331,7 +331,7 @@ export function NextUp({ data }: { data: AppData }) {
             }, 'success')
           : undefined
       case 'meal':
-        return act('meal', 'Log a meal', i.icon, () => openSheet('food', { mode: 'search' }))
+        return act('meal', 'Log a meal', i.icon, () => openSheet('chat', { start: 'type' }))
       case 'walk':
       case 'commute':
         return act('activity', 'See activity', i.icon, () => setTab('activity'))

@@ -5,7 +5,6 @@ import { haptics } from '../../../core/haptics'
 import { dayKey, r0, startOfDay } from '../../../core/util'
 import { inRange, totalsOf } from '../../../data/food'
 import { dietBalanceOn, yesterdayFoodDay } from '../../../data/dietBalance'
-import { MEALS, minutesOf } from '../../../data/routine'
 import { WATER_GOAL, waterOn } from '../../../data/water'
 import { weightPoints } from '../../../data/weight'
 import { useHealthUi } from '../../HealthUi'
@@ -13,13 +12,6 @@ import { useHealth } from '../../HealthProvider'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
 import { WaterBottle } from '../../kit/WaterBottle'
 import { dietBalanceColor } from '../../kit/tones'
-
-const dayParts = [
-  { label: 'Morning', from: MEALS.breakfast.from, to: MEALS.breakfast.to },
-  { label: 'Lunch', from: MEALS.lunch.from, to: MEALS.lunch.to },
-  { label: 'Evening', from: MEALS.lunch.to, to: 19 * 60 },
-  { label: 'Night', from: 19 * 60, to: MEALS.breakfast.from },
-]
 
 export function NutritionCard() {
   const { data } = useHealth()
@@ -37,22 +29,11 @@ export function NutritionCard() {
       month: 'short', day: 'numeric', year: latest.day.slice(0, 4) === String(today.getFullYear()) ? undefined : 'numeric',
     })
     : 'Tap to log'
-  const loggedMeals = meals.map((meal, index) => ({ ...meal, logNumber: index + 1, minute: minutesOf(meal.at) }))
-  const borderMarkers = dayParts.flatMap((part, partIndex) => {
-    const logs = loggedMeals.filter((meal) => part.from < part.to
-      ? meal.minute >= part.from && meal.minute < part.to
-      : meal.minute >= part.from || meal.minute < part.to).sort((a, b) => a.at - b.at)
-    return logs.map((meal, index) => ({
-      label: `Food log ${meal.logNumber}: ${meal.name}, ${part.label}, ${new Date(meal.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`,
-      color: 'var(--h-nutrition)',
-      position: 10 + partIndex * 20 + 20 * (index + 1) / (logs.length + 1),
-    }))
-  })
   const buttonClass = 'ai-scope h-auto min-h-14 w-full min-w-0 flex-col gap-0 rounded-xl px-1 py-1 text-text-primary hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 
   return (
     <div className="p-1">
-      <ReferenceGauge value={0} color={balance.score === null ? 'var(--axis)' : dietBalanceColor(balance)} label="Daily habits" compact wide missing borderMode="outline" borderMarkers={borderMarkers}>
+      <ReferenceGauge value={0} color={balance.score === null ? 'var(--axis)' : dietBalanceColor(balance)} label="Daily habits" compact wide missing borderMode="intro">
         <Button variant="ghost" aria-haspopup="dialog"
           aria-label={`Meals: ${meals.length} food ${meals.length === 1 ? 'log' : 'logs'} today, ${r0(calories)} kcal logged. Open food log.`}
           aria-description={balance.score === null ? `Diet balance: ${balance.status}. ${balance.reason}` : `Outline colour: yesterday's diet balance, ${balance.score} out of 100, ${balance.status.toLowerCase()}.`}
@@ -65,7 +46,7 @@ export function NutritionCard() {
         <Button variant="ghost" aria-haspopup="dialog"
           aria-label={`Water: ${r0(water)} ml logged today. Open water log.`}
           onClick={() => { haptics.select(); openSheet('water') }}
-          className={cx(buttonClass, 'rounded-none border-s border-e border-separator-border')}>
+          className={cx(buttonClass, 'rounded-none border-s border-e border-separator-border transition-colors duration-300 group-data-[intro-complete=true]/gauge:border-transparent motion-reduce:transition-none')}>
           <span className="flex h-5 items-center justify-center gap-1 text-body-2-semibold">
             <WaterBottle ml={water} goal={WATER_GOAL} className="h-5 w-auto" animation="static" />
             Water

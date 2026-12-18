@@ -9,7 +9,8 @@ import { HealthSettings } from './more/HealthSettings'
 
 /**
  * Health's profile: the same first page as Money's (your name and place, and the Money and Health cards). The Health card opens all of Health's
- * settings on one page: what you record and set up (medicines, food, places, goals, reminders, the AI keys, screen time, meditation) and then the
+ * settings on one page: what you record and set up (medicines, food, places, goals, reminders, AI keys and Coach tools, activity recording,
+ * screen time, meditation) and then the
  * app's own settings (Health Connect, gestures, haptics, sky, sounds). There is no More tab on the bar any more: it is all here.
  */
 export default function ProfileScreen() {

@@ -41,7 +41,7 @@ export default function AddSheet({ onClose }: SheetViewProps) {
 
   const tiles: Tile[] = [
     { icon: 'camera', title: 'Photo of a meal', sub: 'Take a picture, get calories', run: () => openSheet('chat', { start: 'meal' }) },
-    { icon: 'food', title: 'Log food', sub: 'Search the web or type it in', run: () => openSheet('food', { mode: 'search' }) },
+    { icon: 'food', title: 'Log food', sub: 'Tell the Coach what you ate', run: () => openSheet('chat', { start: 'type' }) },
     { icon: 'droplet', title: 'Water', sub: 'Add a glass', run: () => openSheet('water') },
     { icon: 'chat', title: 'Type or ask', sub: 'Meals, medicines, injuries', run: () => openSheet('chat', { start: 'type' }) },
     { icon: 'file', title: 'Prescription or report', sub: 'Read a photo or PDF', run: () => openSheet('chat', { start: 'doc' }) },

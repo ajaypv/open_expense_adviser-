@@ -10,6 +10,7 @@ import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
 import { useVersion } from '../../kit/useVersion'
 import { stepsOn } from './homeData'
+import { MonitorPages } from './MonitorPages'
 
 const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0)
 const count = (values: (number | null)[]) => values.filter((value) => value !== null).length
@@ -19,6 +20,7 @@ export function OverviewWeek({ data }: { data: AppData }) {
   useVersion()
   const { setTab } = useHealthUi()
   const [picked, setPicked] = useState<number | null>(null)
+  const [stepsOpen, setStepsOpen] = useState(false)
   const goal = stepGoal()
   const days = Array.from({ length: 14 }, (_, index) => {
     const date = new Date(data.now)
@@ -48,7 +50,7 @@ export function OverviewWeek({ data }: { data: AppData }) {
       <h2 className="text-title-3-semibold text-text-primary">My dashboard</h2>
       {avg !== null && (
         <Card className="health-reference-card gap-0 rounded-3xl border border-border-button-default p-4">
-          <Button variant="ghost" onClick={() => setTab('activity')} className="mb-3 min-h-11 w-full justify-between px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+          <Button variant="ghost" onClick={() => setStepsOpen(true)} className="mb-3 min-h-11 w-full justify-between px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
             <span className="flex items-center gap-2 text-body-2-semibold text-text-primary"><RiFootprintLine aria-hidden="true" className="size-4" />Steps</span>
             <RiArrowRightSLine aria-hidden="true" className="size-4 rtl:rotate-180" />
           </Button>
@@ -92,6 +94,7 @@ export function OverviewWeek({ data }: { data: AppData }) {
           <p className="mt-3 text-caption-2-regular text-text-secondary">Daily readings from your health history. Gaps mean no reading.</p>
         </Card>
       ))}
+      {stepsOpen && <MonitorPages kind="steps" data={data} onClose={() => setStepsOpen(false)} />}
     </section>
   )
 }

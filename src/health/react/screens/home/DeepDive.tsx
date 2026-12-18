@@ -6,6 +6,7 @@ import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
 import { Button } from '@/components/motion/button/base'
+import { BouncyAccordion } from '@/components/motion/bouncy-accordion'
 import { Card } from '@/components/ui/card'
 import { pushBackEntry } from '@/ui/backStack'
 import { Dialog } from '@/ui/Dialog'
@@ -20,7 +21,7 @@ import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
 import { recoveryScoreColor, sleepScoreColor, strainScoreColor, SLEEP_SCORE_COLORS } from '../../kit/tones'
-import { HSheet } from '../../ui'
+import { HMeter, HSheet } from '../../ui'
 import { Hypnogram } from '../sleep/Hypnogram'
 import { SleepHeart } from '../sleep/SleepHeart'
 import { stepsOn } from './homeData'
@@ -53,6 +54,10 @@ type Panel = { kind: 'overview' } | { kind: 'session' } | { kind: 'trend'; histo
 const CARD = 'health-reference-card gap-0 rounded-3xl border border-border-button-default p-4'
 const integer = (value: number) => Math.round(value).toLocaleString()
 const decimal = (value: number) => value.toFixed(1)
+const sleepDuration = (value: number) => {
+  const minutes = Math.round(value)
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+}
 const qualities = ['Poor', 'Fair', 'Good'] as const
 const qualityColors = [SLEEP_SCORE_COLORS.poor, SLEEP_SCORE_COLORS.fair, SLEEP_SCORE_COLORS.good]
 const dateLabel = (day: string) => {
@@ -64,7 +69,8 @@ function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: (
   const history = onOpen ? { ...source, days: source.days.slice(-7), values: source.values.slice(-7) } : source
   const categories = history.days.map((day) => history.days.length <= 7 ? dateLabel(day) : new Date(`${day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }))
   const available = history.values.some((value) => value !== null)
-  const readouts = history.values.length <= 7 && history.unit !== 'h / min'
+  const readouts = history.values.length <= 7
+  const sleepBars = history.id === 'sleep-duration'
   const heading = <span className="text-start text-body-2-medium text-text-primary">{history.title} <span className="text-caption-1-regular text-text-secondary">({history.unit})</span></span>
   return (
     <Card className={CARD}>
@@ -74,8 +80,8 @@ function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: (
         </Button>
       ) : <h2 className="mb-4">{heading}</h2>}
       {!available ? <p className="text-body-2-regular text-text-secondary">No readings available for this period.</p> : history.bars ? (
-        <BarChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} max={history.max} formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
-          <BarChartPlot height={180} showGrid={false} showValueAxis={false} showValues={readouts} barSize={5} /><BarChartTooltip />
+        <BarChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} max={sleepBars ? Math.max(SLEEP_TARGET, ...history.values.map((value) => value ?? 0)) : history.max} formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
+          <BarChartPlot height={180} showGrid={false} showValueAxis={false} showValues={readouts} barSize={sleepBars ? 12 : 5} referenceValue={sleepBars ? SLEEP_TARGET : undefined} /><BarChartTooltip />
         </BarChart>
       ) : (
         <LineChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} variant="area" curve="linear" formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
@@ -83,6 +89,7 @@ function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: (
         </LineChart>
       )}
       <p className="mt-3 text-caption-2-regular text-text-secondary">{history.currentOnly ? 'Only the current estimate is available. Earlier scores are not stored and are left empty.' : 'Gaps mean no recorded reading.'}</p>
+      {sleepBars && available && <p className="mt-1 text-caption-2-regular text-text-secondary">Hours:minutes asleep. Dashed line: 7h 30m reference, not a historical personal sleep need.</p>}
     </Card>
   )
 }
@@ -92,6 +99,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const { setTab } = useHealthUi()
   const [pages, setPages] = useState<Panel[]>([{ kind: 'overview' }])
   const [info, setInfo] = useState<ReadingRow | null>(null)
+  const [selectedSleep, setSelectedSleep] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const positions = useRef<number[]>([])
@@ -106,8 +114,12 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   }), [])
   const panel = pages[pages.length - 1]
   const depth = pages.length
-  const night = data.sleep[0]
-  const sleep = data.insights?.sleep
+  const nightIndex = Math.max(0, data.sleep.findIndex((session) => session.start === selectedSleep))
+  const night = data.sleep[nightIndex]
+  const sleep = nightIndex === 0 ? data.insights?.sleep : null
+  const need = sleep?.need
+  const sleepTarget = need?.total ?? SLEEP_TARGET
+  const sleepDifference = night ? Math.round(night.asleepMinutes - sleepTarget) : 0
   const recovery = data.insights?.recovery
   const strain = data.insights?.strain
   const trends = data.insights?.trends
@@ -122,7 +134,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const value = kind === 'sleep' ? sleep?.score ?? night?.asleepMinutes ?? null : kind === 'recovery' ? recovery?.score ?? null : strain?.strain ?? steps
   const max = kind === 'sleep' ? sleep ? 100 : SLEEP_TARGET : kind === 'recovery' ? 100 : strain ? 21 : goal
   const format = kind === 'sleep' && !sleep ? fmtMinutes : kind === 'activity' && !strain ? integer : kind === 'activity' ? decimal : (n: number) => `${Math.round(n)}%`
-  const label = kind === 'sleep' ? sleep ? sleepLabel(sleep.score) : night ? 'Asleep last night' : 'No sleep yet' : kind === 'recovery' ? recovery ? recoveryLabel(recovery.score) : 'Calibrating' : strain ? `${STRAIN_WORDS[strain.zone]} strain, out of 21` : steps !== null ? `${Math.round(steps / goal * 100)}% of your step goal` : 'No steps yet today'
+  const label = kind === 'sleep' ? sleep ? sleepLabel(sleep.score) : night ? nightIndex > 0 ? 'Recorded time asleep' : 'Asleep last night' : 'No sleep yet' : kind === 'recovery' ? recovery ? recoveryLabel(recovery.score) : 'Calibrating' : strain ? `${STRAIN_WORDS[strain.zone]} strain, out of 21` : steps !== null ? `${Math.round(steps / goal * 100)}% of your step goal` : 'No steps yet today'
   const note = kind === 'sleep' ? 'An estimate from your sleep sessions, not a score supplied by your watch.' : kind === 'recovery' ? 'Estimated from your available sleep, heart and stress readings. Not a medical assessment.' : strain ? `A local estimate from ${strain.source === 'heart' ? 'heart-rate load' : 'steps and active calories'}, not a WHOOP device score. Steps are shown separately.` : 'Steps from your watch or phone through Health Connect.'
   const sectionTab: TabId = kind === 'sleep' ? 'sleep' : kind === 'recovery' ? 'heart' : 'activity'
   const days = Array.from({ length: 14 }, (_, index) => {
@@ -133,7 +145,9 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const history = (id: string, name: string, unit: string, values: (number | null)[], formatValue = integer): History => ({
     id, title: name, unit, days: trends?.days.slice(-values.length) ?? [], values, color, format: formatValue,
   })
-  const sleepHistory: History = history('sleep-duration', 'Time asleep', 'h / min', trends?.sleep ?? [], fmtMinutes)
+  const recordedSleepHistory = history('sleep-duration', 'Time asleep', 'h:mm', trends?.sleep ?? [], sleepDuration)
+  const sleepHistoryIndexes = recordedSleepHistory.days.flatMap((day, index) => !night || kind !== 'sleep' || day <= dayKey(night.end) ? [index] : [])
+  const sleepHistory: History = { ...recordedSleepHistory, days: sleepHistoryIndexes.map((index) => recordedSleepHistory.days[index]), values: sleepHistoryIndexes.map((index) => recordedSleepHistory.values[index]), bars: true }
   const stepHistory: History = { id: 'steps', title: 'Steps', unit: 'steps', days, values: days.map((day) => stepsOn(data, new Date(`${day}T12:00:00`), data.now)), color, format: integer, bars: true }
   const scoreDay = kind === 'sleep' && night ? dayKey(night.end) : dayKey(data.now)
   const scoreHistory: History = { id: 'score', title: kind === 'sleep' ? sleep ? 'Sleep performance' : 'Time asleep' : title, unit: kind === 'sleep' ? sleep ? '%' : 'h / min' : kind === 'recovery' ? '%' : strain ? '/ 21' : 'steps', days, values: days.map((day) => day === scoreDay ? value : null), color, format, max: kind === 'recovery' || (kind === 'sleep' && sleep) || (kind === 'activity' && strain) ? max : undefined, bars: true, currentOnly: true }
@@ -176,7 +190,14 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
     const focusId = focusIds.current[depth - 1]
     const target = focusId ? scroller.current.querySelector<HTMLElement>(`[data-pillar-focus="${CSS.escape(focusId)}"]`) : null
     ;(target ?? heading.current)?.focus({ preventScroll: true })
-  }, [depth, fade.reset])
+  }, [depth, selectedSleep, fade.reset])
+
+  const selectSleep = (index: number) => {
+    positions.current[depth - 1] = 0
+    focusIds.current[depth - 1] = null
+    leftOverview.current = true
+    setSelectedSleep(index === 0 ? null : data.sleep[index].start)
+  }
 
   const openSection = () => { onClose(); setTab(sectionTab) }
   const showAbout = () => setInfo({
@@ -202,6 +223,17 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
               </div>
               <Button variant="ghost" size="icon" aria-label={`About ${title}`} onClick={showAbout} className="size-11 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"><RiInformationLine aria-hidden="true" className="size-5" /></Button>
             </header>
+            {kind === 'sleep' && data.sleep.length > 1 && panel.kind !== 'trend' && (
+              <div role="group" aria-label="Choose a recorded sleep" className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2">
+                <Button variant="ghost" aria-label="Previous recorded sleep" disabled={nightIndex >= data.sleep.length - 1} onClick={() => selectSleep(nightIndex + 1)} className="min-h-11 gap-1 px-2 text-text-primary">
+                  <RiArrowLeftSLine aria-hidden="true" className="size-4 rtl:rotate-180" /><span className="text-caption-1-medium">Previous</span>
+                </Button>
+                <Button variant="ghost" disabled={nightIndex === 0} onClick={() => selectSleep(0)} className="min-h-11 px-2 text-text-primary"><span className="text-caption-1-medium">Latest</span></Button>
+                <Button variant="ghost" aria-label="Next recorded sleep" disabled={nightIndex === 0} onClick={() => selectSleep(nightIndex - 1)} className="min-h-11 gap-1 px-2 text-text-primary">
+                  <span className="text-caption-1-medium">Next</span><RiArrowRightSLine aria-hidden="true" className="size-4 rtl:rotate-180" />
+                </Button>
+              </div>
+            )}
             <div className="relative min-h-0 flex-1">
               <ViewTransition key={depth} default="none"
                 enter={{ 'health-pillar-forward': 'health-pillar-forward', 'health-pillar-back': 'health-pillar-back', default: 'none' }}
@@ -232,7 +264,37 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                     </section>
                     {kind === 'sleep' ? (
                       <>
-                        <Card className={CARD}>
+                        {night && <Card className={CARD}>
+                          <section aria-label="Time asleep" className="flex flex-col gap-3">
+                            <h2 className="text-body-semibold text-text-primary">Time asleep</h2>
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="text-title-1-semibold text-text-primary tabular-nums">{fmtMinutes(night.asleepMinutes)}</span>
+                              <span className="text-caption-1-regular text-text-secondary">{fmtMinutes(sleepTarget)} {need ? 'needed' : 'reference'}</span>
+                            </div>
+                            <HMeter label={`Time asleep against ${need ? 'estimated sleep need' : 'the reference target'}`} fraction={night.asleepMinutes / sleepTarget} tone={color} />
+                            <p className="text-caption-1-regular text-text-secondary">{sleepDifference === 0 ? 'Target matched.' : sleepDifference < 0 ? `${fmtMinutes(-sleepDifference)} below ${need ? 'estimated need' : 'the reference'}.` : `${fmtMinutes(sleepDifference)} above ${need ? 'estimated need' : 'the reference'}.`}</p>
+                            {!need && <p className="text-caption-2-regular text-text-secondary">A personal sleep-need estimate is not stored for this night. The bar uses a 7h 30m reference, not a calculated requirement.</p>}
+                            {need && <>
+                              <dl className="flex flex-col gap-2 border-t border-separator-border pt-3 text-body-2-regular">
+                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Baseline</dt><dd className="text-text-primary tabular-nums">{fmtMinutes(need.baseline)}</dd></div>
+                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Activity adjustment</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.strainAdd)}</dd></div>
+                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Catch-up</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.debt)}</dd></div>
+                                <div className="flex justify-between gap-3 border-t border-separator-border pt-2"><dt className="text-body-2-semibold text-text-primary">Estimated sleep need</dt><dd className="text-body-2-semibold text-text-primary tabular-nums">{fmtMinutes(need.total)}</dd></div>
+                              </dl>
+                              <BouncyAccordion classNames={{ item: 'border border-border-button-default bg-transparent', trigger: 'min-h-11 gap-2 px-3 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring', title: 'text-caption-1-medium text-text-primary', description: 'px-0 pb-0 text-caption-1-regular text-text-secondary' }} items={[{
+                                id: 'sleep-need',
+                                title: 'How sleep need works',
+                                description: <div className="flex flex-col gap-3">
+                                  <p>Baseline starts at 7h 30m. With at least 10 sleeps of 5 hours or more, the app blends their average with 7h 30m, using up to 28 records. It stays between 7h and 8h 30m.</p>
+                                  <p>For the latest estimate, activity adds up to 45 minutes: yesterday&apos;s heart-rate-based strain divided by 21, multiplied by 45 minutes. Without that strain reading, no activity adjustment is applied. Today&apos;s live strain is not used for last night&apos;s estimate.</p>
+                                  <p>Catch-up adds 25% of the baseline shortfall across up to 7 earlier sleep records, capped at 1 hour. Missing nights are not counted as zero sleep. Each adjustment is rounded to 5 minutes.</p>
+                                  <p>This app-defined estimate is baseline + activity + catch-up, not a medical assessment or a score from your watch.</p>
+                                </div>,
+                              }]} />
+                            </>}
+                          </section>
+                        </Card>}
+                        {nightIndex === 0 && <Card className={CARD}>
                           <section aria-label="Sleep contributors">
                             <h2 className="sr-only">Sleep contributors</h2>
                             <div className="divide-y divide-separator-border">
@@ -249,16 +311,17 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                             </div>
                             <div className="mt-2 flex flex-wrap justify-center gap-4 rounded-xl bg-background-secondary-default px-3 py-3">{qualities.map((quality, index) => <span key={quality} className="flex items-center gap-2 text-caption-1-medium text-text-secondary"><i aria-hidden="true" className="h-1 w-3 rounded-sm" style={{ background: qualityColors[index] }} />{quality}</span>)}</div>
                           </section>
-                        </Card>
+                        </Card>}
                         <Card className={CARD}>
-                          <p className="text-body-2-medium text-text-primary">{sleep ? `Your latest Sleep Performance is ${sleepLabel(sleep.score).toLowerCase()}. Explore the recording and the contributors behind this estimate.` : 'Connect a source that records sleep to see your night and its contributors.'}</p>
+                          <p className="text-body-2-medium text-text-primary">{sleep ? `Your latest Sleep Performance is ${sleepLabel(sleep.score).toLowerCase()}. Explore the recording and the contributors behind this estimate.` : night ? 'Explore this recorded sleep, including its stages and available heart-rate readings.' : 'Connect a source that records sleep to see your night and its contributors.'}</p>
+                          {nightIndex > 0 && <p className="mt-2 text-caption-1-regular text-text-secondary">A historical Sleep Performance score is not stored for this record.</p>}
                           {sleep && <p className="mt-2 text-caption-1-regular text-text-secondary">{sleep.avg7 !== null ? `7-night average ${fmtMinutes(sleep.avg7)}. ` : ''}{sleep.debt7 > 0 ? `${fmtMinutes(sleep.debt7)} short in total of ${fmtMinutes(SLEEP_TARGET)} a night.` : 'No sleep debt this week.'}{sleep.bedtime ? ` Usual bedtime ${sleep.bedtime.avg}.` : ''}</p>}
                           {night && <Button data-pillar-focus="sleep-insight" variant="ghost" onClick={() => navigate({ kind: 'session' })} className="mt-3 h-auto min-h-11 justify-start gap-2 whitespace-normal px-0"><span className="text-caption-1-semibold uppercase">Dive into my sleep</span><RiArrowRightLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" /></Button>}
                         </Card>
-                        <section aria-label="Last night's sleep" className="flex flex-col gap-3">
-                          <h2 className="text-headline-semibold text-text-primary">Last night&apos;s sleep</h2>
+                        <section aria-label={nightIndex > 0 ? "Selected night's sleep" : "Last night's sleep"} className="flex flex-col gap-3">
+                          <h2 className="text-headline-semibold text-text-primary">{nightIndex > 0 ? "Selected night's sleep" : "Last night's sleep"}</h2>
                           {night ? <Button data-pillar-focus="sleep-session" variant="secondary" onClick={() => navigate({ kind: 'session' })} className="health-reference-card h-auto min-h-24 justify-between gap-3 whitespace-normal rounded-3xl border-border-button-default p-4 text-start">
-                            <RiMoonLine aria-hidden="true" className="size-6 shrink-0" /><span className="flex min-w-0 flex-1 flex-col gap-1"><span className="text-title-2-semibold text-text-primary">{fmtMinutes(night.asleepMinutes)}</span><span className="text-caption-1-regular text-text-secondary">{time(night.start)} - {time(night.end)}</span><span className="text-caption-1-regular text-text-secondary">{fmtMinutes(sleep?.need.total ?? SLEEP_TARGET)} needed</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
+                            <RiMoonLine aria-hidden="true" className="size-6 shrink-0" /><span className="flex min-w-0 flex-1 flex-col gap-1"><span className="text-title-2-semibold text-text-primary">{fmtMinutes(night.asleepMinutes)}</span><span className="text-caption-1-regular text-text-secondary">{time(night.start)} - {time(night.end)}</span><span className="text-caption-1-regular text-text-secondary">{need ? `${fmtMinutes(need.total)} needed` : 'Personal sleep need unavailable'}</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
                           </Button> : <p className="text-body-2-regular text-text-secondary">No sleep record yet.</p>}
                         </section>
                       </>
@@ -271,7 +334,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                     )}
                     <section aria-label="Weekly trends" className="flex flex-col gap-4">
                       <h2 className="text-body-semibold text-text-primary">Weekly trends</h2>
-                      {histories.map((item) => <HistoryCard key={item.id} history={item} onOpen={() => navigate({ kind: 'trend', history: item })} />)}
+                      {histories.map((item) => <HistoryCard key={`${item.id}-${kind === 'sleep' ? night?.start : ''}`} history={item} onOpen={() => navigate({ kind: 'trend', history: item })} />)}
                     </section>
                     <p className="text-caption-1-regular text-text-secondary">{note}</p>
                     <Button variant="secondary" onClick={openSection} className="min-h-11"><span className="text-body-2-medium">Open {kind === 'activity' ? 'Activity' : title}</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>

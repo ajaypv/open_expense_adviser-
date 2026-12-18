@@ -1,5 +1,5 @@
 import { motion, useInView, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import { cx } from '@/utils/cx'
 
@@ -7,10 +7,9 @@ const ringPath = 'M100 8 H126 C164 8 192 36 192 74 V126 C192 164 164 192 126 192
 const stressPath = 'M8 172 V100 C8 49 39 20 80 20 H120 C161 20 192 49 192 100 V172'
 export const GAUGE_DURATION = 2
 
-export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue, wide = false, caption, status, count, valueCaption, borderMarkers = [], borderMode = 'persistent', children }: {
+export function ReferenceGauge({ value, max = 100, color, label, compact = false, missing = false, stress = false, replay = true, formatValue, wide = false, caption, status, count, valueCaption, borderMode = 'persistent', children }: {
   value: number; max?: number; color: string; label: string; compact?: boolean; missing?: boolean; stress?: boolean; replay?: boolean; formatValue?: (value: number) => string; wide?: boolean; caption?: string; status?: string; count?: number; valueCaption?: string
-  borderMarkers?: readonly { label: string; color: string; position: number }[]
-  borderMode?: 'persistent' | 'outline'
+  borderMode?: 'persistent' | 'intro'
   children?: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -22,29 +21,12 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   const fraction = Math.min(1, Math.max(0, value / max))
   const path = stress ? stressPath : ringPath
   const duration = reduce || !replay ? 0 : GAUGE_DURATION
-  const outline = wide && borderMode === 'outline'
-  const strokeFraction = outline ? 1 : fraction
-  const [markersVisible, setMarkersVisible] = useState(false)
-  const markerTimer = useRef<ReturnType<typeof window.setTimeout> | null>(null)
-  const markerFrame = useRef<number | null>(null)
-  const revealMarkers = useCallback(() => {
-    if (markerTimer.current !== null || markerFrame.current !== null) return
-    // Let Motion paint the final SVG frame before starting the hold.
-    markerFrame.current = window.requestAnimationFrame(() => {
-      markerFrame.current = null
-      markerTimer.current = window.setTimeout(() => setMarkersVisible(true), 5000)
-    })
-  }, [])
+  const intro = wide && borderMode === 'intro'
+  const strokeFraction = intro ? 1 : fraction
+  const [introComplete, setIntroComplete] = useState(false)
   useEffect(() => {
-    setMarkersVisible(false)
-    if (wide && shown && ((missing && !outline) || duration === 0)) revealMarkers()
-    return () => {
-      if (markerTimer.current !== null) window.clearTimeout(markerTimer.current)
-      if (markerFrame.current !== null) window.cancelAnimationFrame(markerFrame.current)
-      markerTimer.current = null
-      markerFrame.current = null
-    }
-  }, [wide, shown, missing, fraction, duration, outline, revealMarkers])
+    setIntroComplete(intro && shown && duration === 0)
+  }, [shown, duration, intro])
   const format = formatValue ?? ((current: number) => `${max === 21 || stress ? current.toFixed(1) : Math.round(current)}${max === 100 ? '%' : ''}`)
   const reading = (
     <span style={{ transform: 'scaleX(0.82)' }} className={cx('inline-block tabular-nums', compact ? 'text-title-2-bold' : 'text-display-1-bold')}>
@@ -53,7 +35,7 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   )
 
   return (
-    <motion.div ref={ref} role={wide && children ? 'group' : 'img'} aria-label={wide && children ? label : `${label}: ${missing ? 'not recorded' : format(value)}${caption ? `, ${count === undefined ? '' : `${count} `}${caption}` : ''}${wide && borderMarkers.length ? `, ${borderMarkers.map((marker) => marker.label).join(', ')}` : ''}`} className={cx('health-reference-gauge relative mx-auto w-full', wide ? children ? 'h-20' : 'h-16' : compact ? 'aspect-square max-w-24' : 'aspect-square max-w-52')}
+    <motion.div ref={ref} data-intro-complete={intro ? introComplete : undefined} role={wide && children ? 'group' : 'img'} aria-label={wide && children ? label : `${label}: ${missing ? 'not recorded' : format(value)}${caption ? `, ${count === undefined ? '' : `${count} `}${caption}` : ''}`} className={cx('health-reference-gauge group/gauge relative mx-auto w-full', wide ? children ? 'h-20' : 'h-16' : compact ? 'aspect-square max-w-24' : 'aspect-square max-w-52')}
       initial={reduce || compact || !replay ? false : { scale: 0.4 }}
       animate={shown ? { scale: 1 } : undefined}
       transition={{ duration: reduce ? 0 : 0.55, ease: [0.2, 0.7, 0.3, 1] }}>
@@ -64,20 +46,18 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
         </defs>
         {wide ? (
           <>
+            <motion.g initial={false} animate={{ opacity: intro && introComplete ? 0 : 1 }} transition={{ duration: reduce ? 0 : 0.3 }}>
             <rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke="var(--axis)" strokeWidth="4" />
-            {(!missing || outline) && <motion.rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+            {(!missing || intro) && <motion.rect x="4" y="4" width="calc(100% - 8px)" height="calc(100% - 8px)" rx="24" fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
               initial={{ pathLength: reduce || !replay ? strokeFraction : 0 }}
               animate={{ pathLength: shown ? strokeFraction : 0 }}
               transition={{ duration, ease: 'linear' }}
               onAnimationComplete={(definition) => {
-                if (shown && duration > 0 && !markersVisible && typeof definition === 'object' && 'pathLength' in definition && definition.pathLength === strokeFraction) revealMarkers()
+                if (intro && shown && duration > 0 && typeof definition === 'object' && 'pathLength' in definition && definition.pathLength === strokeFraction) {
+                  setIntroComplete(true)
+                }
               }} />}
-            {markersVisible && borderMarkers.map((marker) => (
-              <motion.circle key={marker.label} cx={`${marker.position}%`} cy="calc(100% - 4px)" r="4" fill={marker.color} stroke="var(--bg)" strokeWidth="2"
-                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.35 }}>
-                <title>{marker.label}</title>
-              </motion.circle>
-            ))}
+            </motion.g>
           </>
         ) : <path d={path} fill="none" stroke={stress ? `url(#${gradient})` : 'var(--axis)'} strokeWidth={compact ? 8 : 7} strokeLinecap="round" />}
         {!wide && !stress && !missing && <motion.path d={path} fill="none" stroke={color} strokeWidth={compact ? 8 : 7} strokeLinecap="round"
