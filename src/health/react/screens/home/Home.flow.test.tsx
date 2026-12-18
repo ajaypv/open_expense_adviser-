@@ -149,6 +149,47 @@ describe('Home: the three rings', () => {
   })
 })
 
+describe('Home: reference dial behavior', () => {
+  it('shows a real zero score, rather than treating it as missing', () => {
+    mount({ insights: { ...insights, recovery: { score: 0, parts: [] } } })
+    const rings = within(screen.getByRole('region', { name: 'Today' }))
+    const recovery = rings.getByRole('button', { name: /^Recovery: 0,/ })
+    expect(within(recovery).getByText('0')).toBeInTheDocument()
+    expect(within(recovery).queryByText('Calibrating')).toBeNull()
+    fireEvent.click(recovery)
+    expect(within(screen.getByRole('dialog', { name: 'Recovery' })).getByText('0')).toBeInTheDocument()
+  })
+
+  it('opens the strain value behind its dial, without relabelling steps as strain', () => {
+    mount({
+      insights: {
+        ...insights,
+        strain: { strain: 12.4, zone: 'moderate', source: 'estimate', load: 200, fromWorkouts: 0, rest: 60, max: 185 },
+      },
+    })
+    const rings = within(screen.getByRole('region', { name: 'Today' }))
+    expect(rings.queryByRole('button', { name: /^Activity:/ })).toBeNull()
+    fireEvent.click(rings.getByRole('button', { name: /^Strain: 12\.4, Moderate strain/ }))
+    const page = within(screen.getByRole('dialog', { name: 'Strain' }))
+    expect(page.getByText('12.4')).toBeInTheDocument()
+    expect(page.getByText('Moderate strain, out of 21')).toBeInTheDocument()
+    expect(page.getByText(/A local estimate from steps and active calories, not a WHOOP device score/)).toBeInTheDocument()
+    fireEvent.click(page.getByRole('button', { name: 'Open Activity' }))
+    expect(probe()).toMatch(/^activity\|/)
+  })
+
+  it('keeps the body explorer in the chosen dashboard position, after the readings by default', () => {
+    mount()
+    const today = screen.getByRole('region', { name: 'Today' })
+    const body = screen.getByRole('button', { name: 'Open the body full size' })
+    expect(today.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Customise Home' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Customise Home' }))
+    for (let n = 0; n < 7; n++) fireEvent.click(sheet.getByRole('button', { name: 'Move 3D body up' }))
+    expect(body.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('Home: food and water', () => {
   const food = () => within(screen.getByRole('region', { name: 'Food and water' }))
 

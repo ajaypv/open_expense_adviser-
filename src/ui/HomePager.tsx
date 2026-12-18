@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+// import { createPortal } from 'react-dom'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { sounds } from '../health/core/sounds'
 import { onHomeViewRequest, takeWaitingHomeView, useHomeTabsSlot } from './homeView'
@@ -139,6 +139,8 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
   // Home opens on the overview, unless the bottom bar was just swiped from another screen towards the timeline.
   const [view, setView] = useState<HomeView>(() => {
     const asked = takeWaitingHomeView() ?? 'overview'
+    // Keep Health on Overview initially while its header tabs are commented out.
+    if (slot) return 'overview'
     return tabs.some((tab) => tab.id === asked) ? asked : 'overview'
   })
   const [built, setBuilt] = useState(view === 'timeline')
@@ -313,7 +315,10 @@ export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'N
         e.stopPropagation()
       }}
     >
+      {/* Health's Timeline / Overview / Next strip is temporarily commented out.
       {slot ? createPortal(strip, slot) : <div className="mt-4 flex items-center gap-3">{strip}{beside}</div>}
+      */}
+      {!slot && <div className="mt-4 flex items-center gap-3">{strip}{beside}</div>}
       {slot && beside && <div className="mt-4 flex justify-end">{beside}</div>}
 
       {/* The pages are cut off at the sides as they slide, but not at the edge of the content: it is widened by the page's own

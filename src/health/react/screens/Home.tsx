@@ -1,10 +1,12 @@
 /**
- * Home: the 3D body preview at the very top (open with the app, then minimised beside Refresh), the week strip, then (in the order the
- * person chose) the daily metrics, food and water, the AI read of the day and the meals logged. Each thing is here once: the daily check-in is
+ * Home: the three daily readings, then (in the order the
+ * person chose) the plan, dashboard, food and water, and body explorer. Each thing is here once: the daily check-in is
  * on the Next page, and the detail of heart, sleep and activity is in their own tabs. A switch at the top turns it into the Timeline: the last 30
  * days down a line of dots. Everything below the strip is for the day picked in it. The parts are in `home/`.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { DirectionProvider } from '@/components/foundations/direction/direction'
+import { Button } from '@/components/motion/button/base'
 import { useToday } from '../../../data/useToday'
 import { HomePager } from '../../../ui/HomePager'
 import { openHomeOn, showHomeView } from '../../../ui/homeView'
@@ -17,7 +19,6 @@ import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { Note } from '../kit'
 import { HealthNotice, HomeSkeleton } from '../Notices'
-import { DayLine } from './home/DayLine'
 import { FoodAndWater } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
 import { HomeHero } from './home/HomeHero'
@@ -27,7 +28,6 @@ import { WeightCard } from './home/WeightCard'
 import { VitalityCard } from './home/VitalityCard'
 import { NextUp } from './home/NextUp'
 import { TodayCard } from './home/TodayCard'
-import { LeadStage } from './home/LeadStage'
 import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
 import { OverviewUpNext } from './home/OverviewUpNext'
@@ -112,17 +112,15 @@ export default function HomeScreen() {
   )
 
   const shown: Record<HomeKey, ReactNode> = {
-    // The line of the day fills the space above the card, under the heading; on another day there is no line.
-    rings: isToday ? <TodayCard data={data} onOpen={setDeep} lead={<LeadStage data={data} line={<DayLine data={data} />} onOpen={setDeep} />} /> : null,
+    rings: isToday ? <TodayCard data={data} onOpen={setDeep} /> : null,
     // The day's own cards (what is left of it, the quick things to log) only make sense for today.
     week: isToday ? <OverviewWeek data={data} /> : null,
-    quick: isToday ? <OverviewQuick /> : null,
+    quick: isToday ? <OverviewQuick data={data} /> : null,
     upnext: isToday ? <OverviewUpNext data={data} /> : null,
     vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
     weight: <WeightCard data={data} />,
-    // The body is not in the list: it is at the very top, above the tabs, when it has not been hidden.
-    body: null,
+    body: <HomeHero />,
   }
   const order = homeOrder(layout)
   const parts = order.filter((k) => shown[k] !== null)
@@ -134,21 +132,20 @@ export default function HomeScreen() {
   }
 
   const overview = (
-    <div className="health-overview">
-      {parts.map((k) => (
-        k === 'pager' ? <div key={k}>{shown[k]}</div> : <OverviewReveal key={k} stagger={k === 'rings'}>{shown[k]}</OverviewReveal>
-      ))}
-      {parts.length === 0 && <Note className="mt-4">No data found in this range yet. Make sure your watch or fitness app is writing to Health Connect, then refresh.</Note>}
-      <button type="button" onClick={() => setEditing(true)} className="health-overview-press mx-auto mt-5 block min-h-11 rounded-full bg-surface-2 px-5 text-sm font-semibold text-ink active:opacity-80">
-        Customise Home
-      </button>
-    </div>
+    <DirectionProvider locale="en-US">
+      <div className="health-overview" dir="ltr">
+        {parts.map((k) => (
+          k === 'pager' ? <div key={k}>{shown[k]}</div> : <OverviewReveal key={k} stagger={k === 'rings'}>{shown[k]}</OverviewReveal>
+        ))}
+        {parts.length === 0 && <Note className="mt-4">No data found in this range yet. Make sure your watch or fitness app is writing to Health Connect, then refresh.</Note>}
+        <Button variant="secondary" onClick={() => setEditing(true)} className="health-overview-press mx-auto mt-5 flex min-h-11 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"><span className="text-body-2-semibold">Customise Home</span></Button>
+      </div>
+    </DirectionProvider>
   )
 
   return (
     <div ref={box}>
-      {showBody && <HomeHero />}
-      {/* The body preview, minimised, sits beside the tabs (where the streak used to be); open, it is the card above and the tabs have the row. */}
+      {/* Keep the body shortcut available while the daily readings lead the overview. */}
       <HomePager beside={showBody && !dockOpen ? <BodyMini /> : undefined} nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
       {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
       {editing && <LayoutSheet onClose={() => setEditing(false)} />}

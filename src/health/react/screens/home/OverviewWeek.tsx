@@ -1,155 +1,97 @@
-import { useState, type KeyboardEvent } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
-import { CARD } from '@/lib/look'
+import { RiArrowRightSLine, RiFootprintLine, RiHeartPulseLine, RiLungsLine } from '@remixicon/react'
+import { useState } from 'react'
+import { BarChart, BarChartPlot, BarChartTooltip } from '@/components/charts/bar-chart'
+import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
+import { Button } from '@/components/motion/button/base'
+import { Card } from '@/components/ui/card'
 import { haptics } from '../../../core/haptics'
 import type { AppData } from '../../../data/health'
-import { currentWalking, stepGoal } from '../../../data/walking'
-import { useSeen } from '../../../../ui/motion'
+import { stepGoal } from '../../../data/walking'
+import { useHealthUi } from '../../HealthUi'
 import { useVersion } from '../../kit/useVersion'
 import { stepsOn } from './homeData'
 
-const BAR_H = 112
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
-const weekdayLong = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
+const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0)
+const count = (values: (number | null)[]) => values.filter((value) => value !== null).length
+const dateLabel = (date: Date) => `${date.toLocaleDateString([], { weekday: 'short' })}\n${date.getDate()}`
 
-const sum = (xs: (number | null)[]) => xs.reduce<number>((a, v) => a + (v ?? 0), 0)
-const count = (xs: (number | null)[]) => xs.filter((v) => v !== null && v > 0).length
-
-/**
- * The last seven days of steps as rounded bars: a dashed line at the step goal, the day picked (today to begin with) in full colour with its
- * number in a bubble over it, the average of the days that have a reading as the big figure, and a pill for how that compares with the week
- * before. Tap or drag along the bars, or use the arrow keys, to pick another day. The bars rise once, when they come into view.
- */
 export function OverviewWeek({ data }: { data: AppData }) {
   useVersion()
-  const [watch, seen] = useSeen(0.2)
+  const { setTab } = useHealthUi()
   const [picked, setPicked] = useState<number | null>(null)
   const goal = stepGoal()
-  const walk = currentWalking()
-  const today = new Date()
-
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(today)
-    d.setDate(today.getDate() - (13 - i))
-    return d
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(data.now)
+    date.setDate(date.getDate() - (13 - index))
+    return date
   })
-  const all = days.map((d) => stepsOn(data, d, today))
+  const all = days.map((date) => stepsOn(data, date, data.now))
   const week = all.slice(7)
   const before = all.slice(0, 7)
-  if (!walk && count(week) === 0) return null
+  const avg = count(week) ? Math.round(sum(week) / count(week)) : null
+  const prev = count(before) ? sum(before) / count(before) : null
+  const change = prev !== null && prev > 0 && avg !== null ? Math.round(((avg - prev) / prev) * 100) : null
+  const categories = days.slice(7).map(dateLabel)
+  const selected = picked ?? week.length - 1
+  const selectedSteps = week[selected]
+  const selectedDay = days[7 + selected].toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
+  const trends = data.insights?.trends
+  const histories = [
+    { id: 'hrv', title: 'Heart rate variability', unit: 'ms', icon: RiHeartPulseLine, values: trends?.hrv.slice(-7) ?? [] },
+    { id: 'breathing', title: 'Respiratory rate', unit: 'br/min', icon: RiLungsLine, values: trends?.breathing.slice(-7) ?? [] },
+  ].filter((trend) => trend.values.some((value) => value !== null))
 
-  const avg = count(week) ? Math.round(sum(week) / count(week)) : 0
-  const prev = count(before) ? sum(before) / count(before) : 0
-  const change = prev > 0 && avg > 0 ? Math.round(((avg - prev) / prev) * 100) : null
-
-  const last = week.length - 1
-  const sel = picked ?? last
-  const top = Math.max(goal * 1.15, ...week.map((v) => v ?? 0))
-  const px = (v: number | null) => (v ? Math.max(10, (v / top) * BAR_H) : 0)
-
-  const pick = (i: number) => {
-    const at = Math.min(last, Math.max(0, i))
-    if (at !== sel) haptics.select()
-    setPicked(at)
-  }
-  const onKeyDown = (e: KeyboardEvent) => {
-    const moves: Record<string, number> = { ArrowLeft: sel - 1, ArrowRight: sel + 1, Home: 0, End: last }
-    if (!(e.key in moves)) return
-    e.preventDefault()
-    pick(moves[e.key])
-  }
-
-  const selDay = days[7 + sel]
-  const selSteps = week[sel]
-  const words = `${weekdayLong.format(selDay)}: ${selSteps === null ? 'no reading' : `${selSteps.toLocaleString()} steps`}`
+  if (avg === null && histories.length === 0) return null
 
   return (
-    <section aria-label="This week" className="mt-8">
-      <h2 className="mb-2 min-w-0 truncate text-[1.375rem] font-medium leading-tight text-ink">This week</h2>
-      <Card className={`${CARD} gap-0`}>
-        <CardContent className="px-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[0.8125rem] text-ink-2">Daily average</p>
-              <p className="num mt-0.5 flex items-baseline gap-1.5 leading-none">
-                <span className="text-[2.25rem] font-semibold tracking-tight text-ink">{avg.toLocaleString()}</span>
-                <span className="text-ink-2">steps</span>
-              </p>
+    <section aria-label="This week" className="mt-8 flex flex-col gap-3">
+      <h2 className="text-title-3-semibold text-text-primary">My dashboard</h2>
+      {avg !== null && (
+        <Card className="health-reference-card gap-0 rounded-3xl border border-border-button-default p-4">
+          <Button variant="ghost" onClick={() => setTab('activity')} className="mb-3 min-h-11 w-full justify-between px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+            <span className="flex items-center gap-2 text-body-2-semibold text-text-primary"><RiFootprintLine aria-hidden="true" className="size-4" />Steps</span>
+            <RiArrowRightSLine aria-hidden="true" className="size-4 rtl:rotate-180" />
+          </Button>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-1">
+              <p className="text-caption-1-regular text-text-secondary">This week · Daily average</p>
+              <p className="text-title-2-semibold text-text-primary tabular-nums">{avg.toLocaleString()} <span className="text-caption-1-regular text-text-secondary">steps</span></p>
             </div>
-            {change !== null && (
-              <span
-                className="shrink-0 rounded-full px-3 py-1 text-[0.8125rem] font-semibold"
-                style={{
-                  color: change >= 0 ? 'var(--pin-good)' : 'var(--ink-2)',
-                  background: `color-mix(in oklab, ${change >= 0 ? 'var(--pin-good)' : 'var(--ink-2)'} 15%, transparent)`,
-                }}
-              >
-                {change >= 0 ? '↑ +' : '↓ −'}
-                {Math.abs(change)}% vs last week
-              </span>
-            )}
+            {change !== null && <span className="rounded-full bg-background-secondary-default px-3 py-2 text-caption-2-medium text-text-secondary">{change > 0 ? '+' : ''}{change}% vs last week</span>}
           </div>
-
-          <div
-            ref={watch}
-            role="group"
-            aria-label="Steps for the last seven days"
-            aria-roledescription="bar chart"
-            tabIndex={0}
-            onKeyDown={onKeyDown}
-            onPointerDown={(e) => {
-              const box = e.currentTarget.getBoundingClientRect()
-              pick(Math.floor(((e.clientX - box.left) / box.width) * week.length))
-            }}
-            onPointerMove={(e) => {
-              if (e.buttons === 0) return
-              const box = e.currentTarget.getBoundingClientRect()
-              pick(Math.floor(((e.clientX - box.left) / box.width) * week.length))
-            }}
-            className="relative mt-8 touch-pan-y outline-offset-4 focus-visible:outline-2 focus-visible:outline-ink"
-          >
-            <div className="relative flex items-end justify-between gap-2" style={{ height: BAR_H }}>
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink-2/50" style={{ bottom: (goal / top) * BAR_H }} />
-              {week.map((v, i) => {
-                const on = i === sel
-                return (
-                  <div key={i} className="relative flex h-full flex-1 items-end justify-center">
-                    <i
-                      className="block w-full max-w-[2.25rem] rounded-full transition-[height,background-color] duration-700 ease-out motion-reduce:transition-none"
-                      style={{
-                        height: seen ? px(v) : 0,
-                        minHeight: v ? undefined : 6,
-                        // Quiet grey bars, and the day picked in the strong ink colour (white on dark), as in the design.
-                        background: on ? 'var(--ink)' : v ? 'color-mix(in oklab, var(--ink) 9%, transparent)' : 'var(--line)',
-                      }}
-                    />
-                    {on && selSteps !== null && (
-                      <span
-                        aria-hidden="true"
-                        className="num pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2 py-0.5 text-[0.75rem] font-semibold text-surface"
-                        style={{ bottom: px(selSteps) + 8 }}
-                      >
-                        {selSteps.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-            <ul aria-hidden="true" className="mt-2 flex justify-between gap-2">
-              {week.map((_, i) => (
-                <li key={i} className={`flex-1 text-center text-[0.75rem] ${i === sel ? 'font-semibold text-ink' : 'text-ink-2'}`}>
-                  {weekday.format(days[7 + i]).slice(0, 3)}
-                </li>
-              ))}
-            </ul>
+          <div data-no-pager className="touch-pan-y">
+            <BarChart categories={categories} series={[
+              { id: 'below', name: 'Below step goal', color: 'var(--health-sleep)', values: week.map((value) => value !== null && value < goal ? value : null) },
+              { id: 'reached', name: 'Goal reached', color: 'var(--health-recovery)', values: week.map((value) => value !== null && value >= goal ? value : null) },
+            ]} layout="stacked" max={Math.max(goal, ...week.map((value) => value ?? 0)) * 1.15} activeId={categories[selected]} onActiveChange={(category) => {
+              const index = categories.findIndex((value) => value === category)
+              if (index < 0) return
+              if (index !== selected) haptics.select()
+              setPicked(index)
+            }} formatValue={(value) => Math.round(value).toLocaleString()} label="Steps for the last seven days">
+              <BarChartPlot height={164} showGrid={false} showValueAxis={false} showValues barSize={5} referenceValue={goal} />
+              <BarChartTooltip />
+            </BarChart>
           </div>
-          <p aria-live="polite" className="sr-only">
-            {words}
-          </p>
-          <p className="mt-2 text-[0.8125rem] text-ink-2">Goal {goal.toLocaleString()} steps</p>
-        </CardContent>
-      </Card>
+          <p aria-live="polite" className="mt-3 text-caption-2-regular text-text-secondary">{selectedDay}: {selectedSteps === null ? 'no reading' : `${selectedSteps.toLocaleString()} steps`}</p>
+          <p className="mt-1 text-caption-2-regular text-text-secondary">Dashed line: goal {goal.toLocaleString()} steps. Gaps mean no reading.</p>
+        </Card>
+      )}
+      {histories.map((trend) => (
+        <Card key={trend.id} className="health-reference-card gap-0 rounded-3xl border border-border-button-default p-4">
+          <Button variant="ghost" onClick={() => setTab('heart')} className="mb-4 min-h-11 w-full justify-between gap-2 px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+            <span className="flex items-center gap-2 text-start text-body-2-semibold text-text-primary"><trend.icon aria-hidden="true" className="size-4 shrink-0" /><span>{trend.title} <span className="text-caption-1-regular text-text-secondary">({trend.unit})</span></span></span>
+            <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+          </Button>
+          <div data-no-pager className="touch-pan-y">
+            <LineChart categories={(trends?.days.slice(-7) ?? []).map((day) => dateLabel(new Date(`${day}T12:00:00`)))} series={[{ id: trend.id, name: `${trend.title} (${trend.unit})`, color: 'var(--health-recovery)', values: trend.values }]} variant="area" curve="linear" formatValue={(value) => trend.id === 'breathing' ? value.toFixed(1) : String(Math.round(value))} label={`Last seven days: ${trend.title} (${trend.unit})`}>
+              <LineChartPlot height={150} showGrid={false} showValueAxis={false} showPointValues fadeEdges={false} />
+              <LineChartTooltip />
+            </LineChart>
+          </div>
+          <p className="mt-3 text-caption-2-regular text-text-secondary">Daily readings from your health history. Gaps mean no reading.</p>
+        </Card>
+      ))}
     </section>
   )
 }

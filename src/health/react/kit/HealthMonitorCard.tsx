@@ -9,7 +9,7 @@ import { STATUS_TONE } from './tones'
 const TONE = { good: STATUS_TONE.good, warn: STATUS_TONE.warn, muted: 'var(--ink-2)' } as const
 
 /** The reading as a dot on a bar, with the shaded band of the person's own usual range behind it. */
-function RangeBar({ v }: { v: Vital }) {
+export function VitalRangeBar({ v, color = TONE[v.tone] }: { v: Vital; color?: string }) {
   const have = v.series.filter((x): x is number => x !== null)
   const pts = [...have, ...(v.range ? [v.range.lo, v.range.hi] : [])]
   let lo = Math.min(...pts)
@@ -27,7 +27,7 @@ function RangeBar({ v }: { v: Vital }) {
           style={{ left: `${pos(v.range.lo).toFixed(1)}%`, width: `${(pos(v.range.hi) - pos(v.range.lo)).toFixed(1)}%` }}
         />
       )}
-      <i className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_2px_var(--surface)]" style={{ left: `${pos(v.value).toFixed(1)}%`, background: TONE[v.tone] }} />
+      <i className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_2px_var(--surface)]" style={{ left: `${pos(v.value).toFixed(1)}%`, background: color }} />
     </div>
   )
 }
@@ -46,7 +46,7 @@ function Row({ v }: { v: Vital }) {
           <small className="text-ink-2"> {v.unit}</small>
         </span>
       </div>
-      <RangeBar v={v} />
+      <VitalRangeBar v={v} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-sm font-medium text-ink">
           <span aria-hidden="true" className="size-2 rounded-full" style={{ background: TONE[v.tone] }} />

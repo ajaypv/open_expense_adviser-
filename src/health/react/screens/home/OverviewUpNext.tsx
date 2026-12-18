@@ -36,7 +36,7 @@ export function OverviewUpNext({ data }: { data: AppData }) {
   return (
     <section aria-label="Up next" className="mt-8">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-[1.375rem] font-medium leading-tight text-ink">Up next</h2>
+        <h2 className="min-w-0 truncate text-title-3-semibold text-text-primary">My plan</h2>
         {open.length > SHOWN && <span className="shrink-0 text-[0.8125rem] text-ink-2">{`${open.length - SHOWN} more later`}</span>}
       </div>
       <Card className={`${CARD} gap-0`}>

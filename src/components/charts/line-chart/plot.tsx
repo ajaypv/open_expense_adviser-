@@ -28,6 +28,7 @@ import { useId, useLayoutEffect, useState } from "react";
 import { TextShimmer } from "@/components/motion/text-shimmer";
 import { EASE_IN_OUT, EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "@/lib/ease";
 import { cn } from "@/lib/utils";
+import { cx } from "@/utils/cx";
 import { XYGridLines, XYTickLabels } from "../xy/axis";
 import { XYInspector } from "../xy/inspector";
 import type { XYRow } from "../xy/model";
@@ -38,7 +39,7 @@ import { useElementWidth } from "../xy/use-width";
 import { useLineChart } from "./context";
 
 /** Left gutter for value labels, in px. */
-const AXIS = 44;
+const VALUE_AXIS = 44;
 const PAD = { top: 12, right: 16, bottom: 8 } as const;
 const BASELINE = "baseline";
 /** Category labels closer than this to the inspected one hide behind its pill, in px. */
@@ -55,6 +56,8 @@ export interface LineChartPlotProps {
   strokeWidth?: number;
   /** Draw horizontal grid lines at the value ticks. Default: true */
   showGrid?: boolean;
+  showValueAxis?: boolean;
+  showPointValues?: boolean;
   /** Fade lines and fills out toward the left and right edges of the plot. */
   fadeEdges?: boolean;
   /** Classes merged onto the root element. */
@@ -65,9 +68,12 @@ export function LineChartPlot({
   height = 288,
   strokeWidth = 2,
   showGrid = true,
+  showValueAxis = true,
+  showPointValues = false,
   fadeEdges = true,
   className,
 }: LineChartPlotProps) {
+  const AXIS = showValueAxis ? VALUE_AXIS : 12;
   const {
     rows,
     categories,
@@ -164,7 +170,7 @@ export function LineChartPlot({
           const value = row.values[active];
           return value === null ? [] : [{ row, value }];
         });
-  const stride = labelStride(n, plotWidth, 64);
+  const stride = showPointValues && n <= 7 ? 1 : labelStride(n, plotWidth, 64);
   const baselinePoint = points.get(BASELINE);
   // Inspection marks glide between samples for a mouse or keys, but under a
   // finger any glide reads as lag, so they track the touch directly.
@@ -287,6 +293,12 @@ export function LineChartPlot({
                         dimmed={highlight !== null && highlight !== row.id}
                       />
                     ))}
+                    {showPointValues && visibleRows.map((row) => <g key={`labels-${row.id}`} fill={row.color}>
+                      {row.values.map((value, index) => value === null ? null : <g key={categories[index]}>
+                        <circle cx={x(index)} cy={y(value)} r={4} fill="var(--surface)" stroke={row.color} strokeWidth={1.5} />
+                        <text x={x(index)} y={y(value) - 12} textAnchor="middle" className="text-caption-2-medium">{formatValue(value)}</text>
+                      </g>)}
+                    </g>)}
                   </motion.g>
                 </g>
               ) : null}
@@ -336,14 +348,14 @@ export function LineChartPlot({
               animate={{ opacity: loading ? 0 : 1 }}
               transition={{ duration: 0.15, ease: EASE_OUT }}
             >
-              <XYTickLabels
+              {showValueAxis && <XYTickLabels
                 ticks={domain.ticks}
                 position={y}
                 axis="y"
                 format={formatTick}
                 reduce={reduce}
                 offset={AXIS}
-              />
+              />}
             </motion.div>
           </>
         ) : null}
@@ -406,7 +418,7 @@ export function LineChartPlot({
       </div>
       <motion.div
         aria-hidden="true"
-        className="relative mt-2 h-5"
+        className={cn("relative mt-2", showPointValues && n <= 7 ? "h-8" : "h-5")}
         initial={false}
         animate={{ opacity: loading ? 0 : 1 }}
         transition={{ duration: 0.15, ease: EASE_OUT }}
@@ -416,7 +428,7 @@ export function LineChartPlot({
               (n - 1 - i) % stride === 0 ? (
                 <span
                   key={category}
-                  className="absolute top-0.5 -translate-x-1/2 text-[11px] whitespace-nowrap text-muted-foreground transition-opacity duration-150"
+                  className={cx("absolute top-0.5 -translate-x-1/2 text-center text-caption-2-regular text-text-secondary transition-opacity duration-150", showPointValues && n <= 7 ? "whitespace-pre-line" : "whitespace-nowrap")}
                   style={{
                     left: x(i),
                     opacity: inspecting && Math.abs(x(i) - crossX) < PILL_CLEAR ? 0 : 1,

@@ -78,7 +78,7 @@ function InfoLine({ icon, title, children }: { icon: IconName; title: string; ch
 
 export default function MoreScreen() {
   const { data, connect, version } = useHealth()
-  const { openSheet } = useHealthUi()
+  const { openSheet, setTab } = useHealthUi()
   const { setMode } = useAppMode()
   const [haptic, setHaptic] = useState(() => haptics.enabled())
   const [sound, setSound] = useState(() => sounds.enabled())
@@ -100,6 +100,17 @@ export default function MoreScreen() {
 
   return (
     <div className="pb-24">
+      <HSection title="Demo screens">
+        <HCard onClick={() => setTab('whoop')} label="Open WHOOP Home demo with mock data" className="rounded-3xl border border-border-button-default bg-background-primary-default">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="text-headline-semibold text-text-primary">WHOOP Home</p>
+              <p className="text-body-2-regular text-text-secondary">Sleep, recovery, strain, daily plan and dashboard.</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-background-secondary-default px-3 py-1 text-caption-1-medium text-text-secondary">Mock data</span>
+          </div>
+        </HCard>
+      </HSection>
       <ScreenTimeCard />
       <MeditationCard />
       <HSection title="Your records">

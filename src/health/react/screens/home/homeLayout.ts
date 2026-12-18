@@ -8,14 +8,14 @@ import { useSyncExternalStore } from 'react'
 export type HomeKey = 'rings' | 'quick' | 'week' | 'upnext' | 'vitality' | 'pager' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
-  { key: 'rings', label: 'Today', sub: 'Your overall score in a ball, with sleep, recovery and activity beside it and your step streak' },
+  { key: 'rings', label: 'Today', sub: 'Three dials for sleep, recovery and strain, with activity as a fallback and your step streak' },
   { key: 'quick', label: 'Quick actions', sub: 'Walk, add water, log a meal or wind down in one tap' },
-  { key: 'week', label: 'This week', sub: 'Your daily average, how it compares with last week, and a bar for each day' },
   { key: 'upnext', label: 'Up next', sub: 'The next few things in your day, on a dotted timeline' },
+  { key: 'week', label: 'This week', sub: 'Your daily average, how it compares with last week, and a bar for each day' },
   { key: 'vitality', label: 'Body age and AI score', sub: 'Your overall score by the AI, and an estimate of your body age' },
   { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },
   { key: 'weight', label: 'Weight', sub: 'Log your weight, and see the progress to a goal' },
-  { key: 'body', label: '3D body', sub: 'A preview at the very top, then a thumbnail beside the tabs' },
+  { key: 'body', label: '3D body', sub: 'The body explorer in your dashboard, with a thumbnail beside the tabs' },
 ]
 
 export const HOME_LAYOUT_KEY = 'h2ai.home.layout'

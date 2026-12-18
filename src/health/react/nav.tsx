@@ -26,7 +26,7 @@ const PLACES: { id: TabId | 'vitals'; label: string; icon: IconName }[] = [
   { id: 'more', label: 'More', icon: 'more' },
 ]
 
-export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Recovery', sleep: 'Sleep', activity: 'Strain', journal: 'Activity', ai: 'Coach', more: 'More' }
+export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Recovery', sleep: 'Sleep', activity: 'Strain', journal: 'Activity', ai: 'Coach', more: 'More', whoop: 'WHOOP Home' }
 
 /**
  * Scan, apart from the pill and last of all: a round button, as in Samsung Health, that opens the camera to scan a meal. It is not a place,
@@ -75,7 +75,7 @@ export function HealthBottomNav({
   if (isVitals(current)) lastVitals = current
   const places = switchOnly ? PLACES.filter(p => p.id === 'today' || p.id === 'journal' || p.id === 'more') : PLACES
   // More is the round button at the top of the screen, not a place, so on it no place is picked.
-  const picked = isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
+  const picked = current === 'whoop' ? 'more' : isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
   return (
     <nav
       aria-label="Main"

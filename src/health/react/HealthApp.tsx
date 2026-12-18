@@ -31,6 +31,7 @@ const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   ai: lazy(() => import('./screens/Ai')),
   journal: lazy(() => import('./screens/home/JournalView')),
   more: lazy(() => import('./screens/More')),
+  whoop: lazy(() => import('./screens/WhoopHome')),
 }
 
 interface Props {
@@ -67,7 +68,7 @@ function HealthShell({ onReady }: Props) {
   }, [])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])
-  useBackClose(tab !== 'today', () => setTab('today'))
+  useBackClose(tab !== 'today', () => setTab(tab === 'whoop' ? 'more' : 'today'))
 
   // Each screen keeps its place while another is open.
   useLayoutEffect(() => {
@@ -90,19 +91,19 @@ function HealthShell({ onReady }: Props) {
         <header className="flex flex-wrap items-center justify-between gap-3 pt-3">
           {/* On Home, at the top left, the Timeline / Overview / Next tabs (the pager draws them here), in place of the greeting and the time of the last update. */}
           {home ? (
-            <div ref={setHomeTabsSlot} className="order-2 min-w-0 basis-full" />
+            <div ref={setHomeTabsSlot} className="hidden" />
           ) : (
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
-                <PlaceChip on={weatherOn} />
+                <PlaceChip on={weatherOn && tab !== 'whoop'} />
               </div>
               <div className="flex items-center gap-2">
                 <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
-                  {health.message || 'Health'}
+                  {tab === 'whoop' ? 'Demo only. No device or account needed.' : health.message || 'Health'}
                 </p>
                 {/* Refresh lives with the line that says when it was last read, not in the corner. */}
-                {ready && tab !== 'journal' && <RefreshChip />}
+                {ready && tab !== 'journal' && tab !== 'whoop' && <RefreshChip />}
               </div>
             </div>
           )}
@@ -116,7 +117,7 @@ function HealthShell({ onReady }: Props) {
           </div>
         )}
 
-        {ready || home || tab === 'more' || tab === 'journal' ? (
+        {ready || home || tab === 'more' || tab === 'journal' || tab === 'whoop' ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
             <div key={tab} className="mt-4">
               <Screen />

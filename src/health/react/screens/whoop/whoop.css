@@ -1,0 +1,226 @@
+/* The isolated preview uses document scrolling; the normal Health shell keeps its own scroller. */
+html:has(.whoop-preview),
+html:has(.whoop-preview) body,
+html:has(.whoop-preview) #root {
+  height: auto;
+  overflow: visible;
+}
+
+.whoop-design[data-palette='obsidian'] {
+  --h-sleep: #A75D33;
+  --h-activity: #2E947F;
+  --h-water: #2168C1;
+  --h-nutrition: var(--warning);
+  --h-heart: var(--danger);
+  --whoop-medium: color-mix(in srgb, var(--h-activity) 55%, var(--axis));
+  --surface: #181818;
+  --surface-2: color-mix(in srgb, var(--surface) 92%, var(--ink));
+  --ring: var(--surface);
+  --glass-surface: var(--surface);
+  --glass-hi: transparent;
+  --glass-edge: transparent;
+  --glass-shadow: transparent;
+  --font-voice: var(--font-ui);
+  background: var(--bg);
+}
+
+.whoop-design [data-whoop-section] {
+  scroll-margin-block-start: 1.5rem;
+}
+
+.whoop-preview .whoop-home {
+  padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+}
+
+.whoop-section-nav {
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+  backdrop-filter: blur(16px);
+  view-transition-name: whoop-demo-navigation;
+  padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.whoop-home,
+.whoop-detail {
+  color: var(--ink);
+}
+.whoop-home {
+  gap: 1.75rem;
+}
+.whoop-snapshot-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 1rem;
+  background: var(--bg);
+  color: var(--ink);
+}
+.whoop-activities {
+  padding: 0.5rem;
+}
+.whoop-activities > * {
+  padding: 0;
+}
+.whoop-activity-icon[data-activity-kind='sleep'] {
+  background: color-mix(in srgb, var(--h-sleep) 50%, var(--bg));
+}
+.whoop-activity-icon[data-activity-kind='workout'] {
+  background: color-mix(in srgb, var(--h-activity) 35%, var(--bg));
+}
+.whoop-insight {
+  border-color: var(--edge);
+}
+.whoop-stress-bands {
+  left: 44px;
+  right: 16px;
+  top: 36px;
+  height: 172px;
+}
+.whoop-stress-events {
+  position: relative;
+  margin-left: 44px;
+  margin-right: 16px;
+  height: 24px;
+}
+.whoop-stress-events > svg {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+.whoop-stress-bands > span {
+  border-block-start: 1px solid var(--whoop-medium);
+  background: color-mix(in srgb, var(--h-activity) 12%, transparent);
+}
+.whoop-stress-bands::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  border-right: 1px dashed var(--edge);
+}
+.whoop-stress-bands::before {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.whoop-session-art {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--s1) 32%, var(--axis)), var(--surface) 80%);
+}
+.whoop-session-art::before {
+  content: '';
+  position: absolute;
+  inset: 20% -25% 0;
+  background: linear-gradient(135deg, var(--edge), var(--surface));
+  clip-path: polygon(0 100%, 40% 15%, 62% 55%, 80% 30%, 100% 100%);
+  opacity: 0.35;
+}
+.whoop-session-art[data-scene='1'] {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--warning) 30%, var(--axis)), var(--surface) 80%);
+}
+::view-transition-group(whoop-demo-navigation) {
+  animation: none;
+}
+::view-transition-old(whoop-demo-navigation) {
+  display: none;
+}
+::view-transition-new(whoop-demo-navigation) {
+  animation: none;
+  height: 100%;
+}
+
+.whoop-status {
+  color: var(--h-activity);
+}
+
+.whoop-activity-icon {
+  color: var(--ink);
+}
+
+.whoop-healthspan,
+.whoop-sleep-contributors,
+.whoop-sleep-insight {
+  background-image: none;
+}
+
+.whoop-sleep {
+  background: var(--bg);
+}
+
+.whoop-sleep-quality > span {
+  background: var(--line);
+}
+.whoop-sleep-quality[data-quality='poor'] > :nth-child(1),
+.whoop-sleep-key[data-quality='poor'] {
+  background: var(--warning);
+}
+.whoop-sleep-quality[data-quality='sufficient'] > :nth-child(2),
+.whoop-sleep-key[data-quality='sufficient'] {
+  background: var(--ink-2);
+}
+.whoop-sleep-quality[data-quality='optimal'] > :nth-child(3),
+.whoop-sleep-key[data-quality='optimal'] {
+  background: var(--success);
+}
+
+.whoop-sleep-insight {
+  border-color: color-mix(in srgb, var(--h-sleep) 70%, var(--ring));
+}
+
+@keyframes whoop-forward-in {
+  from { transform: translateX(calc(100% * var(--whoop-direction, 1))); }
+  to { transform: translateX(0); }
+}
+@keyframes whoop-forward-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-25% * var(--whoop-direction, 1))); }
+}
+@keyframes whoop-back-in {
+  from { transform: translateX(calc(-25% * var(--whoop-direction, 1))); }
+  to { transform: translateX(0); }
+}
+@keyframes whoop-back-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100% * var(--whoop-direction, 1))); }
+}
+@keyframes whoop-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+::view-transition-new(.whoop-forward) { animation: whoop-forward-in 300ms ease-out both; }
+::view-transition-old(.whoop-forward) { animation: whoop-forward-out 300ms ease-out both; }
+::view-transition-new(.whoop-back) { animation: whoop-back-in 300ms ease-out both; }
+::view-transition-old(.whoop-back) { animation: whoop-back-out 300ms ease-out both; }
+::view-transition-new(.whoop-reveal) { animation: whoop-reveal 200ms ease-out both; }
+::view-transition-old(.whoop-still) { animation: none; }
+::view-transition-group(.whoop-shared) { animation-duration: 300ms; }
+
+:root[dir='rtl']::view-transition-new(.whoop-forward),
+:root[dir='rtl']::view-transition-old(.whoop-forward),
+:root[dir='rtl']::view-transition-new(.whoop-back),
+:root[dir='rtl']::view-transition-old(.whoop-back) { --whoop-direction: -1; }
+
+html:active-view-transition-type(whoop-forward)::view-transition-old(root),
+html:active-view-transition-type(whoop-forward)::view-transition-new(root),
+html:active-view-transition-type(whoop-back)::view-transition-old(root),
+html:active-view-transition-type(whoop-back)::view-transition-new(root),
+html:active-view-transition-type(whoop-lateral)::view-transition-old(root),
+html:active-view-transition-type(whoop-lateral)::view-transition-new(root) { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.whoop-shared),
+  ::view-transition-new(.whoop-shared),
+  ::view-transition-old(.whoop-shared),
+  ::view-transition-new(.whoop-forward),
+  ::view-transition-old(.whoop-forward),
+  ::view-transition-new(.whoop-back),
+  ::view-transition-old(.whoop-back),
+  ::view-transition-new(.whoop-reveal) {
+    animation-duration: 0s !important;
+  }
+}

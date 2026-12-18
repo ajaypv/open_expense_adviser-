@@ -1,3 +1,107 @@
+.health-overview {
+  --health-sleep: #A75D33;
+  --health-recovery: #2E947F;
+  --health-strain: #2168C1;
+  --health-reference-card: light-dark(var(--surface), #181818);
+  --health-reference-badge: color-mix(in srgb, var(--health-reference-card) 85%, var(--ink));
+}
+
+.health-overview :is(.health-reference-card, .bg-surface, [data-slot='card']) {
+  background: var(--health-reference-card);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.health-overview .health-reference-card:hover {
+  background: color-mix(in srgb, var(--health-reference-card) 97%, var(--ink));
+}
+
+.health-overview .health-reference-badge {
+  background: var(--health-reference-badge);
+}
+
+dialog.page.health-pillar {
+  --h-sleep: var(--health-sleep);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.health-pillar-header {
+  padding-block-start: max(0.75rem, env(safe-area-inset-top));
+}
+
+.health-pillar-scroll {
+  padding-block-end: max(2rem, env(safe-area-inset-bottom));
+  scrollbar-gutter: stable;
+}
+
+.health-timeline-events {
+  margin-inline-start: 44px;
+  margin-inline-end: 1rem;
+}
+
+.health-monitor-breathing {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--health-recovery) 24%, var(--health-reference-card)), var(--health-reference-card) 80%);
+}
+
+.health-monitor-breathing::before {
+  content: '';
+  position: absolute;
+  inset: 20% -25% 0;
+  background: linear-gradient(135deg, var(--line), var(--health-reference-card));
+  clip-path: polygon(0 100%, 40% 15%, 62% 55%, 80% 30%, 100% 100%);
+  opacity: 0.35;
+}
+
+.health-pillar button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-border-focus-ring, var(--ink));
+}
+
+@keyframes health-pillar-forward-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+@keyframes health-pillar-forward-out {
+  from { transform: none; }
+  to { transform: translateX(-25%); }
+}
+
+@keyframes health-pillar-back-in {
+  from { transform: translateX(-25%); }
+  to { transform: none; }
+}
+
+@keyframes health-pillar-back-out {
+  from { transform: none; }
+  to { transform: translateX(100%); }
+}
+
+::view-transition-new(.health-pillar-forward) { animation: health-pillar-forward-in 300ms ease-out both; }
+::view-transition-old(.health-pillar-forward) { animation: health-pillar-forward-out 300ms ease-out both; }
+::view-transition-new(.health-pillar-back) { animation: health-pillar-back-in 300ms ease-out both; }
+::view-transition-old(.health-pillar-back) { animation: health-pillar-back-out 300ms ease-out both; }
+::view-transition-group(health-pillar-header) { animation: none; }
+::view-transition-old(health-pillar-header) { display: none; }
+::view-transition-new(health-pillar-header) { animation: none; }
+
+:root:active-view-transition-type(health-pillar-forward)::view-transition-old(root),
+:root:active-view-transition-type(health-pillar-forward)::view-transition-new(root),
+:root:active-view-transition-type(health-pillar-back)::view-transition-old(root),
+:root:active-view-transition-type(health-pillar-back)::view-transition-new(root) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(.health-pillar-forward),
+  ::view-transition-old(.health-pillar-forward),
+  ::view-transition-new(.health-pillar-back),
+  ::view-transition-old(.health-pillar-back) {
+    animation-duration: 0s !important;
+  }
+}
+
 .health-overview-gauge > button {
   padding: clamp(0.625rem, 3vw, 1rem);
 }

@@ -1,180 +1,292 @@
-import type { CSSProperties, ReactNode } from 'react'
-import { typicalRange } from '../../../data/baseline'
+import { addTransitionType, startTransition, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition } from 'react'
+import { MotionConfig, motion, useReducedMotion } from 'motion/react'
+import { RiArrowLeftSLine, RiArrowRightLine, RiArrowRightSLine, RiCheckLine, RiFootprintLine, RiHeartPulseLine, RiInformationLine, RiLungsLine, RiMoonLine, RiTimeLine } from '@remixicon/react'
+import { BarChart, BarChartPlot, BarChartTooltip } from '@/components/charts/bar-chart'
+import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
+import { DirectionProvider } from '@/components/foundations/direction/direction'
+import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
+import { Button } from '@/components/motion/button/base'
+import { Card } from '@/components/ui/card'
+import { pushBackEntry } from '@/ui/backStack'
+import { Dialog } from '@/ui/Dialog'
+import { dayKey, time } from '../../../core/util'
+import type { TabId } from '../../../core/store'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, recoveryAdvice, recoveryLabel, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
-import { currentWalking, stepGoal } from '../../../data/walking'
-import type { TabId } from '../../../core/store'
-import { InfoButton, PBar, Spark } from '../../kit'
+import { STRAIN_WORDS } from '../../../data/performance'
+import { vitals } from '../../../data/vitals'
+import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
-import { HButton, HSheet } from '../../ui'
+import { ReferenceGauge } from '../../kit/ReferenceGauge'
+import { HSheet } from '../../ui'
+import { Hypnogram } from '../sleep/Hypnogram'
+import { SleepHeart } from '../sleep/SleepHeart'
+import { stepsOn } from './homeData'
 
 export type DeepKind = 'sleep' | 'recovery' | 'activity'
 
-const DAYS = 14
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="rounded-3xl bg-surface p-4 shadow-[0_0_0_1px_var(--ring)]">
-      <h3 className="font-semibold text-ink">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
-function Trend({ title, values, label, fmt, tone }: { title: string; values: (number | null)[]; label: string; fmt: (v: number) => string; tone: string }) {
-  const recent = values.slice(-DAYS)
-  const have = recent.filter((v): v is number => v !== null)
-  const band = typicalRange(values)
-  if (have.length < 2) {
-    return (
-      <Block title={title}>
-        <p className="mt-1 text-[0.9375rem] text-ink-2">Not enough days yet to draw a line.</p>
-      </Block>
-    )
-  }
-  const avg = have.reduce((a, b) => a + b, 0) / have.length
-  return (
-    <Block title={title}>
-      <Spark values={recent} label={label} band={band} tone={tone} />
-      <p className="mt-2 text-[0.9375rem] text-ink-2">{`Average ${fmt(avg)} over ${have.length} days${band ? `. Your usual range is ${fmt(band.lo)} to ${fmt(band.hi)}.` : '.'}`}</p>
-    </Block>
-  )
-}
-
-function Parts({ rows }: { rows: { name: string; text: string; pct: number }[] }) {
-  return (
-    <Block title="What it is made of">
-      <ul className="mt-3 grid gap-3.5">
-        {rows.map((r) => (
-          <li key={r.name}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.9375rem]">
-              <b className="font-semibold text-ink">{r.name}</b>
-              <span className="text-right text-ink-2">{r.text}</span>
-            </div>
-            <PBar pct={Math.max(3, Math.min(100, Math.round(r.pct)))} label={`${r.name}, ${Math.round(r.pct)} out of 100`} tone="var(--c)" />
-          </li>
-        ))}
-      </ul>
-    </Block>
-  )
-}
-
-interface View {
+interface History {
+  id: string
   title: string
-  big: string
-  label: string
-  note: string
-  blocks: ReactNode[]
-  tab: TabId
-  info?: 'sleepScore' | 'recovery'
-  tone: string
+  unit: string
+  days: string[]
+  values: (number | null)[]
+  color: string
+  format: (value: number) => string
+  bars?: boolean
+  max?: number
+  currentOnly?: boolean
 }
 
-/** What is behind a gauge, read from the data the app already has. */
-function deepView(kind: DeepKind, d: AppData): View {
-  const t = d.insights?.trends
-  if (kind === 'sleep') {
-    const s = d.insights?.sleep
-    const night = d.sleep[0]
-    const blocks: ReactNode[] = []
-    if (s) blocks.push(<Parts key="parts" rows={s.parts.map((p) => ({ name: p.name, text: p.text, pct: (p.points / p.of) * 100 }))} />)
-    if (t) blocks.push(<Trend key="trend" title="Last 14 nights" values={t.sleep} label="Time asleep, last 14 nights" fmt={(v) => fmtMinutes(v)} tone="var(--h-sleep)" />)
-    if (s) {
-      const bits: string[] = []
-      if (s.avg7 !== null) bits.push(`7-night average ${fmtMinutes(s.avg7)}`)
-      bits.push(s.debt7 > 0 ? `${fmtMinutes(s.debt7)} short in total of ${fmtMinutes(SLEEP_TARGET)} a night` : 'No sleep debt this week')
-      if (s.bedtime) bits.push(`Usual bedtime ${s.bedtime.avg}`)
-      blocks.push(
-        <Block key="week" title="This week">
-          <p className="mt-1 text-[0.9375rem] text-ink-2">{`${bits.join('. ')}.`}</p>
-        </Block>,
-      )
-    }
-    return {
-      title: 'Sleep',
-      big: s ? String(s.score) : night ? fmtMinutes(night.asleepMinutes) : '–',
-      label: s ? sleepLabel(s.score) : night ? 'asleep last night' : 'No sleep yet',
-      note: 'An estimate from your sleep sessions. It is not a device score.',
-      blocks,
-      tab: 'sleep',
-      info: 'sleepScore',
-      tone: 'var(--h-sleep)',
-    }
-  }
-  if (kind === 'recovery') {
-    const r = d.insights?.recovery
-    const blocks: ReactNode[] = []
-    if (r) blocks.push(<Parts key="parts" rows={r.parts.map((p) => ({ name: p.name, text: p.text, pct: p.score }))} />)
-    if (t) {
-      blocks.push(<Trend key="rhr" title="Resting heart rate" values={t.resting} label="Resting heart rate, last 14 days" fmt={(v) => `${Math.round(v)} bpm`} tone="var(--h-heart)" />)
-      blocks.push(<Trend key="hrv" title="Heart rate variability" values={t.hrv} label="Heart rate variability, last 14 days" fmt={(v) => `${Math.round(v)} ms`} tone="var(--h-heart)" />)
-    }
-    return {
-      title: 'Recovery',
-      big: r ? String(r.score) : '–',
-      label: r ? `${recoveryLabel(r.score)}. ${recoveryAdvice(r.score)}` : 'Calibrating. It needs a few days of sleep and heart rate.',
-      note: 'An estimate from sleep, resting heart rate and stress. It is not medical advice.',
-      blocks,
-      tab: 'heart',
-      info: 'recovery',
-      tone: 'var(--h-body)',
-    }
-  }
-  const steps = d.byId.get('steps')?.today ?? null
-  const goal = stepGoal()
-  const days = currentWalking()?.days ?? []
-  const last = days.slice(-DAYS).filter((x) => x.steps !== null)
-  const met = last.filter((x) => (x.steps ?? 0) >= goal).length
-  const blocks: ReactNode[] = [<Trend key="steps" title="Steps, last 14 days" values={days.map((x) => x.steps)} label="Steps, last 14 days" fmt={(v) => Math.round(v).toLocaleString()} tone="var(--h-activity)" />]
-  if (last.length) {
-    blocks.push(
-      <Block key="goal" title="Your goal">
-        <p className="mt-1 text-[0.9375rem] text-ink-2">{`You reached ${goal.toLocaleString()} steps on ${met} of the last ${last.length} days.`}</p>
-      </Block>,
-    )
-  }
-  return {
-    title: 'Activity',
-    big: steps !== null ? Math.round(steps).toLocaleString() : '–',
-    label: steps !== null ? `steps today, ${Math.round((steps / goal) * 100)}% of ${goal.toLocaleString()}` : 'No steps yet today',
-    note: 'Steps come from your watch or phone through Health Connect.',
-    blocks,
-    tab: 'activity',
-    tone: 'var(--h-activity)',
-  }
+interface ReadingRow {
+  title: string
+  value: string
+  comparison: string
+  description: string
+  Icon: typeof RiMoonLine
+  history?: History
 }
 
-/**
- * The page behind a ring on Home: what the number is made of, how the last two weeks looked next to your usual range, and a way into
- * the full section. Mount it only while it should be open (as the sheets are).
- */
+type Panel = { kind: 'overview' } | { kind: 'session' } | { kind: 'trend'; history: History }
+const CARD = 'health-reference-card gap-0 rounded-3xl border border-border-button-default p-4'
+const integer = (value: number) => Math.round(value).toLocaleString()
+const decimal = (value: number) => value.toFixed(1)
+const qualities = ['Poor', 'Fair', 'Good'] as const
+const qualityColors = ['var(--health-sleep)', 'var(--ink-2)', 'var(--health-recovery)']
+const dateLabel = (day: string) => {
+  const date = new Date(`${day}T12:00:00`)
+  return `${date.toLocaleDateString([], { weekday: 'short' })}\n${date.getDate()}`
+}
+
+function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: () => void }) {
+  const history = onOpen ? { ...source, days: source.days.slice(-7), values: source.values.slice(-7) } : source
+  const categories = history.days.map((day) => history.days.length <= 7 ? dateLabel(day) : new Date(`${day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }))
+  const available = history.values.some((value) => value !== null)
+  const readouts = history.values.length <= 7 && history.unit !== 'h / min'
+  const heading = <span className="text-start text-body-2-medium text-text-primary">{history.title} <span className="text-caption-1-regular text-text-secondary">({history.unit})</span></span>
+  return (
+    <Card className={CARD}>
+      {onOpen ? (
+        <Button data-pillar-focus={history.id} variant="ghost" onClick={onOpen} className="mb-4 min-h-11 w-full justify-between gap-2 px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+          {heading}<RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+        </Button>
+      ) : <h2 className="mb-4">{heading}</h2>}
+      {!available ? <p className="text-body-2-regular text-text-secondary">No readings available for this period.</p> : history.bars ? (
+        <BarChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} max={history.max} formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
+          <BarChartPlot height={180} showGrid={false} showValueAxis={false} showValues={readouts} barSize={5} /><BarChartTooltip />
+        </BarChart>
+      ) : (
+        <LineChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} variant="area" curve="linear" formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
+          <LineChartPlot height={170} showGrid={false} showValueAxis={false} showPointValues={readouts} fadeEdges={false} /><LineChartTooltip />
+        </LineChart>
+      )}
+      <p className="mt-3 text-caption-2-regular text-text-secondary">{history.currentOnly ? 'Only the current estimate is available. Earlier scores are not stored and are left empty.' : 'Gaps mean no recorded reading.'}</p>
+    </Card>
+  )
+}
+
+/** Full-screen pillar pages share the demo's visual language, never its fixtures. */
 export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppData; onClose: () => void }) {
   const { setTab } = useHealthUi()
-  const v = deepView(kind, data)
+  const [pages, setPages] = useState<Panel[]>([{ kind: 'overview' }])
+  const [info, setInfo] = useState<ReadingRow | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const positions = useRef<number[]>([])
+  const focusIds = useRef<(string | null)[]>([])
+  const leftOverview = useRef(false)
+  const fade = useScrollFade()
+  const titleId = useId()
+  const reduce = useReducedMotion()
+  const pop = useCallback(() => startTransition(() => {
+    addTransitionType('health-pillar-back')
+    setPages((current) => current.length > 1 ? current.slice(0, -1) : current)
+  }), [])
+  const panel = pages[pages.length - 1]
+  const depth = pages.length
+  const night = data.sleep[0]
+  const sleep = data.insights?.sleep
+  const recovery = data.insights?.recovery
+  const strain = data.insights?.strain
+  const trends = data.insights?.trends
+  const steps = data.byId.get('steps')?.today ?? null
+  const goal = stepGoal()
+  const title = kind === 'sleep' ? 'Sleep' : kind === 'recovery' ? 'Recovery' : strain ? 'Strain' : 'Activity'
+  const color = kind === 'sleep' ? 'var(--health-sleep)' : kind === 'recovery' ? 'var(--health-recovery)' : 'var(--health-strain)'
+  const value = kind === 'sleep' ? sleep?.score ?? night?.asleepMinutes ?? null : kind === 'recovery' ? recovery?.score ?? null : strain?.strain ?? steps
+  const max = kind === 'sleep' ? sleep ? 100 : SLEEP_TARGET : kind === 'recovery' ? 100 : strain ? 21 : goal
+  const format = kind === 'sleep' && !sleep ? fmtMinutes : kind === 'activity' && !strain ? integer : kind === 'activity' ? decimal : (n: number) => `${Math.round(n)}%`
+  const label = kind === 'sleep' ? sleep ? sleepLabel(sleep.score) : night ? 'Asleep last night' : 'No sleep yet' : kind === 'recovery' ? recovery ? recoveryLabel(recovery.score) : 'Calibrating' : strain ? `${STRAIN_WORDS[strain.zone]} strain, out of 21` : steps !== null ? `${Math.round(steps / goal * 100)}% of your step goal` : 'No steps yet today'
+  const note = kind === 'sleep' ? 'An estimate from your sleep sessions, not a score supplied by your watch.' : kind === 'recovery' ? 'Estimated from your available sleep, heart and stress readings. Not a medical assessment.' : strain ? `A local estimate from ${strain.source === 'heart' ? 'heart-rate load' : 'steps and active calories'}, not a WHOOP device score. Steps are shown separately.` : 'Steps from your watch or phone through Health Connect.'
+  const sectionTab: TabId = kind === 'sleep' ? 'sleep' : kind === 'recovery' ? 'heart' : 'activity'
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(data.now)
+    date.setDate(date.getDate() - (13 - index))
+    return dayKey(date)
+  })
+  const history = (id: string, name: string, unit: string, values: (number | null)[], formatValue = integer): History => ({
+    id, title: name, unit, days: trends?.days.slice(-values.length) ?? [], values, color, format: formatValue,
+  })
+  const sleepHistory: History = history('sleep-duration', 'Time asleep', 'h / min', trends?.sleep ?? [], fmtMinutes)
+  const stepHistory: History = { id: 'steps', title: 'Steps', unit: 'steps', days, values: days.map((day) => stepsOn(data, new Date(`${day}T12:00:00`), data.now)), color, format: integer, bars: true }
+  const scoreDay = kind === 'sleep' && night ? dayKey(night.end) : dayKey(data.now)
+  const scoreHistory: History = { id: 'score', title: kind === 'sleep' ? sleep ? 'Sleep performance' : 'Time asleep' : title, unit: kind === 'sleep' ? sleep ? '%' : 'h / min' : kind === 'recovery' ? '%' : strain ? '/ 21' : 'steps', days, values: days.map((day) => day === scoreDay ? value : null), color, format, max: kind === 'recovery' || (kind === 'sleep' && sleep) || (kind === 'activity' && strain) ? max : undefined, bars: true, currentOnly: true }
+  const vitalRows: ReadingRow[] = vitals(data).filter((vital) => vital.id !== 'spo2').map((vital) => ({
+    title: vital.label,
+    value: `${vital.digits ? vital.value.toFixed(vital.digits) : integer(vital.value)} ${vital.unit}`,
+    comparison: vital.range ? `Usual ${vital.range.lo.toFixed(vital.digits)} - ${vital.range.hi.toFixed(vital.digits)} ${vital.unit}` : 'Learning your usual range',
+    description: 'Latest available daily reading, compared with your personal range when enough earlier readings exist. It can differ from an individual sensor sample.',
+    Icon: vital.id === 'breathing' ? RiLungsLine : RiHeartPulseLine,
+    history: history(vital.id, vital.label, vital.unit, vital.series, vital.digits ? decimal : integer),
+  }))
+  const previousDay = days[days.length - 2]
+  const previousSteps = data.byId.get('steps')?.daily?.find((day) => day.date === previousDay)?.value
+  const stepRow: ReadingRow = { title: 'Steps', value: steps !== null ? integer(steps) : '--', comparison: previousSteps !== undefined ? `${integer(previousSteps)} yesterday` : `${integer(goal)} step goal`, description: 'Today’s recorded steps, separate from the local Strain estimate.', Icon: RiFootprintLine, history: stepHistory }
+  const energy = data.byId.get('totalCalories')?.today ?? data.byId.get('calories')?.today
+  const energyRow: ReadingRow = { title: data.byId.get('totalCalories')?.today !== undefined ? 'Total energy' : 'Active energy', value: energy !== undefined ? `${integer(energy)} kcal` : '--', comparison: 'Today', description: 'Energy supplied by your connected health source, not a proprietary Strain measurement.', Icon: RiHeartPulseLine }
+  const sleepRow: ReadingRow = { title: 'Sleep duration', value: night ? fmtMinutes(night.asleepMinutes) : '--', comparison: night ? `Ended ${new Date(night.end).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : 'No sleep record yet', description: 'Recorded time asleep. Sleep duration is not the same measure as Sleep Performance.', Icon: RiMoonLine, history: sleepHistory }
+  const rows = kind === 'recovery' ? [stepRow, ...vitalRows, sleepRow] : [stepRow, energyRow]
+  const histories = kind === 'sleep' ? sleep ? [scoreHistory, sleepHistory] : [sleepHistory] : kind === 'recovery' ? [scoreHistory, ...vitalRows.flatMap((row) => row.history ? [row.history] : []), sleepHistory] : strain ? [scoreHistory, stepHistory] : [stepHistory]
+  const pageTitle = panel.kind === 'trend' ? panel.history.title : panel.kind === 'session' ? 'Sleep details' : title
+
+  const navigate = (next: Panel) => {
+    positions.current[depth - 1] = scroller.current?.scrollTop ?? 0
+    focusIds.current[depth - 1] = document.activeElement?.getAttribute('data-pillar-focus') ?? null
+    positions.current[depth] = 0
+    focusIds.current[depth] = null
+    leftOverview.current = true
+    startTransition(() => {
+      addTransitionType('health-pillar-forward')
+      setPages((current) => [...current, next])
+    })
+  }
+  const back = () => depth > 1 ? pop() : onClose()
+
+  useEffect(() => depth > 1 ? pushBackEntry(pop) : undefined, [depth, pop])
+  useLayoutEffect(() => {
+    if (!scroller.current) return
+    scroller.current.scrollTop = positions.current[depth - 1] ?? 0
+    fade.reset()
+    const focusId = focusIds.current[depth - 1]
+    const target = focusId ? scroller.current.querySelector<HTMLElement>(`[data-pillar-focus="${CSS.escape(focusId)}"]`) : null
+    ;(target ?? heading.current)?.focus({ preventScroll: true })
+  }, [depth, fade.reset])
+
+  const openSection = () => { onClose(); setTab(sectionTab) }
+  const showAbout = () => setInfo({
+    title: `About ${title}`,
+    value: value !== null ? format(value) : 'Not available',
+    comparison: label,
+    description: `${note} ${kind === 'recovery' ? recovery?.parts.map((part) => `${part.name}: ${part.text}.`).join(' ') ?? 'A few days of sleep and heart readings are needed.' : kind === 'sleep' ? 'High sleep stress is not supplied by Health Connect and is not included in this app’s Sleep score.' : 'The scale and calculations belong to this app, not WHOOP.'}`,
+    Icon: RiInformationLine,
+  })
+
   return (
-    <HSheet open onClose={onClose} title={v.title} variant="page">
-      <div style={{ '--c': v.tone } as CSSProperties} className="grid gap-3">
-        <div>
-          <b className="num block text-5xl leading-none tracking-tight text-ink">{v.big}</b>
-          <span className="mt-1.5 flex items-start gap-1 text-ink-2">
-            {v.label}
-            {v.info && <InfoButton info={v.info} />}
-          </span>
-        </div>
-        {v.blocks}
-        <p className="text-sm text-ink-2">{v.note}</p>
-        <div>
-          <HButton
-            onClick={() => {
-              onClose()
-              setTab(v.tab)
-            }}
-          >
-            {`Open ${v.title}`}
-          </HButton>
-        </div>
-      </div>
-    </HSheet>
+    <DirectionProvider locale="en-US">
+      <MotionConfig reducedMotion="user">
+        <Dialog open onClose={onClose} labelledBy={titleId} variant="page" className="health-overview health-pillar ai-scope">
+          <div dir="ltr" className="mx-auto flex h-full w-full max-w-xl flex-col" onKeyDown={(event) => {
+            if (event.key === 'Escape' && depth > 1 && !info) { event.preventDefault(); pop() }
+          }}>
+            <header style={{ viewTransitionName: 'health-pillar-header' }} className="health-pillar-header flex shrink-0 items-center justify-between gap-2 px-4 pb-2">
+              <Button variant="ghost" size="icon" aria-label={depth > 1 ? `Back to ${title}` : 'Back to Health Home'} onClick={back} className="size-11 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"><RiArrowLeftSLine aria-hidden="true" className="size-5 rtl:rotate-180" /></Button>
+              <div className="min-w-0 text-center">
+                <h1 id={titleId} ref={heading} tabIndex={-1} className="text-body-semibold text-text-primary outline-none">{pageTitle}</h1>
+                <p className="text-caption-2-regular text-text-secondary">{new Date(kind === 'sleep' && night ? night.end : data.now).toLocaleDateString([], { weekday: 'short', month: 'long', day: 'numeric' })}</p>
+              </div>
+              <Button variant="ghost" size="icon" aria-label={`About ${title}`} onClick={showAbout} className="size-11 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"><RiInformationLine aria-hidden="true" className="size-5" /></Button>
+            </header>
+            <div className="relative min-h-0 flex-1">
+              <ViewTransition key={depth} default="none"
+                enter={{ 'health-pillar-forward': 'health-pillar-forward', 'health-pillar-back': 'health-pillar-back', default: 'none' }}
+                exit={{ 'health-pillar-forward': 'health-pillar-forward', 'health-pillar-back': 'health-pillar-back', default: 'none' }}>
+              <div ref={scroller} onScroll={fade.onScroll} tabIndex={0} aria-label={`${pageTitle} content`} className="health-pillar-scroll flex h-full flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus-ring">
+                {panel.kind === 'trend' ? <HistoryCard history={panel.history} /> : panel.kind === 'session' && night ? (
+                  <>
+                    <Card className={CARD}>
+                      <h2 className="text-title-2-semibold text-text-primary">{fmtMinutes(night.asleepMinutes)} asleep</h2>
+                      <p className="mt-2 text-body-regular text-text-primary">{time(night.start)} - {time(night.end)}</p>
+                      <p className="mt-1 text-body-2-regular text-text-secondary">{fmtMinutes(night.totalMinutes)} in bed{night.source ? ` · ${night.source}` : ''}</p>
+                    </Card>
+                    <Card className={CARD}><h2 className="text-body-semibold text-text-primary">Sleep stages</h2><Hypnogram session={night} /></Card>
+                    <Card className={CARD}>
+                      <h2 className="mb-3 text-body-semibold text-text-primary">Time in each stage</h2>
+                      <dl className="flex flex-col gap-3">{[['deep', 'Deep'], ['rem', 'REM'], ['light', 'Light'], ['awake', 'Awake']].map(([stage, name]) => <div key={stage} className="flex justify-between gap-3 text-body-2-regular"><dt className="text-text-secondary">{name}</dt><dd className="text-text-primary">{night.stages[stage] !== undefined ? fmtMinutes(night.stages[stage]) : 'Not recorded'}</dd></div>)}</dl>
+                    </Card>
+                    <Card className={CARD}><SleepHeart session={night} /></Card>
+                    <Button data-pillar-focus="session-history" variant="secondary" onClick={() => navigate({ kind: 'trend', history: sleepHistory })} className="min-h-11"><span className="text-body-2-medium">See sleep history</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>
+                  </>
+                ) : (
+                  <>
+                    <section aria-label={`${title} score`} className="flex flex-col items-center gap-3 py-2">
+                      <ReferenceGauge value={value ?? 0} max={max} color={color} label={kind === 'sleep' && sleep ? 'Sleep performance' : title} missing={value === null} formatValue={format} replay={!leftOverview.current} />
+                      {kind === 'sleep' && sleep && <span aria-hidden="true" className="flex gap-1">{qualities.map((quality, index) => <i key={quality} className="h-1 w-3 rounded-sm" style={{ background: quality === label ? qualityColors[index] : 'var(--line)' }} />)}</span>}
+                      <p className="text-center text-body-2-medium text-text-primary">{label}</p>
+                      {kind === 'recovery' && recovery && <p className="max-w-sm text-center text-caption-1-regular text-text-secondary">{recoveryAdvice(recovery.score)}</p>}
+                    </section>
+                    {kind === 'sleep' ? (
+                      <>
+                        <Card className={CARD}>
+                          <section aria-label="Sleep contributors">
+                            <h2 className="sr-only">Sleep contributors</h2>
+                            <div className="divide-y divide-separator-border">
+                              {(sleep?.parts ?? []).map((part) => {
+                                const percent = part.of > 0 ? Math.round(part.points / part.of * 100) : null
+                                const name = part.name === 'Sufficiency' ? 'Hours vs. needed' : part.name === 'Consistency' ? 'Sleep consistency' : part.name === 'Efficiency' ? 'Sleep efficiency' : part.name
+                                const Icon = part.name.toLowerCase().includes('consisten') ? RiTimeLine : part.name.toLowerCase().includes('efficien') ? RiCheckLine : RiMoonLine
+                                return <Button key={part.name} variant="ghost" onClick={() => setInfo({ title: name, value: percent !== null ? `${percent}%` : '--', comparison: part.text, description: 'A contributor to this app’s local Sleep Performance estimate, not a score imported from WHOOP.', Icon })} className="h-auto min-h-20 w-full justify-start gap-3 rounded-xl px-0 py-3 text-start">
+                                  <Icon aria-hidden="true" className="size-5 shrink-0" /><span className="min-w-0 flex-1"><span className="block text-body-2-medium text-text-primary">{name}</span><span className="block text-caption-2-regular text-text-secondary">{part.text}</span></span><span className="text-headline-semibold text-text-primary">{percent !== null ? `${percent}%` : '--'}</span><RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                                </Button>
+                              })}
+                              {!sleep && <p className="py-3 text-body-2-regular text-text-secondary">No Sleep Performance breakdown available yet.</p>}
+                              <Button variant="ghost" onClick={showAbout} className="h-auto min-h-16 w-full justify-between gap-3 rounded-xl px-0 py-3 text-start"><span className="text-body-2-medium text-text-primary">High sleep stress</span><span className="text-caption-1-regular text-text-secondary">Unavailable</span><RiInformationLine aria-hidden="true" className="size-4 shrink-0" /></Button>
+                            </div>
+                            <div className="mt-2 flex flex-wrap justify-center gap-4 rounded-xl bg-background-secondary-default px-3 py-3">{qualities.map((quality, index) => <span key={quality} className="flex items-center gap-2 text-caption-1-medium text-text-secondary"><i aria-hidden="true" className="h-1 w-3 rounded-sm" style={{ background: qualityColors[index] }} />{quality}</span>)}</div>
+                          </section>
+                        </Card>
+                        <Card className={CARD}>
+                          <p className="text-body-2-medium text-text-primary">{sleep ? `Your latest Sleep Performance is ${sleepLabel(sleep.score).toLowerCase()}. Explore the recording and the contributors behind this estimate.` : 'Connect a source that records sleep to see your night and its contributors.'}</p>
+                          {sleep && <p className="mt-2 text-caption-1-regular text-text-secondary">{sleep.avg7 !== null ? `7-night average ${fmtMinutes(sleep.avg7)}. ` : ''}{sleep.debt7 > 0 ? `${fmtMinutes(sleep.debt7)} short in total of ${fmtMinutes(SLEEP_TARGET)} a night.` : 'No sleep debt this week.'}{sleep.bedtime ? ` Usual bedtime ${sleep.bedtime.avg}.` : ''}</p>}
+                          {night && <Button data-pillar-focus="sleep-insight" variant="ghost" onClick={() => navigate({ kind: 'session' })} className="mt-3 h-auto min-h-11 justify-start gap-2 whitespace-normal px-0"><span className="text-caption-1-semibold uppercase">Dive into my sleep</span><RiArrowRightLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" /></Button>}
+                        </Card>
+                        <section aria-label="Last night's sleep" className="flex flex-col gap-3">
+                          <h2 className="text-headline-semibold text-text-primary">Last night&apos;s sleep</h2>
+                          {night ? <Button data-pillar-focus="sleep-session" variant="secondary" onClick={() => navigate({ kind: 'session' })} className="health-reference-card h-auto min-h-24 justify-between gap-3 whitespace-normal rounded-3xl border-border-button-default p-4 text-start">
+                            <RiMoonLine aria-hidden="true" className="size-6 shrink-0" /><span className="flex min-w-0 flex-1 flex-col gap-1"><span className="text-title-2-semibold text-text-primary">{fmtMinutes(night.asleepMinutes)}</span><span className="text-caption-1-regular text-text-secondary">{time(night.start)} - {time(night.end)}</span><span className="text-caption-1-regular text-text-secondary">{fmtMinutes(sleep?.need.total ?? SLEEP_TARGET)} needed</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
+                          </Button> : <p className="text-body-2-regular text-text-secondary">No sleep record yet.</p>}
+                        </section>
+                      </>
+                    ) : (
+                      <motion.section aria-label={`${title} readings`} className="flex flex-col gap-2" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.4, delay: reduce ? 0 : 0.35 }}>
+                        {rows.map((row) => <Button key={row.title} variant="secondary" onClick={() => setInfo(row)} className="health-reference-card h-auto min-h-20 w-full justify-start gap-3 rounded-3xl border-border-button-default p-3 text-start">
+                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-background-secondary-default"><row.Icon aria-hidden="true" className="size-5" /></span><span className="flex min-w-0 flex-1 flex-col"><span className="text-caption-1-regular text-text-secondary">{row.title}</span><span className="text-headline-semibold text-text-primary tabular-nums">{row.value}</span><span className="text-caption-2-regular text-text-secondary">{row.comparison}</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
+                        </Button>)}
+                      </motion.section>
+                    )}
+                    <section aria-label="Weekly trends" className="flex flex-col gap-4">
+                      <h2 className="text-body-semibold text-text-primary">Weekly trends</h2>
+                      {histories.map((item) => <HistoryCard key={item.id} history={item} onOpen={() => navigate({ kind: 'trend', history: item })} />)}
+                    </section>
+                    <p className="text-caption-1-regular text-text-secondary">{note}</p>
+                    <Button variant="secondary" onClick={openSection} className="min-h-11"><span className="text-body-2-medium">Open {kind === 'activity' ? 'Activity' : title}</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>
+                  </>
+                )}
+              </div>
+              </ViewTransition>
+              <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />
+            </div>
+          </div>
+          <HSheet open={info !== null} onClose={() => setInfo(null)} title={info?.title ?? 'Metric details'}>
+            {info && <div className="flex flex-col gap-4">
+              <p className="text-title-2-semibold text-text-primary">{info.value}</p>
+              <p className="text-body-2-medium text-text-primary">{info.comparison}</p>
+              <p className="text-body-2-regular text-text-secondary">{info.description}</p>
+              {info.history && <Button variant="secondary" onClick={() => { const selected = info.history; setInfo(null); if (selected) navigate({ kind: 'trend', history: selected }) }} className="min-h-11"><span className="text-body-2-medium">See trends</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>}
+            </div>}
+          </HSheet>
+        </Dialog>
+      </MotionConfig>
+    </DirectionProvider>
   )
 }

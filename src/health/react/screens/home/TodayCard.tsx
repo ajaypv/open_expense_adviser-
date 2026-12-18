@@ -1,32 +1,19 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
-import { CARD } from '@/lib/look'
-import { cn } from '@/lib/utils'
-import { useSeen } from '../../../../ui/motion'
+import { RiArrowRightSLine, RiFireLine } from '@remixicon/react'
+import { Button } from '@/components/motion/button/base'
 import { haptics } from '../../../core/haptics'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
-import { STRAIN_WORDS, recoveryWords, recoveryZone, sleepZone, strainTarget } from '../../../data/performance'
-import { cachedSummary } from '../../../data/summary'
+import { STRAIN_WORDS, recoveryWords, recoveryZone, sleepZone } from '../../../data/performance'
 import { currentWalking, statsFor, stepGoal } from '../../../data/walking'
-import { scoreWord, vitality } from '../../../data/vitality'
-import { HealthIcon } from '../../../ui/HealthIcon'
-import type { IconName } from '../../../ui/icons'
 import { STATUS_TONE } from '../../kit'
-import { useVersion } from '../../kit/useVersion'
-import { BeamStage } from './BeamStage'
+import { ReferenceGauge } from '../../kit/ReferenceGauge'
+import { OverviewSnapshot } from './OverviewSnapshot'
 import type { DeepKind } from './DeepDive'
-import type { ReactNode } from 'react'
 
-const Ball = lazy(() => import('@/components/CrystalizedBall'))
 const tone = (kind: 'good' | 'warn' | 'bad') => STATUS_TONE[kind]
-
-const ROWS: Record<DeepKind, { icon: IconName; title: string }> = {
-  sleep: { icon: 'moon', title: 'Sleep' },
-  recovery: { icon: 'heart', title: 'Recovery' },
-  activity: { icon: 'steps', title: 'Activity' },
-}
+const CHART_COLOR: Record<DeepKind, string> = { sleep: 'var(--health-sleep)', recovery: 'var(--health-recovery)', activity: 'var(--health-strain)' }
+const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
 export interface Reading {
   kind: DeepKind
@@ -35,18 +22,6 @@ export interface Reading {
   pct: number
   color: string
 }
-
-const canDraw = () => {
-  try {
-    const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
-  } catch {
-    return false
-  }
-}
-const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-/** The ball's colour follows the score: green when it is going well, through amber to a warm ember when it is low. */
-const lookFor = (score: number | null) => (score === null ? 'frost' : score >= 70 ? 'aurora' : score >= 55 ? 'solar' : score >= 40 ? 'plasma' : 'ember')
 
 /** Sleep, recovery and activity for today, each as a figure, a word and a share from 0 to 1 (with a colour for how it is going). */
 export function readingsOf(d: AppData): Reading[] {
@@ -74,151 +49,47 @@ export function readingsOf(d: AppData): Reading[] {
   return [sleep, recovery, activity]
 }
 
-/** The strain a person's recovery suits, so the activity row can say how far along the day is. Kept for the row's hint. */
-const hintFor = (d: AppData) => {
-  const rec = d.insights?.recovery
-  const strain = d.insights?.strain
-  if (!rec || !strain) return undefined
-  const [lo, hi] = strainTarget(recoveryZone(rec.score))
-  return `Suits ${lo} to ${hi}`
-}
-
-/** The overall score: the AI's when it has scored the day, otherwise the phone's own blend of sleep, recovery and activity. */
-function useOverall(d: AppData) {
-  useVersion()
-  return useMemo(() => {
-    const ai = cachedSummary()?.summary.score ?? null
-    if (ai !== null) return { score: ai, word: scoreWord(ai) }
-    const v = vitality(d)
-    return { score: v.score, word: v.word }
-  }, [d])
-}
-
-/**
- * The overall score in a small glowing ball (React Bits' CrystalizedBall) on a dark disc, in light and dark themes alike, as the ball is made of
- * light. It is kept calm: a few round dots that loop slowly in small circles, a soft halo and quiet strands, and only a gentle answer to a finger.
- * It stops drawing when it is off screen, and for anyone who asked for less motion.
- */
-function Globe({ score, word }: { score: number | null; word: string }) {
-  const webgl = useMemo(canDraw, [])
-  const still = useMemo(calm, [])
-  const box = useRef<HTMLDivElement>(null)
-  const [onScreen, setOnScreen] = useState(true)
-  useEffect(() => {
-    const el = box.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const watch = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { threshold: 0.05 })
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [])
-  return (
-    <div
-      ref={box}
-      role="img"
-      aria-label={score === null ? 'No overall score yet' : `Overall score ${score}, ${word}`}
-      className="relative size-[8.5rem] shrink-0 overflow-hidden rounded-full bg-[#08110e] shadow-[0_0_0_1px_rgb(255_255_255/0.08),inset_0_0_18px_rgb(0_0_0/0.6)]"
-    >
-      {webgl && (
-        <Suspense fallback={null}>
-          <Ball
-            className="absolute inset-0"
-            preset={lookFor(score)}
-            size={0.94}
-            fill={0.62}
-            strands={5}
-            crackle={0.3}
-            flares={0.35}
-            glow={0.95}
-            sparks={0.2}
-            particleCount={100}
-            motion="orbit"
-            particleShape="round"
-            depth={0.9}
-            sway={0.18}
-            twinkle={0.18}
-            haze={0.75}
-            speed={0.4}
-            dustSpeed={0.4}
-            interactive
-            hoverStrength={0.45}
-            intro
-            paused={still || !onScreen}
-          />
-        </Suspense>
-      )}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-center [text-shadow:0_0_12px_rgba(0,0,0,0.9),0_1px_3px_rgba(0,0,0,0.75)]">
-        <div>
-          <div className="num text-[2.25rem] font-semibold leading-none tracking-tight text-white">{score ?? '–'}</div>
-          <div className="mt-1 text-[0.75rem] font-medium text-white/85">{word}</div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Today, in one card: the overall score in a small ball on the left, and on the right Sleep, Recovery and Activity as short rows, each a figure with
- * a word and a thin bar in the colour of how it is going. The step streak sits in the title row. Tapping a row opens the page behind it.
- */
-export function TodayCard({ data: d, onOpen, lead }: { data: AppData; onOpen: (k: DeepKind) => void; /** Drawn above the card, in the space the beam of light comes down through. */ lead?: ReactNode }) {
-  const [watch, seen] = useSeen(0.3)
-  const overall = useOverall(d)
+/** Three immediately available readings, each opening its existing detail screen. */
+export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const readings = readingsOf(d)
   const walk = currentWalking()
   const run = walk ? statsFor(walk.days, stepGoal()).streak : 0
-  const hint = hintFor(d)
   return (
-    <BeamStage label="Today" lead={lead}>
-      <Card ref={watch as never} className={cn(CARD, 'gap-0')}>
-        <CardContent className="px-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="min-w-0 truncate text-[1.375rem] font-medium leading-tight text-ink">Today</h2>
-            {run > 0 && (
-              <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-[0.8125rem] font-semibold text-ink">
-                <span aria-hidden="true" style={{ color: 'var(--h-nutrition)' }}>
-                  <HealthIcon name="flame" size={14} />
-                </span>
-                {run}-day streak
+    <section aria-label="Today" className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-body-semibold text-text-primary">Today</h2>
+        <time dateTime={d.now.toISOString()} className="rounded-full bg-background-primary-default px-4 py-2 text-caption-1-medium text-text-secondary">{dateLabel.format(d.now)}</time>
+        {run > 0 && <span className="flex items-center gap-1 text-caption-1-medium text-text-secondary"><RiFireLine aria-hidden="true" className="size-4" />{run}<span className="sr-only">-day streak</span></span>}
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {readings.map((r) => {
+          const title = r.kind === 'sleep' ? 'Sleep' : r.kind === 'recovery' ? 'Recovery' : d.insights?.strain ? 'Strain' : 'Activity'
+          const percent = (r.kind === 'sleep' && !!d.insights?.sleep) || (r.kind === 'recovery' && !!d.insights?.recovery)
+          const max = r.kind === 'activity' ? d.insights?.strain ? 21 : stepGoal() : r.kind === 'sleep' && !d.insights?.sleep ? SLEEP_TARGET : 100
+          const format = (value: number) => {
+            if (r.kind === 'sleep' && !d.insights?.sleep) return fmtMinutes(value)
+            if (r.kind === 'activity') return d.insights?.strain ? value.toFixed(1) : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value))
+            return `${Math.round(value)}${percent ? '%' : ''}`
+          }
+          return (
+            <Button
+              key={r.kind}
+              variant="ghost"
+              aria-label={`${title}: ${r.value}, ${r.sub}. See what is behind it.`}
+              onClick={() => { haptics.select(); onOpen(r.kind) }}
+              className="ai-scope h-auto min-w-0 w-full flex-col gap-2 rounded-3xl p-1 text-text-primary hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+            >
+              <span aria-hidden="true" className="block w-full">
+                <ReferenceGauge value={r.pct * max} max={max} color={CHART_COLOR[r.kind]} label={title} compact missing={r.value === '–'} formatValue={format} />
               </span>
-            )}
-          </div>
-          <div className="mt-3 flex items-center gap-4">
-            <Globe score={overall.score} word={overall.word} />
-            <ul className="grid min-w-0 flex-1 gap-1">
-              {readings.map((r) => {
-                const { icon, title } = ROWS[r.kind]
-                return (
-                  <li key={r.kind}>
-                    <button
-                      type="button"
-                      aria-label={`${title}: ${r.value}, ${r.sub}. See what is behind it.`}
-                      onClick={() => {
-                        haptics.select()
-                        onOpen(r.kind)
-                      }}
-                      className="block w-full rounded-xl py-1.5 text-left outline-none focus-visible:bg-surface-2 active:bg-surface-2"
-                    >
-                      <span aria-hidden="true" className="flex items-center gap-2">
-                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-ink">
-                          <HealthIcon name={icon} size={13} />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[0.9375rem] text-ink">{title}</span>
-                        <b className="num shrink-0 text-[0.9375rem] font-semibold text-ink">{r.value}</b>
-                      </span>
-                      <span aria-hidden="true" className="mt-1 flex items-center gap-2">
-                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                          <span className="block h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none" style={{ width: `${seen ? Math.max(3, Math.min(100, r.pct * 100)) : 0}%`, background: r.color }} />
-                        </span>
-                      </span>
-                      <span aria-hidden="true" className="mt-0.5 block truncate text-[0.75rem] text-ink-2">{r.kind === 'activity' && hint ? `${r.sub}. ${hint}` : r.sub}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
-    </BeamStage>
+              <span aria-hidden="true" className="flex items-center gap-1 text-body-2-semibold">{title}<RiArrowRightSLine className="size-3 rtl:rotate-180" /></span>
+              <span aria-hidden="true" className="min-h-8 max-w-full text-caption-2-regular text-text-secondary text-pretty">{r.sub}</span>
+            </Button>
+          )
+        })}
+      </div>
+      <p className="text-caption-2-regular text-text-secondary">Estimates from your connected health data.</p>
+      <OverviewSnapshot data={d} />
+    </section>
   )
 }
