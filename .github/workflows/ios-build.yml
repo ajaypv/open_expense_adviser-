@@ -1,0 +1,75 @@
+name: iOS build
+
+# Runs on the same tags as the Android release (android-v2.49, ...), on a Mac runner, next to the Android job.
+# There is no ios/ folder in git yet, so this makes it with Capacitor each time, builds the app for the iPhone
+# simulator and sends it as a downloadable file on the run. It needs no Apple account.
+# A build you can install on a real iPhone or send to TestFlight needs an Apple Developer account and its signing
+# secrets; see the last step.
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Label for the build, for example android-v2.49'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      # The iOS platform is added here, not saved in package.json, so the Android project and its lockfile stay as they are.
+      - name: Add the iOS platform
+        run: |
+          CAP="$(node -p "require('@capacitor/core/package.json').version")"
+          npm install --no-save "@capacitor/ios@^${CAP%%.*}"
+          npx cap add ios
+
+      - name: Build the web app and copy it in
+        run: |
+          npx vite build
+          npx cap sync ios
+
+      - name: Build for the iPhone simulator
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tail -n 40
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/App.app" \
+            "$RUNNER_TEMP/out/alifebook-${TAG#android-v}-ios-simulator.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alifebook-ios-simulator
+          path: ${{ runner.temp }}/out/*.zip
+          retention-days: 30
+
+      # For a build that installs on a real iPhone, add an Apple Developer account's signing certificate and provisioning
+      # profile as repository secrets, then replace the build step above with an `xcodebuild archive` and `-exportArchive`.
