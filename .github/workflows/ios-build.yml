@@ -8,6 +8,8 @@ name: iOS build
 on:
   push:
     tags: ['android-v*']
+    # A branch with this name builds without making a release (for trying the workflow).
+    branches: ['ios-build-test']
   workflow_dispatch:
     inputs:
       tag:
