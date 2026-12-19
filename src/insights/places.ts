@@ -12,6 +12,10 @@ export interface Spot {
   name: string
   /** The colour of the category that most was spent on there. */
   color: string
+  /** That category's name, for its icon. */
+  categoryName?: string
+  /** The entries that were spent there, so a screen can show exactly those. */
+  ids: number[]
 }
 
 /** Fixes this close (in metres) are the same place: a phone's reading wobbles by a few tens of metres. */
@@ -73,6 +77,8 @@ export function placesIn(expenses: Transaction[], month: MonthKey, categoryById:
         totalMinor,
         name: topName ?? category?.name ?? 'Spending',
         color: category?.color ?? 'var(--other)',
+        categoryName: category?.name,
+        ids: c.items.map((t) => t.id).filter((id): id is number => id !== undefined),
       }
     })
     .sort((a, b) => b.totalMinor - a.totalMinor)

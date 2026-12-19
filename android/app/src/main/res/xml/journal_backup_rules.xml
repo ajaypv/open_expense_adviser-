@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="journal.db" />
+    <exclude domain="database" path="journal.db-wal" />
+    <exclude domain="database" path="journal.db-shm" />
+</full-backup-content>

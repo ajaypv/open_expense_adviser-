@@ -1,0 +1,17 @@
+{
+  "pack": "Mindset",
+  "quotes": [
+    { "id": "mindset-01", "text": "We have two lives, and the second begins when we realize we only have one." },
+    { "id": "mindset-02", "text": "You have power over your mind, not outside events. Realize this, and you will find strength.", "author": "Marcus Aurelius" },
+    { "id": "mindset-03", "text": "Begin where you are. Use what you have. Do what you can." },
+    { "id": "mindset-04", "text": "You do not need to see the whole staircase. Take the first step." },
+    { "id": "mindset-05", "text": "Progress is allowed to be slow. It is not allowed to be skipped." },
+    { "id": "mindset-06", "text": "Be kind to the person you are while you grow into the one you want to be." },
+    { "id": "mindset-07", "text": "Compare yourself to who you were yesterday, not to anyone else." },
+    { "id": "mindset-08", "text": "A hard day does not undo a good month." },
+    { "id": "mindset-09", "text": "The days are long, but the years are short. Spend them well." },
+    { "id": "mindset-10", "text": "You will never regret the walk you took, only the one you skipped." },
+    { "id": "mindset-11", "text": "Treat your health like the long project it is." },
+    { "id": "mindset-12", "text": "Start before you feel ready. Ready arrives on the way." }
+  ]
+}

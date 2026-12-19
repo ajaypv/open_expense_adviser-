@@ -145,11 +145,7 @@ function PayBill({ summary, ledger, today, onDone }: { summary: CardSummary; led
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const owed = summary.owedMinor > 0 ? summary.owedMinor : 0
-  // The account the last payment came from is the likely one for the next.
-  const lastFrom = ledger.txs
-    .filter((t) => t.kind === 'transfer' && t.toAccountId === summary.account.id && t.accountId !== undefined)
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt))[0]?.accountId
-  const fromId = from ?? (lastFrom !== undefined && sources.some((s) => s.id === lastFrom) ? lastFrom : (sources[0]?.id ?? null))
+  const fromId = from ?? sources[0]?.id ?? null
 
   async function pay(e: FormEvent) {
     e.preventDefault()
@@ -181,10 +177,9 @@ function PayBill({ summary, ledger, today, onDone }: { summary: CardSummary; led
   }
 
   return (
-    // Open to begin with while something is owed, so paying it is one step away.
-    <details open={owed > 0} className={`${card} group mt-3`}>
+    <details className={`${card} group mt-3`}>
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 font-medium [&::-webkit-details-marker]:hidden">
-        {owed > 0 ? `Pay the bill, ${formatMoney(owed, ledger.currency)}` : 'Pay the bill'}
+        Pay the bill
         <span className="transition-transform duration-200 group-open:rotate-180">
           <Icon name="chevDown" size={18} />
         </span>

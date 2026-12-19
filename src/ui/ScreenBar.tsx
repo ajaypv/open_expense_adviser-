@@ -1,4 +1,8 @@
 import { Icon } from './Icon'
+import { ProfileBack, ProfileButton } from './profile'
+import { ModeSwitch } from './ModeSwitch'
+import { PlaceChip } from './PlaceChip'
+import { useMoneySky } from './skyPref'
 
 /** The round button at the top right of a screen that opens Settings: the one place Settings is reached from. */
 export function SettingsButton({ onClick }: { onClick: () => void }) {
@@ -29,26 +33,38 @@ export function ReelsButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** The round buttons at the top right of a screen: your year as reels (when there is a year to show), then Settings, which is always last. */
-export function HeaderActions({ onOpenSettings, onOpenReels }: { onOpenSettings?: () => void; onOpenReels?: () => void }) {
-  if (!onOpenSettings && !onOpenReels) return null
+interface ActionProps {
+  onOpenSettings?: () => void
+  onOpenReels?: () => void
+}
+
+/** The top right of a screen: the round button for your year as reels (only Insights has one), then the small Money / Health switch, which is always last. Goals are a section of Home, and Settings is a tab in the bottom bar. */
+export function HeaderActions({ onOpenReels }: ActionProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       {onOpenReels && <ReelsButton onClick={onOpenReels} />}
-      {onOpenSettings && <SettingsButton onClick={onOpenSettings} />}
+      <ModeSwitch />
     </div>
   )
 }
 
 /**
  * The top of Activity and Insights, laid out like the top of Home: the name of the screen on the left in the title face, the round
- * buttons on the right (reels, then Settings). Without a handler (a screen drawn on its own) there is only the title.
+ * buttons on the right (reels, then the Money / Health switch), and the round profile button before the title. Without a handler (a screen drawn on its own) there is only the title.
  */
-export function ScreenBar({ title, onOpenSettings, onOpenReels }: { title: string; onOpenSettings?: () => void; onOpenReels?: () => void }) {
+export function ScreenBar({ title, profile = true, ...actions }: { title: string; /** Whether the round profile button shows at the top left (it does not on the Profile screen itself). */ profile?: boolean } & ActionProps) {
+  const moneySky = useMoneySky()
   return (
     <header className="flex items-center justify-between gap-3 pt-3">
-      <h1 className="type-greeting min-w-0 truncate">{title}</h1>
-      <HeaderActions onOpenSettings={onOpenSettings} onOpenReels={onOpenReels} />
+      <div className="flex min-w-0 items-center gap-3">
+        {/* The profile (and Settings in it) is the round button at the top left, and on the Profile screen itself it is the way back. */}
+        {profile ? <ProfileButton /> : <ProfileBack />}
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="type-greeting truncate">{title}</h1>
+          <PlaceChip on={moneySky} />
+        </div>
+      </div>
+      <HeaderActions {...actions} />
     </header>
   )
 }

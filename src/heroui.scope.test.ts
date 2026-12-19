@@ -9,13 +9,16 @@ const files = (dir: string): string[] =>
     return statSync(p).isDirectory() ? files(p) : [p]
   })
 
-describe('HeroUI is used on the Insights page, and only there', () => {
-  it('is imported by the Insights page and by no other part of the app', () => {
+describe('HeroUI is used on the Insights page and the Health side, and nowhere else', () => {
+  it('is imported by the Insights page and the Health screens, and by no other part of the app', () => {
     const users = files('src')
       .filter((f) => /\.(tsx?|jsx?)$/.test(f) && !/\.test\./.test(f))
       .filter((f) => read(f).includes('@heroui/'))
       .map((f) => f.replace(/\\/g, '/'))
-    expect(users).toEqual(['src/screens/Insights.tsx'])
+    // The Health screens are in src/health/react; every one of them gets HeroUI through the parts in ui.tsx or imports it itself.
+    const outside = users.filter((f) => f !== 'src/screens/Insights.tsx' && !f.startsWith('src/health/react/'))
+    expect(outside).toEqual([])
+    expect(users).toContain('src/screens/Insights.tsx')
   })
 
   const css = read('src/heroui.css')
@@ -30,6 +33,7 @@ describe('HeroUI is used on the Insights page, and only there', () => {
       '@heroui/styles/components/alert.css',
       '@heroui/styles/components/toggle-button.css',
       '@heroui/styles/components/toggle-button-group.css',
+      '@heroui/styles/components/meter.css',
     ])
     expect(read('src/index.css')).not.toMatch(/@import ['"]@heroui\/styles['"]/)
     expect(read('src/index.css')).toContain("@import './heroui.css';")

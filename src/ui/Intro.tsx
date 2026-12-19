@@ -3,34 +3,11 @@ import type { ThemePref } from '../theme/useTheme'
 import { notificationPermission, requestNotificationPermission, schedulePeriodicReminder } from '../reminders/notify'
 import { setReminderPrefs } from '../reminders/store'
 import { AppMark } from './AppMark'
+import { AppParts, OpenSourceNote } from './AppParts'
+import { DisplaySection } from '../screens/settings/DisplaySection'
+import type { PaletteId } from '../theme/palettes'
 import { Dialog } from './Dialog'
 import { Icon, type IconName } from './Icon'
-
-const THEMES: { id: ThemePref; label: string; icon: IconName }[] = [
-  { id: 'light', label: 'Light', icon: 'sun' },
-  { id: 'dark', label: 'Dark', icon: 'moon' },
-  { id: 'system', label: 'System', icon: 'monitor' },
-]
-
-function ThemePicker({ value, onChange }: { value: ThemePref; onChange: (t: ThemePref) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Theme" className="flex gap-0.5 rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring)]">
-      {THEMES.map((th) => (
-        <button
-          key={th.id}
-          type="button"
-          role="radio"
-          aria-checked={value === th.id}
-          onClick={() => onChange(th.id)}
-          className={`flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors motion-reduce:transition-none ${value === th.id ? 'bg-btn text-btn-ink' : 'text-ink-2'}`}
-        >
-          <Icon name={th.icon} size={16} />
-          {th.label}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Notification({ title, body, time, icon }: { title: string; body: string; time: string; icon: IconName }) {
   return (
@@ -39,7 +16,7 @@ function Notification({ title, body, time, icon }: { title: string; body: string
         <Icon name={icon} size={19} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-ink-2">{`Expense Tracker · ${time}`}</span>
+        <span className="block truncate text-sm text-ink-2">{`Alifebook · ${time}`}</span>
         <span className="block truncate font-semibold text-ink">{title}</span>
         <span className="block truncate text-sm text-ink-2">{body}</span>
       </span>
@@ -47,8 +24,8 @@ function Notification({ title, body, time, icon }: { title: string; body: string
   )
 }
 
-export function Intro({ open, onDone, theme, onTheme }: { open: boolean; onDone: () => void; theme?: ThemePref; onTheme?: (t: ThemePref) => void }) {
-  const [step, setStep] = useState<'hello' | 'notify'>('hello')
+export function Intro({ open, onDone, theme, onTheme, palette, onPalette }: { open: boolean; onDone: () => void; theme?: ThemePref; onTheme?: (t: ThemePref) => void; palette?: PaletteId; onPalette?: (p: PaletteId) => void }) {
+  const [step, setStep] = useState<'hello' | 'look' | 'parts' | 'notify'>('hello')
   const [busy, setBusy] = useState(false)
   const titleId = useId()
   const primary = useRef<HTMLButtonElement>(null)
@@ -56,6 +33,15 @@ export function Intro({ open, onDone, theme, onTheme }: { open: boolean; onDone:
   useEffect(() => {
     if (open) primary.current?.focus()
   }, [open, step])
+
+  function toLook() {
+    // With no way to change the look here (no theme given), go straight on.
+    setStep(theme !== undefined && onTheme ? 'look' : 'parts')
+  }
+
+  function toParts() {
+    setStep('parts')
+  }
 
   async function next() {
     // Permission is requested only after the separate notification action, never on this first tap.
@@ -78,35 +64,71 @@ export function Intro({ open, onDone, theme, onTheme }: { open: boolean; onDone:
   const body: Record<typeof step, ReactNode> = {
     hello: (
       <div className="intro-welcome">
-        <div className="intro-topbar">
-          {theme !== undefined && onTheme && <ThemePicker value={theme} onChange={onTheme} />}
-        </div>
+        <div className="intro-topbar" />
         <div className="intro-content">
           <div className="intro-emblem" aria-hidden="true">
             <span className="intro-aura" />
             <AppMark size={136} className="intro-mark" />
           </div>
           <div className="intro-rise text-center">
-            <p className="intro-eyebrow">Expense Tracker</p>
+            <p className="intro-eyebrow">Alifebook</p>
             <h2 id={titleId} className="type-headline intro-title">
-              Know where{' '}
+              Money, health and people.{' '}
               <br />
-              <span className="text-ink-2">your money goes.</span>
+              <span className="text-ink-2">One private app.</span>
             </h2>
             <p className="intro-description text-ink-2">
-              Type it the way you would say it.
-              <br />
-              It all stays private on your phone.
+              Track what you spend, see how your body is doing, and find people to move with. Everything stays on your phone.
             </p>
+            <OpenSourceNote className="mx-auto mt-4 max-w-xs" />
           </div>
         </div>
         <div className="intro-actions intro-rise">
-          <button ref={primary} type="button" onClick={() => void next()} className="intro-go flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-btn px-6 text-lg font-semibold text-btn-ink">
+          <button ref={primary} type="button" onClick={toLook} className="intro-go flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-btn px-6 text-lg font-semibold text-btn-ink">
             Continue
             <Icon name="arrowRight" size={21} />
           </button>
           <p className="mt-4 text-center text-xs text-ink-2">No account needed</p>
         </div>
+      </div>
+    ),
+    look: (
+      <div className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+        <div className="intro-rise flex items-start justify-between gap-3">
+          <div>
+            <h2 id={titleId} className="type-title text-3xl font-medium">
+              Make it yours
+            </h2>
+            <p className="mt-2 text-ink-2 text-pretty">Every change shows at once. Skip and you get the default (Light). You can change it any time in Settings.</p>
+          </div>
+          <button type="button" onClick={toParts} className="min-h-11 shrink-0 rounded-full px-3 text-lg font-medium text-ink">
+            Skip
+          </button>
+        </div>
+        <div className="intro-rise pb-2">
+          <DisplaySection theme={theme ?? 'light'} onTheme={(t) => onTheme?.(t)} palette={palette} onPalette={onPalette} part="all" compact />
+        </div>
+        <button ref={primary} type="button" onClick={toParts} className="intro-go sticky bottom-4 mt-2 flex min-h-14 w-full shrink-0 items-center justify-center gap-3 rounded-full bg-btn px-6 text-lg font-semibold text-btn-ink">
+          Continue
+          <Icon name="arrowRight" size={21} />
+        </button>
+      </div>
+    ),
+    parts: (
+      <div className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+        <div className="intro-rise">
+          <h2 id={titleId} className="type-title text-3xl font-medium">
+            What do you want to use?
+          </h2>
+          <p className="mt-2 text-ink-2 text-pretty">Pick the parts you need. You can change this any time in Settings.</p>
+        </div>
+        <div className="intro-rise">
+          <AppParts />
+        </div>
+        <button ref={primary} type="button" onClick={() => void next()} className="intro-go mt-auto flex min-h-14 w-full shrink-0 items-center justify-center gap-3 rounded-full bg-btn px-6 text-lg font-semibold text-btn-ink">
+          Continue
+          <Icon name="arrowRight" size={21} />
+        </button>
       </div>
     ),
     notify: (

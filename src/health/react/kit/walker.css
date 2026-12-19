@@ -1,0 +1,123 @@
+/*
+ * The walker: a figure that walks while steps come in and stands still when they stop. One full stride (two steps) takes --cycle seconds,
+ * set from the live pace. The legs swing with a bend at the knee, the arms swing against them, the body rises and falls on each step, and the
+ * ground slides by at the speed of the stride. Everything stops for people who ask for less motion; the figure then just stands, and the
+ * numbers beside it say the rest.
+ */
+.walker {
+  --cycle: 1.1s;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.walker .limb {
+  transform-box: view-box;
+  transform-origin: 120px 112px;
+}
+.walker .shin {
+  transform-box: view-box;
+}
+.walker .upper-arm {
+  transform-box: view-box;
+  transform-origin: 120px 78px;
+}
+.walker .forearm {
+  transform-box: view-box;
+  transform-origin: 120px 104px;
+}
+
+.walker.is-walking .body {
+  animation: walker-bob calc(var(--cycle) / 2) ease-in-out infinite;
+}
+.walker.is-walking .thigh {
+  animation: walker-thigh var(--cycle) ease-in-out infinite;
+}
+.walker.is-walking .thigh.b {
+  animation-delay: calc(var(--cycle) / -2);
+}
+.walker.is-walking .shin {
+  transform-origin: 120px 150px;
+  animation: walker-shin var(--cycle) ease-in-out infinite;
+}
+.walker.is-walking .shin.b {
+  animation-delay: calc(var(--cycle) / -2);
+}
+.walker.is-walking .upper-arm {
+  animation: walker-arm var(--cycle) ease-in-out infinite;
+}
+.walker.is-walking .upper-arm.b {
+  animation-delay: calc(var(--cycle) / -2);
+}
+.walker.is-walking .ground {
+  animation: walker-ground var(--cycle) linear infinite;
+}
+
+/* Rest pose: a slight forward bend of the arms, the legs together. */
+.walker .forearm {
+  transform: rotate(-22deg);
+}
+
+@keyframes walker-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+/* Positive turns a hanging limb backwards (to the left), negative forwards (to the right), as the figure faces right. */
+@keyframes walker-thigh {
+  0%,
+  100% {
+    transform: rotate(-28deg);
+  }
+  50% {
+    transform: rotate(28deg);
+  }
+}
+@keyframes walker-shin {
+  0% {
+    transform: rotate(6deg);
+  }
+  25% {
+    transform: rotate(14deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+  75% {
+    transform: rotate(58deg);
+  }
+  100% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes walker-arm {
+  0%,
+  100% {
+    transform: rotate(24deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes walker-ground {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 60;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walker.is-walking .body,
+  .walker.is-walking .thigh,
+  .walker.is-walking .shin,
+  .walker.is-walking .upper-arm,
+  .walker.is-walking .ground {
+    animation: none;
+  }
+}

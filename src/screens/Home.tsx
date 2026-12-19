@@ -1,6 +1,7 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { setDisplay, useDisplay } from '../data/display'
 import { CategoryBars } from '../charts/CategoryBars'
+import { CategoryFolders } from '../ui/CategoryFolders'
 import type { useLedger } from '../data/useLedger'
 import { localDateString } from '../db/money'
 import {
@@ -43,10 +44,6 @@ interface Props {
   onPickCategory: (categoryId: number) => void
   onExample: (text: string) => void
   onOpenSettings: () => void
-  /** The round button at the top: Settings itself, not a page of it. */
-  onOpenAppSettings: () => void
-  /** Opens your year as reels, from the round button beside Settings. */
-  onOpenReels?: () => void
   onSeeAll: () => void
   /** The estimated balance stays hidden until this is true; the app owns it so it survives tab changes. */
   balanceShown: boolean
@@ -58,6 +55,8 @@ interface Props {
   onQuickAddSuggestion?: (s: Suggestion) => void | Promise<void>
   /** Past the reminder time with nothing logged today. */
   logNudge: boolean
+  /** The one-time card offering to log payments from notifications, or nothing. */
+  autoLogCard?: ReactNode
   /** Opens the add form. */
   onAdd: () => void
   /** Opens the goals, from the button in the top-right corner. */
@@ -72,6 +71,8 @@ interface Props {
   onPickPeriod: (range: { from: string; to: string }) => void
   /** Opens the Insights screen, from the card that points to it. */
   onOpenInsights?: () => void
+  /** Opens the money-flow page: what came in, where it went, what was kept. */
+  onOpenFlow?: () => void
   /** Opens the AI insights page, from the card that points to Insights. */
   onOpenAi?: () => void
 }
@@ -105,8 +106,6 @@ export const Home = memo(function Home({
   onPickCategory,
   onExample,
   onOpenSettings,
-  onOpenAppSettings,
-  onOpenReels,
   onSeeAll,
   balanceShown,
   onToggleBalance,
@@ -114,6 +113,7 @@ export const Home = memo(function Home({
   onSuggestion,
   onQuickAddSuggestion,
   logNudge,
+  autoLogCard,
   onAdd,
   onOpenGoals,
   onOpenUpcoming,
@@ -121,6 +121,7 @@ export const Home = memo(function Home({
   onOpenCards,
   onPickPeriod,
   onOpenInsights,
+  onOpenFlow,
   onOpenAi,
 }: Props) {
   const { txs, expenses, income, categoryById, currency, budgetMinor, loading } = ledger
@@ -159,7 +160,7 @@ export const Home = memo(function Home({
   if (txs.length === 0) {
     return (
       <div>
-        <HomeHeader today={today} onOpenSettings={onOpenAppSettings} onOpenReels={onOpenReels} />
+        <HomeHeader today={today} />
         <div className="pt-10">
         <h2 className="type-headline text-balance">Let’s add your first one.</h2>
         <p className="mt-3 max-w-sm text-lg text-ink-2">
@@ -191,7 +192,7 @@ export const Home = memo(function Home({
 
   return (
     <div className="font-text pb-4">
-      <HomeHeader today={today} onOpenSettings={onOpenAppSettings} onOpenReels={onOpenReels} />
+      <HomeHeader today={today} />
       <HomePager
         overview={
           <>
@@ -200,6 +201,7 @@ export const Home = memo(function Home({
             {isCurrent && <BackupNudge transactionCount={txs.length} />}
             {isCurrent && <DueCard ledger={ledger} today={today} />}
             {isCurrent && logNudge && <LogNudge onAdd={onAdd} />}
+            {isCurrent && autoLogCard}
 
             <SpendingOverview
               monthName={name}
@@ -247,13 +249,27 @@ export const Home = memo(function Home({
             {total > 0 && (
               <>
                 <section aria-labelledby="cats-h" className="mt-8">
-                  <h2 id="cats-h" className="type-title mb-1 px-1">
-                    Where it went
-                  </h2>
+                  <div className="mb-1 flex items-center justify-between gap-3 px-1">
+                    <h2 id="cats-h" className="type-title">
+                      Where it went
+                    </h2>
+                    {onOpenFlow && (
+                      <button
+                        type="button"
+                        onClick={onOpenFlow}
+                        aria-haspopup="dialog"
+                        aria-label="Money flow: income, spending and savings"
+                        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] active:opacity-70 [@media(hover:hover)]:hover:bg-surface-2"
+                      >
+                        <Icon name="flow" size={20} />
+                      </button>
+                    )}
+                  </div>
                   <div className="px-1">
                     <CategoryBars totals={categoryTotals} categoryById={categoryById} currency={currency} limit={5} pin="Food & Dining" onPick={onPickCategory} />
                   </div>
                 </section>
+                <CategoryFolders txs={monthTxs} totals={categoryTotals} categoryById={categoryById} currency={currency} />
               </>
             )}
 

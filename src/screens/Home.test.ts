@@ -108,13 +108,14 @@ describe('Home goals and the Settings button', () => {
       }),
     )
 
-  it('puts the Settings button in a header, at the right of the greeting and date and above the month switcher, and the goals button is in the bottom bar instead', () => {
+  it('puts the Settings button in a header, at the right of the greeting and date and above the month switcher, with the goals button first among the round buttons', () => {
     const dateTitle = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(today)
     const html = renderWith([])
     expect(html).toContain('<header')
     expect(html.indexOf(dateTitle)).toBeLessThan(html.indexOf('aria-label="Settings"'))
     expect(html.indexOf('aria-label="Settings"')).toBeLessThan(html.indexOf('aria-label="Previous month"'))
-    expect(html).not.toContain('aria-label="Goals.')
+    expect(html.indexOf('aria-label="Goals.')).toBeGreaterThan(html.indexOf(dateTitle))
+    expect(html.indexOf('aria-label="Goals.')).toBeLessThan(html.indexOf('aria-label="Settings"'))
   })
 
   it('shows the goal that matters most on Home, with what it means, near the bottom', () => {

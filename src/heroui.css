@@ -1,5 +1,5 @@
 /*
- * HeroUI (Apache License 2.0, https://heroui.com), used on the Insights page only.
+ * HeroUI (Apache License 2.0, https://heroui.com), used on the Insights page and on the Health side (src/health/react).
  *
  * Nothing here reaches the rest of the app. HeroUI's own stylesheet would set its colours on :root and so repaint everything, so it is not
  * imported. Instead:
@@ -17,6 +17,7 @@
 @import '@heroui/styles/components/alert.css' layer(components);
 @import '@heroui/styles/components/toggle-button.css' layer(components);
 @import '@heroui/styles/components/toggle-button-group.css' layer(components);
+@import '@heroui/styles/components/meter.css' layer(components);
 
 @theme inline {
   --color-background: var(--background);
@@ -182,7 +183,8 @@
 .chip,
 .alert,
 .toggle-button,
-.toggle-button-group {
+.toggle-button-group,
+.meter {
   --background: var(--bg);
   --foreground: var(--ink);
   --muted: var(--ink-2);

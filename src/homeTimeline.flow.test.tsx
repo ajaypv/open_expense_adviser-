@@ -44,20 +44,20 @@ async function open() {
   return user
 }
 
-const view = () => within(screen.getByRole('group', { name: 'Home view' }))
+const view = () => within(screen.getByRole('tablist', { name: 'Home view' }))
 
 describe('Home: the timeline', () => {
   it('has a Timeline and an Overview tab at the top, in that order, on the overview', async () => {
     await open()
     expect(view().getAllByRole('button').map((b) => b.textContent)).toEqual(['Timeline', 'Overview'])
-    expect(view().getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-pressed', 'true')
-    expect(view().getByRole('button', { name: 'Timeline' })).toHaveAttribute('aria-pressed', 'false')
+    expect(view().getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    expect(view().getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'false')
     expect(screen.queryByRole('list', { name: 'Spending, day by day' })).toBeNull()
   })
 
   it('shows the days behind you, each with what was spent, when Timeline is pressed', async () => {
     const user = await open()
-    await user.click(view().getByRole('button', { name: 'Timeline' }))
+    await user.click(view().getByRole('tab', { name: 'Timeline' }))
     const list = await screen.findByRole('list', { name: 'Spending, day by day' })
     expect(within(list).getByRole('button', { name: 'Today, ₹450, 1 expense' })).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: 'Yesterday, ₹300, 1 expense' })).toBeInTheDocument()
@@ -68,16 +68,16 @@ describe('Home: the timeline', () => {
 
   it('folds the overview away once it has slid out, and brings it back with the other tab', async () => {
     const user = await open()
-    await user.click(view().getByRole('button', { name: 'Timeline' }))
+    await user.click(view().getByRole('tab', { name: 'Timeline' }))
     await waitFor(() => expect(document.querySelector('[data-page="overview"]')).toHaveAttribute('inert'))
-    await user.click(view().getByRole('button', { name: 'Overview' }))
+    await user.click(view().getByRole('tab', { name: 'Overview' }))
     await waitFor(() => expect(document.querySelector('[data-page="timeline"]')).toHaveAttribute('inert'))
     expect(document.querySelector('[data-page="overview"]')).not.toHaveAttribute('inert')
   })
 
   it('opens the day’s expenses in Activity from the button inside a day', async () => {
     const user = await open()
-    await user.click(view().getByRole('button', { name: 'Timeline' }))
+    await user.click(view().getByRole('tab', { name: 'Timeline' }))
     await user.click(await screen.findByRole('button', { name: 'Yesterday, ₹300, 1 expense' }))
     await user.click(screen.getByRole('button', { name: 'See yesterday’s expenses' }))
     expect(await screen.findByRole('heading', { name: 'Activity' })).toBeInTheDocument()
@@ -93,7 +93,7 @@ function swipeBar(dx: number) {
     fireEvent(bar, e)
   }
 }
-const pressed = (name: string) => view().getByRole('button', { name }).getAttribute('aria-pressed')
+const pressed = (name: string) => view().getByRole('tab', { name }).getAttribute('aria-selected')
 
 /** A finger down on `el` at (0, 0), moved along in steps, and lifted at (dx, 0). */
 function dragOn(el: Element, dx: number) {
@@ -149,13 +149,13 @@ describe('Home: swiping the bottom bar', () => {
     await user.click(screen.getByRole('button', { name: 'Insights' }))
     await screen.findByRole('heading', { name: /Insights/i })
     swipeBar(90)
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Home view' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Home view' })).toBeInTheDocument())
     expect(pressed('Timeline')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true')
 
     await user.click(screen.getByRole('button', { name: 'Insights' }))
     swipeBar(-90)
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Home view' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Home view' })).toBeInTheDocument())
     expect(pressed('Overview')).toBe('true')
   })
 
@@ -164,9 +164,9 @@ describe('Home: swiping the bottom bar', () => {
     swipeBar(90)
     swipeBar(90)
     swipeBar(-90)
-    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true')
     for (const name of ['Activity', 'Insights', 'Settings']) {
-      expect(screen.getByRole('button', { name })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'false')
     }
   })
 })

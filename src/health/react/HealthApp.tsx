@@ -1,0 +1,167 @@
+/**
+ * The Health side of the app: its header (on Home the Timeline / Overview / Next tabs), and the small Money / Health switch at the top right, the one bar at the bottom (Home, Vitals, AI, the
+ * Money switch, and Scan; Vitals is heart, sleep and activity on one page, with a switch at its top), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
+ * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
+ */
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { handleNativeBack } from '../../native/back'
+import { useBackClose } from '../../ui/backStack'
+import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
+import type { TabId } from '../core/store'
+import './../health.css'
+import { setHomeTabsSlot } from '../../ui/homeView'
+import { ProfileBack, ProfileButton, ProfileProvider } from '../../ui/profile'
+import { takeProfileRequest } from '../../ui/profileLink'
+import { HealthUiProvider, useHealthUi } from './HealthUi'
+import { HealthProvider, useHealth } from './HealthProvider'
+import { HealthBottomNav, TAB_TITLES, isVitals } from './nav'
+import { VitalsSwitch } from './VitalsSwitch'
+import { HealthSky } from '../../ui/MoneySky'
+import { PlaceChip } from '../../ui/PlaceChip'
+import { useHealthSky } from '../../ui/skyPref'
+import { HealthNotice } from './Notices'
+import { HealthSheetHost } from './sheets'
+import { RefreshButton } from '../../components/motion/refresh-button'
+import { sounds } from '../core/sounds'
+// import { TodayButton } from '../../ui/TodaySheet' // switched off for now
+import { ModeSwitch } from '../../ui/ModeSwitch'
+
+const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
+  today: lazy(() => import('./screens/Home')),
+  heart: lazy(() => import('./screens/Heart')),
+  sleep: lazy(() => import('./screens/Sleep')),
+  activity: lazy(() => import('./screens/Activity')),
+  ai: lazy(() => import('./screens/Ai')),
+  journal: lazy(() => import('./screens/home/JournalView')),
+  more: lazy(() => import('./screens/More')),
+  whoop: lazy(() => import('./screens/WhoopHome')),
+  profile: lazy(() => import('./screens/Profile')),
+}
+
+interface Props {
+  /** Releases the launch splash, as the Money side does once it has something to show. */
+  onReady?: () => void
+}
+
+export default function HealthApp({ onReady }: Props) {
+  return (
+    <HealthProvider>
+      <HealthUiProvider>
+        <HealthShell onReady={onReady} />
+      </HealthUiProvider>
+    </HealthProvider>
+  )
+}
+
+function HealthShell({ onReady }: Props) {
+  const health = useHealth()
+  const { tab, setTab, openSheet } = useHealthUi()
+  const main = useRef<HTMLElement>(null)
+  const scrollAt = useRef<Partial<Record<TabId, number>>>({})
+  const lastTab = useRef<TabId>(tab)
+  const ready = health.data !== null
+  const weatherOn = useHealthSky()
+  // Home with its data: the top of the screen is the days and two buttons (not the greeting).
+  const home = tab === 'today'
+
+  useEffect(() => {
+    if (health.status !== 'starting') onReady?.()
+  }, [health.status, onReady])
+  useEffect(() => {
+    document.title = 'Health - Alifebook'
+  }, [])
+  // Coming over from Money's profile (its Health card) opens on Health's profile.
+  useEffect(() => {
+    if (takeProfileRequest()) setTab('profile')
+  }, [setTab])
+  const profileLinks = useMemo(() => ({ open: () => setTab('profile'), close: () => setTab('today') }), [setTab])
+  // The phone's back button closes a sheet, then goes to Home, then leaves the app.
+  useEffect(() => handleNativeBack(), [])
+  useBackClose(tab !== 'today', () => setTab(tab === 'whoop' ? 'profile' : 'today'))
+
+  // Each screen keeps its place while another is open.
+  useLayoutEffect(() => {
+    const el = main.current
+    if (!el || lastTab.current === tab) return
+    scrollAt.current[lastTab.current] = el.scrollTop
+    lastTab.current = tab
+    el.scrollTop = scrollAt.current[tab] ?? 0
+  }, [tab])
+
+  const Screen = SCREENS[tab]
+
+  return (
+    <ProfileProvider value={profileLinks}>
+    <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
+      <main
+        ref={main}
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+      >
+        <HealthSky />
+        <header className="pt-3">
+          {/* The top row is the same as Money's: the round profile button (Health's settings are inside it) and the Money / Health switch. */}
+          <div className="flex items-center justify-between gap-3">
+            {tab === 'profile' ? <ProfileBack /> : <ProfileButton />}
+            <ModeSwitch />
+          </div>
+          {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
+          {home ? (
+            <div ref={setHomeTabsSlot} className="hidden" />
+          ) : (
+            <div className="mt-3 min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
+              <PlaceChip on={weatherOn && tab !== 'whoop'} />
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
+                {tab === 'whoop' ? 'Demo only. No device or account needed.' : health.message || 'Health'}
+              </p>
+              {/* Refresh lives with the line that says when it was last read, not in the corner. */}
+              {ready && tab !== 'journal' && tab !== 'whoop' && tab !== 'profile' && <RefreshChip />}
+            </div>
+            </div>
+          )}
+        </header>
+
+        {ready && isVitals(tab) && (
+          <div className="mt-4">
+            <VitalsSwitch tab={tab} onSelect={setTab} />
+          </div>
+        )}
+
+        {ready || home || tab === 'more' || tab === 'journal' || tab === 'whoop' || tab === 'profile' ? (
+          <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
+            <div key={tab} className="mt-4">
+              <Screen />
+            </div>
+          </Suspense>
+        ) : (
+          <div className="mt-4">
+            <HealthNotice />
+          </div>
+        )}
+
+        {/* Home has no line under a title, so its refresh sits at the end of the page, beside when it was last read. */}
+        {ready && tab === 'today' && (
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-sm text-ink-2">{health.message || 'Health'}</p>
+            <RefreshChip />
+          </div>
+        )}
+      </main>
+
+      {/* No floating "Add or ask" button over the content any more: Scan is beside the bar, the AI tab is where to ask or log, and water, food and
+          the check-in are on Home and Next. */}
+      <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />
+      <HealthSheetHost />
+    </div>
+    </ProfileProvider>
+  )
+}
+
+/** beUI's Refresh Button, reading Health again: the arrows spin until it is done, then it says Updated. */
+function RefreshChip() {
+  const health = useHealth()
+  return <RefreshButton className="ai-scope h-8 shrink-0 text-xs" sound={sounds.enabled()} onRefresh={() => health.refresh()} />
+}

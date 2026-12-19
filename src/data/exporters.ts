@@ -1,3 +1,5 @@
+import { registerPlugin } from '@capacitor/core'
+import { isNativeApp } from '../native/platform'
 import type { Account, Budget, Category, Goal, Person, Recurring, Transaction } from '../db/schema'
 
 /**
@@ -83,6 +85,39 @@ export function backupToJson(data: BackupData): string {
   )
 }
 
+const FileSaver = registerPlugin<{ saveToDownloads(options: { filename: string; mime: string; data: string }): Promise<{ uri: string }> }>('FileSaver')
+
+/**
+ * Puts the file in the phone's Downloads folder, where the Files app shows it. Only the Android app can do that (a web page downloads
+ * it through the browser instead). If the phone will not (Android 9 or older), the share sheet opens so the file is never lost.
+ */
+export async function saveToDownloads(filename: string, mime: string, content: string): Promise<'saved' | 'shared' | 'cancelled'> {
+  if (!isNativeApp()) {
+    downloadFile(filename, mime, content)
+    return 'saved'
+  }
+  try {
+    await FileSaver.saveToDownloads({ filename, mime, data: content })
+    return 'saved'
+  } catch {
+    const shared = await shareNativeFile(filename, content)
+    return shared === 'failed' ? 'cancelled' : shared
+  }
+}
+
+async function shareNativeFile(filename: string, content: string): Promise<'shared' | 'cancelled' | 'failed'> {
+  try {
+    const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
+    const written = await Filesystem.writeFile({ path: filename, data: content, directory: Directory.Cache, encoding: Encoding.UTF8 })
+    await Share.share({ title: filename, url: written.uri, dialogTitle: 'Save or send' })
+    return 'shared'
+  } catch (err) {
+    // Closing the share sheet is a choice, not a failure.
+    if (err instanceof Error && /cancel|dismiss/i.test(err.message)) return 'cancelled'
+    return 'failed'
+  }
+}
+
 export function downloadFile(filename: string, mime: string, content: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: mime }))
   const a = document.createElement('a')
@@ -107,6 +142,12 @@ export async function shareOrDownload(
   mime: string,
   content: string,
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  // In the Android app a page cannot save a file by itself (the web view ignores a download link), so the file is written to the
+  // app's cache and handed to the phone's own share sheet: Save to Files, Drive, WhatsApp, email.
+  if (isNativeApp()) {
+    const result = await shareNativeFile(filename, content)
+    if (result !== 'failed') return result
+  }
   const file = new File([content], filename, { type: mime })
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {

@@ -1,13 +1,11 @@
 import { HeaderActions } from './ScreenBar'
-
-let dateFormat: Intl.DateTimeFormat | undefined
+import { ProfileButton } from './profile'
+// import { TodayButton } from './TodaySheet' // switched off for now
+import { PlaceChip } from './PlaceChip'
+import { useMoneySky } from './skyPref'
 
 interface Props {
   today: Date
-  /** Opens Settings, from the round button on the right. */
-  onOpenSettings: () => void
-  /** Opens your year as reels, from the round button beside Settings; there is none when there is no spending to tell a story about. */
-  onOpenReels?: () => void
 }
 
 /** "Good morning" until noon, "Good afternoon" until five, then "Good evening" (and through the small hours). */
@@ -19,22 +17,23 @@ export function greetingFor(now: Date): string {
 }
 
 /**
- * The top of Home, laid out like an app bar: a greeting and today's date on the left, the one action that belongs
- * to the whole app (Settings) on the right, as on every screen. The month switcher sits below, since it changes what the page shows
+ * The top of Home: the round profile button on the left (Settings is inside the profile) and the Money / Health switch on the right, then the
+ * greeting and today's date under them, with the page's whole width. The month switcher sits below, since it changes what the page shows
  * rather than being part of the title.
  */
-export function HomeHeader({ today, onOpenSettings, onOpenReels }: Props) {
-  const date = (dateFormat ??= new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })).format(today)
+export function HomeHeader(_props: Props) {
+  const moneySky = useMoneySky()
   return (
-    <header className="flex items-center justify-between gap-3 pt-3">
-      <div className="min-w-0">
-        <h1 className="type-greeting truncate">
-          <span className="sr-only">Home. </span>
-          {greetingFor(today)}
-        </h1>
-        <p className="truncate text-sm text-ink-2">{date}</p>
+    <header className="pt-3">
+      {/* The top row is the round profile button (Settings is inside it) and the Money / Health switch; the greeting has the width of the page below. */}
+      <div className="flex items-center justify-between gap-3">
+        <ProfileButton />
+        <HeaderActions />
       </div>
-      <HeaderActions onOpenSettings={onOpenSettings} onOpenReels={onOpenReels} />
+      <h1 className="sr-only">Home</h1>
+      <div className="mt-2 flex min-w-0 items-center">
+        <PlaceChip on={moneySky} />
+      </div>
     </header>
   )
 }

@@ -3,7 +3,7 @@ import { restOfMonth, type UpcomingPayment } from './upcoming'
 /** The part of a transaction this needs; a ledger row has all of it. */
 interface PaidTx {
   kind: 'expense' | 'income' | 'transfer'
-  source: 'manual' | 'chat' | 'import' | 'recurring'
+  source: 'manual' | 'chat' | 'import' | 'recurring' | 'auto'
   /** YYYY-MM-DD. */
   date: string
   /** In the main currency. */

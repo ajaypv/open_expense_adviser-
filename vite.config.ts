@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
@@ -39,6 +40,8 @@ const widgets = {
 // https://vite.dev/config/
 export default defineConfig({
   base,
+  // `@/` is src/, as the AI Elements components (copied in from shadcn's registry) expect.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_BUILD__: JSON.stringify(build),
@@ -69,9 +72,9 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
-        name: 'Expense Tracker',
+        name: 'Alifebook',
         short_name: 'Expenses',
-        description: 'Local-first AI expense tracker. Your data stays on your device.',
+        description: 'Local-first AI money and health diary. Your data stays on your device.',
         start_url: base,
         scope: base,
         display: 'standalone',
@@ -111,6 +114,8 @@ export default defineConfig({
       injectManifest: {
         // json: the widget's template and placeholder data, which the worker fetches, so they must work offline.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,json}'],
+        // The 3D body (public/models, 3.6 MB) is fetched the first time the body is drawn, not with the app.
+        globIgnores: ['models/**'],
       },
       devOptions: { enabled: false },
     }),

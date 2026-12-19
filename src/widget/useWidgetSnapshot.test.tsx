@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Category, Transaction } from '../db/schema'
 import { makeLedger } from '../test/ledger'
 
-vi.mock('./publish', () => ({ publishWidgetData: vi.fn().mockResolvedValue(true) }))
+const phone = vi.hoisted(() => ({ android: false }))
+vi.mock('./native', () => ({ isAndroidApp: () => phone.android }))
+vi.mock('./publish', () => ({ publishWidgetData: vi.fn().mockResolvedValue(true), publishTimelineData: vi.fn().mockResolvedValue(true) }))
 
-import { publishWidgetData } from './publish'
-import { useWidgetSnapshot, WIDGET_DELAY_MS, widgetDataFor } from './useWidgetSnapshot'
+import { publishTimelineData, publishWidgetData } from './publish'
+import { androidSpendingFor, timelineWidgetFor, updateWidgetNow, useWidgetSnapshot, WIDGET_DELAY_MS, widgetDataFor } from './useWidgetSnapshot'
 
 const EDGE_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36'
@@ -23,10 +25,13 @@ function ledgerWith(expenses: Transaction[], over: Record<string, unknown> = {})
 }
 
 const publish = vi.mocked(publishWidgetData)
+const publishTimeline = vi.mocked(publishTimelineData)
 
 beforeEach(() => {
   vi.useFakeTimers()
   publish.mockClear()
+  publishTimeline.mockClear()
+  phone.android = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -43,6 +48,46 @@ describe('widgetDataFor', () => {
   })
 })
 
+describe('timelineWidgetFor', () => {
+  it('works out the last days from the ledger, in the amounts the app shows', () => {
+    const today = new Date()
+    const data = timelineWidgetFor(ledgerWith([tx(1, new Date(today.getFullYear(), today.getMonth(), today.getDate()).toLocaleDateString('en-CA'), 450)]), today)
+    expect(data.rows[0].amount).toBe('₹450')
+    expect(data.rows[0].text).toMatch(/^Today/)
+  })
+})
+
+describe('androidSpendingFor', () => {
+  it('is the Windows widget’s words, and the month’s bars', () => {
+    const data = androidSpendingFor(ledgerWith([tx(1, `${month}-01`, 450)]), new Date())
+    expect(data.spent).toBe('₹450')
+    expect(data.arc.ratios.length).toBeGreaterThanOrEqual(28)
+    expect(data.arc).toMatchObject({ big: expect.any(String), small: expect.any(String) })
+  })
+})
+
+describe('updateWidgetNow', () => {
+  it('hands the Android app’s widget the bars too, and Windows only the words it always had', async () => {
+    vi.useRealTimers()
+    const ledger = ledgerWith([tx(1, `${month}-01`, 450)])
+    await updateWidgetNow(ledger)
+    expect(publish.mock.calls[0][0]).not.toHaveProperty('arc')
+    publish.mockClear()
+    phone.android = true
+    await updateWidgetNow(ledger)
+    expect(publish.mock.calls[0][0]).toHaveProperty('arc')
+  })
+
+  it('leaves both widgets their figures, and says whether the Spending one got them', async () => {
+    vi.useRealTimers()
+    expect(await updateWidgetNow(ledgerWith([tx(1, `${month}-01`, 450)]))).toBe(true)
+    expect(publish).toHaveBeenCalledOnce()
+    expect(publishTimeline).toHaveBeenCalledOnce()
+    publish.mockResolvedValueOnce(false)
+    expect(await updateWidgetNow(ledgerWith([tx(1, `${month}-01`, 450)]))).toBe(false)
+  })
+})
+
 describe('useWidgetSnapshot', () => {
   it('leaves the figures for the widget a moment after the ledger loads, where a widget can exist', () => {
     edge()
@@ -51,6 +96,7 @@ describe('useWidgetSnapshot', () => {
     vi.advanceTimersByTime(WIDGET_DELAY_MS)
     expect(publish).toHaveBeenCalledOnce()
     expect(publish.mock.calls[0][0]).toMatchObject({ spent: '₹450' })
+    expect(publishTimeline).toHaveBeenCalledOnce()
   })
 
   it('does nothing on a phone, where there is no widget to keep up to date', () => {

@@ -13,10 +13,26 @@ interface Props {
 /**
  * On Home, below everything that matters more: the goal that is nearest, with what is saved, what it costs, what is
  * left and how long there is, so a percentage is never left without its meaning. Amber is the colour of goals.
- * Nothing at all when there are none: Goals in the bottom bar is the way in.
+ * With none yet it is a short card with a button to set one, since this is where Goals is reached from.
  */
 export function GoalsSummary({ goals, currency, today, onOpen }: Props) {
-  if (goals.length === 0) return null
+  // With none yet it is still here, as the way in: Goals is no longer a button at the top of the screen.
+  if (goals.length === 0) {
+    return (
+      <section aria-label="Goals summary" className="mt-8">
+        <div className="mb-3 px-1">
+          <h2 className="type-title">Goals</h2>
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-3xl bg-surface p-4 shadow-[0_0_0_1px_var(--ring)]">
+          <p className="min-w-0 text-ink-2">Save towards something: a trip, a phone, a rainy day.</p>
+          <button type="button" onClick={onOpen} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 pl-3 pr-4 font-semibold active:opacity-70">
+            <Icon name="plus" size={16} weight={2.25} />
+            Set a goal
+          </button>
+        </div>
+      </section>
+    )
+  }
   const focus = sortGoals(goals)[0]
   const p = goalProgress(focus, today)
   const percent = Math.round(p.fraction * 100)

@@ -1,5 +1,57 @@
 @import 'tailwindcss';
 @import './heroui.css';
+@import 'tw-animate-css';
+@import '../styles/typography.css';
+
+/* BoardUI semantic names bridge to the app's existing light/dark palettes. */
+@theme inline {
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--ink-2);
+  --color-background-primary-default: var(--surface);
+  --color-background-secondary-default: var(--bg);
+  --color-border-button-default: var(--ring);
+  --color-separator-border: var(--line);
+  --color-border-focus-ring: var(--c-accent, var(--accent));
+  --color-accent-500: var(--c-accent, var(--accent));
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --color-border-strong: var(--border-strong);
+  --color-neon: var(--neon);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --animate-marquee: marquee 30s linear infinite;
+  --animate-marquee-vertical: marquee-vertical 30s linear infinite;
+  --animate-shimmer: shimmer 2.5s linear infinite;
+  --color-glass-thin-bg: var(--glass-thin-bg);
+  --color-glass-strong-bg: var(--glass-strong-bg);
+  --color-glass-border: var(--glass-border);
+  --color-glass-bg: var(--glass-bg);
+  @keyframes marquee {
+  from {
+    transform: translateX(0);
+    }
+  to {
+    transform: translateX(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+    }
+  to {
+    transform: translateY(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes shimmer {
+  from {
+    background-position: 200% 0;
+    }
+  to {
+    background-position: -200% 0;
+    }
+  }
+}
 
 /*
  * Manrope (SIL Open Font License, see src/assets/fonts/Manrope-OFL.txt), a variable font in the two
@@ -22,6 +74,34 @@
   font-weight: 200 800;
   src: url('./assets/fonts/manrope-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Google Sans Flex (SIL Open Font License, see src/assets/fonts/GoogleSansFlex-OFL.txt), the rounded, open face of Google's own health
+ * apps. The Sleep page is set in it (`.font-gsans`); everything else keeps its theme's face.
+ */
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/google-sans-flex-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/google-sans-flex-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.font-gsans {
+  --font-voice: 'Google Sans Flex', 'Manrope Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-voice);
+  letter-spacing: 0;
 }
 
 /*
@@ -205,6 +285,19 @@
   --heat-low: #139aa6;
   --heat-mid: #b57600;
   --heat-high: #d9452e;
+  --border-strong: oklch(15% 0 0 / 0.12);
+  --neon: oklch(80% 0.22 145);
+  --success: oklch(70% 0.18 155);
+  --warning: oklch(78% 0.18 75);
+  --danger: oklch(62% 0.22 25);
+  --bui-accent: oklch(72% 0.18 195);
+  --glass-bg: oklch(99% 0 0 / 0.55);
+  --glass-border: oklch(15% 0 0 / 0.08);
+  --glass-strong-bg: rgb(255 255 255 / 0.7);
+  --glass-thin-bg: rgb(255 255 255 / 0.45);
+  /* The lit top edge of a glass card, and a soft panel inset in one. */
+  --cg-hi: rgb(255 255 255 / 0.55);
+  --cg-inset: rgb(255 255 255 / 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -220,6 +313,12 @@
     --edge: #787a7d;
     --ring: rgba(255, 255, 255, 0.1);
     --scrim: rgba(0, 0, 0, 0.6);
+    --glass-bg: rgb(28 28 28 / 0.55);
+    --glass-border: rgb(255 255 255 / 0.08);
+    --glass-strong-bg: rgb(28 28 28 / 0.72);
+    --glass-thin-bg: rgb(21 21 21 / 0.55);
+    --cg-hi: rgb(255 255 255 / 0.1);
+    --cg-inset: rgb(255 255 255 / 0.06);
     --btn: #eeeeee;
     --btn-ink: #121314;
     --island: #2a2b2e;
@@ -263,6 +362,12 @@
   --edge: #787a7d;
   --ring: rgba(255, 255, 255, 0.1);
   --scrim: rgba(0, 0, 0, 0.6);
+  --glass-bg: rgb(28 28 28 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-strong-bg: rgb(28 28 28 / 0.72);
+  --glass-thin-bg: rgb(21 21 21 / 0.55);
+  --cg-hi: rgb(255 255 255 / 0.1);
+  --cg-inset: rgb(255 255 255 / 0.06);
   --btn: #eeeeee;
   --btn-ink: #121314;
   --island: #2a2b2e;
@@ -302,6 +407,44 @@
   --color-accent: var(--accent);
   --color-good: var(--good-text);
   --color-critical: var(--critical-text);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --color-border-strong: var(--border-strong);
+  --color-neon: var(--neon);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --animate-marquee: marquee 30s linear infinite;
+  --animate-marquee-vertical: marquee-vertical 30s linear infinite;
+  --animate-shimmer: shimmer 2.5s linear infinite;
+  --color-glass-thin-bg: var(--glass-thin-bg);
+  --color-glass-strong-bg: var(--glass-strong-bg);
+  --color-glass-border: var(--glass-border);
+  --color-glass-bg: var(--glass-bg);
+  @keyframes marquee {
+  from {
+    transform: translateX(0);
+    }
+  to {
+    transform: translateX(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+    }
+  to {
+    transform: translateY(calc(-100% - var(--gap, 1rem)));
+    }
+  }
+  @keyframes shimmer {
+  from {
+    background-position: 200% 0;
+    }
+  to {
+    background-position: -200% 0;
+    }
+  }
 }
 
 /* Short screens, such as a phone held sideways. */
@@ -493,6 +636,24 @@ dialog.sheet[open]::backdrop {
   }
 }
 
+/* The slow glow behind the quotes on their own page: it only moves and scales, and stands still for people who ask for less motion. */
+@keyframes quote-drift {
+  0%, 100% {
+    transform: translate3d(-5%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.12);
+  }
+}
+.quote-glow {
+  animation: quote-drift 18s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quote-glow {
+    animation: none;
+  }
+}
+
 /* ---------- Directional tab transitions (View Transitions, progressive enhancement) ---------- */
 
 @keyframes slide-to-left {
@@ -546,6 +707,33 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
   }
 }
 
+/* ---------- Switching between Money, Health and Connect ---------- */
+
+/* The new side eases in from the direction of the switch. Only the new screen moves, so the switch costs nothing beyond drawing it. */
+@keyframes mode-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@keyframes mode-in-backward {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+html[data-mode-dir='forward'] .mode-root {
+  animation: mode-in-forward 0.18s ease-out both;
+}
+html[data-mode-dir='backward'] .mode-root {
+  animation: mode-in-backward 0.18s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-mode-dir] .mode-root {
+    animation: none;
+  }
+}
+
 /* ---------- The goals button's glow ---------- */
 
 /* One soft pulse of the accent colour to say "goals live here". It plays once, a moment after the app
@@ -596,7 +784,6 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
     animation: none;
   }
 }
-
 
 /* ---------- Small helpers ---------- */
 
@@ -1131,12 +1318,16 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
    overview sheet, with its handle. */
 .pager-panel[data-rest='true'] > * {
   visibility: hidden;
+  /* Not drawn, not laid out, and (the reason it is here) not "on screen" to an IntersectionObserver: the beam, the bars and the little
+     pictures on a page out of view stop running, though a slice of its edge shows beside the page in view. The page keeps its state. */
+  content-visibility: hidden;
 }
 /* The slice is the same on both: on the overview it is the timeline's edge on the left; on the timeline it is the overview's edge on the
    right, as if the overview had been pushed aside with the timeline under it. */
 .pager-panel[data-rest='true'] * {
   animation-play-state: paused;
 }
+
 /* The tab's marker is carried along by how far across the pages are (a transform written by the component too). */
 .pager-pill {
   transition: transform 380ms cubic-bezier(0.22, 0.85, 0.25, 1);
@@ -1150,6 +1341,11 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
 /* The line between days is a small river. Its coloured part is shown from the top down as far as the page has been scrolled
    (--p, set as the page moves, so it follows the finger and trails it a little), and a bead of light rides the leading edge,
    along it. The grey line under it is always there. */
+.tl-card {
+  content-visibility: auto;
+  /* "auto" remembers the real height once the card has been drawn, so the page does not jump as cards come into view. */
+  contain-intrinsic-size: auto 15rem;
+}
 .tl-fill {
   clip-path: inset(0 0 calc((1 - var(--p, 1)) * 100%) 0);
 }
@@ -1414,8 +1610,8 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
   position: absolute;
   inset: -2rem;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 32% 42%, color-mix(in oklab, var(--s3) 18%, transparent), transparent 62%),
-    radial-gradient(ellipse at 70% 65%, color-mix(in oklab, var(--s4) 14%, transparent), transparent 60%);
+  background: radial-gradient(ellipse at 32% 42%, rgb(40 121 254 / 0.22), transparent 62%),
+    radial-gradient(ellipse at 70% 65%, rgb(61 220 151 / 0.16), transparent 60%);
   animation: intro-bloom 1.4s ease-out both;
 }
 .intro-eyebrow {
@@ -2296,13 +2492,7 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :is([data-palette='liquid'], [data-palette='pearl'], [data-palette='aurora'], [data-palette='neon'], [data-palette='obsidian']) nav[aria-label='Main'] {
-    background: var(--glass-chrome);
-    -webkit-backdrop-filter: blur(22px) saturate(170%);
-    backdrop-filter: blur(22px) saturate(170%);
-    border-top-color: var(--glass-edge);
-    box-shadow: inset 0 1px 0 var(--glass-hi);
-  }
+  /* The bottom bar is a pill floating on the page: there is no strip, blur or line behind it. */
   :is([data-palette='liquid'], [data-palette='pearl'], [data-palette='aurora'], [data-palette='neon'], [data-palette='obsidian']) dialog.sheet {
     background: var(--glass-sheet);
     -webkit-backdrop-filter: blur(26px) saturate(170%);
@@ -2339,7 +2529,6 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
   :is([data-palette='liquid'], [data-palette='pearl'], [data-palette='aurora'], [data-palette='neon'], [data-palette='obsidian']) :is(.bg-surface-2\/50, .bg-surface-2\/60, .bg-surface-2\/70) {
     background-color: var(--surface-2);
   }
-  :is([data-palette='liquid'], [data-palette='pearl'], [data-palette='aurora'], [data-palette='neon'], [data-palette='obsidian']) nav[aria-label='Main'],
   :is([data-palette='liquid'], [data-palette='pearl'], [data-palette='aurora'], [data-palette='neon'], [data-palette='obsidian']) dialog.sheet {
     background: var(--surface);
     -webkit-backdrop-filter: none;
@@ -2578,5 +2767,255 @@ html:active-view-transition-type(backward)::view-transition-new(tab) {
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.02em;
+  }
+}
+
+/*
+ * AI Elements (the chat parts in src/components/ai-elements, copied in from shadcn's registry) are written for shadcn's colour names. Here
+ * those names are the app's own colours, only inside the chat (.ai-scope) and the small pop-ups it opens (tooltips, menus), so nothing
+ * else on the page changes. Names the app already uses (accent, muted, border, foreground, background) are set per scope, not globally.
+ */
+@theme inline {
+  --color-muted-foreground: var(--ai-muted-foreground);
+  --color-popover: var(--ai-popover);
+  --color-popover-foreground: var(--ai-popover-foreground);
+  --color-primary: var(--ai-primary);
+  --color-primary-foreground: var(--ai-primary-foreground);
+  --color-secondary: var(--ai-secondary);
+  --color-secondary-foreground: var(--ai-secondary-foreground);
+  --color-destructive: var(--ai-destructive);
+  --color-input: var(--ai-input);
+  --color-ring: var(--ai-ring);
+  --color-card: var(--ai-popover);
+  --color-card-foreground: var(--ai-popover-foreground);
+}
+.ai-scope {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --border: var(--line);
+  --ai-muted-foreground: var(--ink-2);
+  --ai-popover: var(--surface);
+  --ai-popover-foreground: var(--ink);
+  --ai-primary: var(--btn);
+  --ai-primary-foreground: var(--btn-ink);
+  --ai-secondary: var(--surface-2);
+  --ai-secondary-foreground: var(--ink);
+  --ai-destructive: var(--critical);
+  --ai-input: var(--line);
+  --ai-ring: var(--ink-2);
+}
+/* The app's own accent is its green; the shadcn parts (they carry data-slot) read accent as a soft highlight instead. */
+.ai-scope [data-slot],
+[data-radix-popper-content-wrapper] [data-slot],
+[data-radix-popper-content-wrapper] {
+  --accent: var(--surface-2);
+  --accent-foreground: var(--ink);
+}
+[data-radix-popper-content-wrapper] {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --border: var(--line);
+  --ai-muted-foreground: var(--ink-2);
+  --ai-popover: var(--surface);
+  --ai-popover-foreground: var(--ink);
+  --ai-primary: var(--btn);
+  --ai-primary-foreground: var(--btn-ink);
+  --ai-secondary: var(--surface-2);
+  --ai-secondary-foreground: var(--ink);
+  --ai-destructive: var(--critical);
+  --ai-input: var(--line);
+  --ai-ring: var(--ink-2);
+}
+@layer base {
+  .ai-scope *,
+  [data-radix-popper-content-wrapper] * {
+    border-color: var(--border);
+  }
+}
+
+/* A switch big enough to tap: the shadcn one is small. Same 3rem x 1.75rem as the app's own switches. */
+.ai-scope [data-slot='switch'].switch-big[data-state='unchecked'] {
+  background: var(--edge);
+}
+.ai-scope [data-slot='switch'].switch-big {
+  height: 1.75rem;
+  width: 3rem;
+}
+.ai-scope [data-slot='switch'].switch-big [data-slot='switch-thumb'] {
+  translate: none;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.ai-scope [data-slot='switch'].switch-big[data-state='unchecked'] [data-slot='switch-thumb'] {
+  transform: translateX(0.25rem);
+}
+.ai-scope [data-slot='switch'].switch-big[data-state='checked'] [data-slot='switch-thumb'] {
+  transform: translateX(1.5rem);
+}
+
+/*
+ * The Coach chat wears the AI Elements look as it comes from shadcn: the neutral theme (white and black, grey for the user's message and the
+ * cards, one blue for the main button), the system font, and the sizes the parts come with. Not the app's own palette. It works by giving
+ * the app's colour names (the ones classes like bg-surface and text-ink read) shadcn's values, on the chat's own page, so every card and
+ * button in it follows without being rewritten. Dark values are declared twice, as above: for the OS setting and for a forced dark choice.
+ */
+.ai-chat {
+  --bg-art: linear-gradient(transparent, transparent);
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --ink: #0a0a0a;
+  --ink-2: #737373;
+  --line: #e5e5e5;
+  --edge: #d4d4d4;
+  --ring: #e5e5e5;
+  --btn: #0070f3;
+  --btn-ink: #ffffff;
+  --ai-muted-foreground: #737373;
+  --ai-popover: #ffffff;
+  --ai-popover-foreground: #0a0a0a;
+  --ai-primary: #0070f3;
+  --ai-primary-foreground: #ffffff;
+  --ai-secondary: #f5f5f5;
+  --ai-secondary-foreground: #0a0a0a;
+  --ai-input: #e5e5e5;
+  --ai-ring: #a3a3a3;
+  /* Geist, the face the AI Elements example is set in; it is already bundled with the app (see the @font-face above). */
+  --font-ui: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-ui);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ai-chat {
+    --bg: #0a0a0a;
+    --surface: #171717;
+    --surface-2: #262626;
+    --ink: #fafafa;
+    --ink-2: #a3a3a3;
+    --line: #262626;
+    --edge: #404040;
+    --ring: rgba(255, 255, 255, 0.1);
+    --btn: #0070f3;
+    --btn-ink: #ffffff;
+    --ai-muted-foreground: #a3a3a3;
+    --ai-popover: #171717;
+    --ai-popover-foreground: #fafafa;
+    --ai-primary: #0070f3;
+    --ai-primary-foreground: #ffffff;
+    --ai-secondary: #262626;
+    --ai-secondary-foreground: #fafafa;
+    --ai-input: rgba(255, 255, 255, 0.15);
+    --ai-ring: #737373;
+  }
+}
+:root[data-theme='dark'] .ai-chat {
+  --bg: #0a0a0a;
+  --surface: #171717;
+  --surface-2: #262626;
+  --ink: #fafafa;
+  --ink-2: #a3a3a3;
+  --line: #262626;
+  --edge: #404040;
+  --ring: rgba(255, 255, 255, 0.1);
+  --btn: #0070f3;
+  --btn-ink: #ffffff;
+  --ai-muted-foreground: #a3a3a3;
+  --ai-popover: #171717;
+  --ai-popover-foreground: #fafafa;
+  --ai-primary: #0070f3;
+  --ai-primary-foreground: #ffffff;
+  --ai-secondary: #262626;
+  --ai-secondary-foreground: #fafafa;
+  --ai-input: rgba(255, 255, 255, 0.15);
+  --ai-ring: #737373;
+}
+
+/* The shimmer on a figure while the AI is working it out (the overall score and the body age): a band of light that crosses the text. */
+@keyframes ai-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.ai-shimmer {
+  color: transparent !important;
+  text-shadow: none !important;
+  background-image: linear-gradient(110deg, var(--sh-lo) 35%, var(--sh-hi) 50%, var(--sh-lo) 65%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ai-shimmer 1.4s linear infinite;
+}
+.ai-shimmer-dark { --sh-lo: rgb(255 255 255 / 0.3); --sh-hi: #fff; }
+.ai-shimmer-light { --sh-lo: color-mix(in srgb, var(--ink) 28%, transparent); --sh-hi: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .ai-shimmer { animation: none; background-image: none; color: var(--sh-lo) !important; -webkit-background-clip: border-box; background-clip: border-box; }
+}
+/*
+ ---break---
+ */
+.dark {
+  --border-strong: rgb(255 255 255 / 0.1);
+  --neon: oklch(80% 0.22 145);
+  --success: oklch(70% 0.18 155);
+  --warning: oklch(78% 0.18 75);
+  --danger: oklch(62% 0.22 25);
+  --bui-accent: oklch(80% 0.18 195);
+  --glass-bg: rgb(28 28 28 / 0.55);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-strong-bg: rgb(28 28 28 / 0.6);
+  --glass-thin-bg: rgb(21 21 21 / 0.45);
+}
+/*
+ ---break---
+ */
+@utility scrollbar-hide {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+    scrollbar-width: none;
+}
+/*
+ ---break---
+ */
+@utility mask-radial-fade {
+    mask-image: radial-gradient(ellipse at center, black 40%, transparent 75%);
+}
+/*
+ ---break---
+ */
+@utility mask-b-fade {
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+}
+/*
+ ---break---
+ */
+@utility glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 24px 60px -24px rgb(0 0 0 / 0.45);
+}
+/*
+ ---break---
+ */
+@utility glass-strong {
+    background: var(--glass-strong-bg);
+    backdrop-filter: blur(16px);
+}
+/*
+ ---break---
+ */
+@utility glass-thin {
+    background: var(--glass-thin-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+}
+/*
+ ---break---
+ */
+@utility press {
+    transition: transform 120ms var(--ease-out);
+  &:active {
+    transform: scale(0.97);
   }
 }

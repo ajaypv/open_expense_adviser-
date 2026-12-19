@@ -8,6 +8,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
   chat: 'Typed in the chat bar',
   import: 'Imported from a file',
   recurring: 'Added from a regular payment',
+  auto: 'Logged from a notification',
 }
 
 export interface TrailItem {

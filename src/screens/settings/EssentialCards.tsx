@@ -1,7 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { App } from '@capacitor/app'
+import { useEffect, useRef, useState } from 'react'
 import { backUpNow } from '../../data/backupNow'
 import { describeAge, getLastBackup } from '../../data/backupState'
+import { readStatus } from '../../autolog/native'
+import { isNativeApp } from '../../native/platform'
 import type { Backup, ImportSummary } from '../../data/importBackup'
 import type { UpdateCheck } from '../../pwa/checkForUpdate'
 import { APP_VERSION } from '../../pwa/version'
@@ -84,10 +87,10 @@ export function BackupCard({ ledger }: { ledger: Ledger }) {
     }
   }
 
-  async function backUp() {
-    const result = await backUpNow()
+  async function backUp(how: 'download' | 'share') {
+    const result = await backUpNow(how)
     if (result === 'cancelled') return
-    toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your downloads' })
+    toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your Downloads folder' })
   }
 
   return (
@@ -97,9 +100,14 @@ export function BackupCard({ ledger }: { ledger: Ledger }) {
         title="Backup and restore"
         detail={empty ? 'Nothing to back up yet' : last === undefined ? ' ' : last === null ? 'Never backed up' : `Last backup ${describeAge(last)}`}
       />
-      <button type="button" onClick={() => void backUp()} disabled={empty} className="mt-3 min-h-12 w-full rounded-full bg-btn font-semibold text-btn-ink disabled:opacity-40">
-        Back up now
-      </button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => void backUp('download')} disabled={empty} className="min-h-12 rounded-full bg-btn font-semibold text-btn-ink disabled:opacity-40">
+          Download
+        </button>
+        <button type="button" onClick={() => void backUp('share')} disabled={empty} className="min-h-12 rounded-full bg-surface-2 font-semibold disabled:opacity-40">
+          Share
+        </button>
+      </div>
       <button type="button" onClick={() => picker.current?.click()} className={`mt-2 w-full ${secondaryButton}`}>
         Restore from a backup
       </button>
@@ -144,14 +152,49 @@ interface UpdateProps {
   onShowWhatsNew: () => void
 }
 
+/** What the phone itself says is installed: the version name and the build number (versionCode), and whether this build can read notifications. */
+function useInstalledBuild(): string | null {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isNativeApp()) return undefined
+    let live = true
+    void (async () => {
+      try {
+        const [info, status] = await Promise.all([App.getInfo(), readStatus()])
+        if (live) setText(`${info.version} (build ${info.build}), notification reader ${status.supported ? 'included' : 'not included'}`)
+      } catch {
+        /* the phone would not say: the page's own version is shown */
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+  return text
+}
+
 /** The running version, whether there is a newer one, and the button that gets it. What's new is one small link away. */
 export function UpdateCard({ updateReady, onApplyUpdate, onCheckUpdate, onShowWhatsNew }: UpdateProps) {
   const [update, setUpdate] = useState<UpdateCheck | 'idle' | 'checking'>('idle')
   const waiting = updateReady || update === 'available'
+  const installed = useInstalledBuild()
 
   async function check() {
     setUpdate('checking')
     setUpdate(await onCheckUpdate())
+  }
+
+  // The Android app is updated by installing a newer app, not from inside the page, so there is nothing to check here.
+  if (isNativeApp()) {
+    return (
+      <section aria-label="App update" className={`${card} p-4`}>
+        <CardHead icon="arrowUp" title="App update" detail={installed ? `Installed: ${installed}` : `Version ${APP_VERSION}`} />
+        <p className="mt-3 text-sm text-ink-2">A new version of this app arrives as a new download. Install it over this one and your data stays on this phone.</p>
+        <button type="button" onClick={onShowWhatsNew} className="mt-1 min-h-11 w-full rounded-full text-sm font-medium underline underline-offset-2">
+          What’s new in this version
+        </button>
+      </section>
+    )
   }
 
   return (

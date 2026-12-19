@@ -1,10 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { onHomeViewRequest, takeWaitingHomeView } from './homeView'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+// import { createPortal } from 'react-dom'
+import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
+import { sounds } from '../health/core/sounds'
+import { onHomeViewRequest, takeWaitingHomeView, useHomeTabsSlot } from './homeView'
 
-export type HomeView = 'overview' | 'timeline'
+export type HomeView = 'overview' | 'timeline' | 'next' | 'journal'
 
-/** The pages left to right, as they sit: the Timeline is on the left of the Overview, which is where Home opens. */
-const TABS: { id: HomeView; label: string }[] = [
+interface Tab {
+  id: HomeView
+  label: string
+}
+
+/** The pages left to right, as they sit: the Timeline is on the left of the Overview, which is where Home opens. A page can be added on the right. */
+const TABS: Tab[] = [
   { id: 'timeline', label: 'Timeline' },
   { id: 'overview', label: 'Overview' },
 ]
@@ -40,7 +48,6 @@ interface Gesture {
  * finger. A transform is not inherited, and moves on the graphics card without touching the pages at all.
  */
 const trackTransform = (index: number, px = 0) => `translate3d(calc(${-index * 100}% + ${px - index * GAP}px), 0, 0)`
-const pillTransform = (progress: number) => `translate3d(${progress * 100}%, 0, 0)`
 
 /**
  * How much of its way the timeline travels while the overview slides off it. The overview is the sheet on top and moves with the
@@ -98,6 +105,14 @@ interface Props {
   overview: ReactNode
   /** Built behind the scenes shortly after the first screen is up (or at once if it is asked for), so opening it does not stall the slide. */
   timeline: ReactNode
+  /** Something small shown on the same row as the tabs, at their right (Health's streak): the tabs take the rest of the row. */
+  beside?: ReactNode
+  /** A third page, on the right of the Overview (Health's "Next": what to do next), with its tab. Without it there are two pages. */
+  nextPage?: ReactNode
+  /** The tab's name for `nextPage`. */
+  nextLabel?: string
+  /** Health's cached Journal. Mounted only when selected so its polling stops off screen. */
+  journalPage?: ReactNode
 }
 
 /**
@@ -111,30 +126,51 @@ interface Props {
  * It stays smooth because a drag never goes through React: the position is written straight onto the track and the marker, and the
  * component only redraws when a drag starts and when it ends, not at every move of the finger.
  */
-export function HomePager({ overview, timeline }: Props) {
+export function HomePager({ overview, timeline, beside, nextPage, nextLabel = 'Next', journalPage }: Props) {
+  const tabs: Tab[] = [...TABS,
+    ...(nextPage === undefined ? [] : [{ id: 'next' as const, label: nextLabel }]),
+    ...(journalPage === undefined ? [] : [{ id: 'journal' as const, label: 'Journal' }]),
+  ]
+  const last = tabs.length - 1
+  const hasNext = nextPage !== undefined
+  const hasJournal = journalPage !== undefined
+  // On Health's Home the tabs sit on the top row, where the strip of days was, and the thumbnail goes on a row of its own.
+  const slot = useHomeTabsSlot()
   // Home opens on the overview, unless the bottom bar was just swiped from another screen towards the timeline.
-  const [view, setView] = useState<HomeView>(() => takeWaitingHomeView() ?? 'overview')
+  const [view, setView] = useState<HomeView>(() => {
+    const asked = takeWaitingHomeView() ?? 'overview'
+    // Keep Health on Overview initially while its header tabs are commented out.
+    if (slot) return 'overview'
+    return tabs.some((tab) => tab.id === asked) ? asked : 'overview'
+  })
   const [built, setBuilt] = useState(view === 'timeline')
+  // The Next page is made after the timeline, in the same way, so the first screen is not held up by pages that are not in view.
+  const [nextBuilt, setNextBuilt] = useState(view === 'next')
   const [dragging, setDragging] = useState(false)
   // True while the slide plays, when both pages must keep their height.
   const [moving, setMoving] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trackEl = useRef<HTMLDivElement>(null)
-  const pillEl = useRef<HTMLSpanElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const swallow = useRef(false)
   const timer = useRef(0)
-  // Where the page in view is, from the left: the timeline is 0 and the overview 1.
-  const index = view === 'timeline' ? 0 : 1
-  const panels = useRef<Record<HomeView, HTMLDivElement | null>>({ overview: null, timeline: null })
+  // Where the page in view is, from the left: the timeline is 0, the overview 1, and the page on the right, if there is one, 2.
+  const index = Math.max(0, tabs.findIndex((t) => t.id === view))
+  const panels = useRef<Record<HomeView, HTMLDivElement | null>>({ overview: null, timeline: null, next: null, journal: null })
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
   // The timeline is made while nothing else is happening, so the first time it is opened it is already there.
-  useEffect(() => whenIdle(() => setBuilt(true), WARM_UP_MS), [])
+  // Both are interruptible (a transition): a tap or a drag that comes while one is being made goes first.
+  useEffect(() => whenIdle(() => startTransition(() => setBuilt(true)), WARM_UP_MS), [])
+  useEffect(() => {
+    if (nextPage === undefined || nextBuilt || !built) return
+    return whenIdle(() => startTransition(() => setNextBuilt(true)), WARM_UP_MS)
+  }, [built, nextBuilt, nextPage])
 
   function go(next: HomeView) {
-    if (next === view) return
+    if (next === view || !tabs.some((tab) => tab.id === next)) return
     if (next === 'timeline') setBuilt(true)
+    if (next === 'next') setNextBuilt(true)
     setMoving(true)
     setView(next)
     // The screen scrolls inside the main area, not the window: the other page starts at its top.
@@ -153,10 +189,9 @@ export function HomePager({ overview, timeline }: Props) {
 
   /** Puts the pages and the marker where a drag of `dx` pixels has them, with no redraw. */
   function follow(width: number, dx: number) {
-    const beyond = (index === 0 && dx > 0) || (index === 1 && dx < 0)
+    const beyond = (index === 0 && dx > 0) || (index === last && dx < 0)
     const px = beyond ? dx * 0.25 : dx
     if (trackEl.current) trackEl.current.style.transform = trackTransform(index, px)
-    if (pillEl.current) pillEl.current.style.transform = pillTransform(Math.min(1, Math.max(0, index - px / Math.max(width + GAP, 1))))
     placeTimeline(panels.current.timeline, 1 - index + px / Math.max(width + GAP, 1), width)
   }
 
@@ -183,9 +218,11 @@ export function HomePager({ overview, timeline }: Props) {
         }
         // The easing is switched off by the attribute straight away, in the same frame as the first movement.
         if (trackEl.current) trackEl.current.dataset.dragging = 'true'
-        if (pillEl.current) pillEl.current.dataset.dragging = 'true'
         // The other page is drawn and in place before the finger brings it in.
-        if (view === 'overview') setBuilt(true)
+        if (view === 'overview') {
+          setBuilt(true)
+          setNextBuilt(true)
+        }
         setDragging(true)
       } else if (ay > DECIDE && ay >= ax) g.mode = 'scrolling'
       else return
@@ -202,27 +239,23 @@ export function HomePager({ overview, timeline }: Props) {
     swallow.current = true
     window.setTimeout(() => (swallow.current = false), 120)
 
-    let next: HomeView = view
+    let dest: HomeView = view
     if (e) {
       const dx = e.clientX - g.x
       const speed = Math.abs(dx) / Math.max(e.timeStamp - g.at, 1)
       const far = Math.abs(dx) > Math.max(56, g.width * 0.22) || (speed > FLICK && Math.abs(dx) > 24)
-      if (far && index === 1 && dx > 0) next = 'timeline'
-      else if (far && index === 0 && dx < 0) next = 'overview'
+      // The finger going right brings the page on the left, and the finger going left the page on the right: one page at a time.
+      if (far) dest = tabs[Math.min(last, Math.max(0, index + (dx > 0 ? -1 : 1)))].id
     }
     // Easing comes back and the pages are sent to where they belong, in the same frame, so they glide there from where the finger left them.
-    const to = next === 'timeline' ? 0 : 1
+    const to = tabs.findIndex((t) => t.id === dest)
     placeTimeline(panels.current.timeline, to === 0 ? 1 : 0, g.width)
     if (trackEl.current) {
       trackEl.current.dataset.dragging = 'false'
       trackEl.current.style.transform = trackTransform(to)
     }
-    if (pillEl.current) {
-      pillEl.current.dataset.dragging = 'false'
-      pillEl.current.style.transform = pillTransform(to)
-    }
     setDragging(false)
-    if (next !== view) go(next)
+    if (dest !== view) go(dest)
   }
 
   // At rest the page that is not in view is cut to the height of the one that is, so the screen is as long as the page you are on.
@@ -235,24 +268,38 @@ export function HomePager({ overview, timeline }: Props) {
 
   useLayoutEffect(() => {
     const active = panels.current[view]
-    const other = panels.current[view === 'overview' ? 'timeline' : 'overview']
-    if (!active || !other) return
-    // The page in view is as tall as what is in it (it may have been cut to size while it was the other one), and so is the other
+    const others = (Object.keys(panels.current) as HomeView[]).filter((k) => k !== view).flatMap((k) => (panels.current[k] ? [panels.current[k] as HTMLDivElement] : []))
+    if (!active || !others.length) return
+    // The page in view is as tall as what is in it (it may have been cut to size while it was another), and so are the others
     // while the pages move.
     active.style.height = ''
     if (!rest) {
-      other.style.height = ''
+      for (const o of others) o.style.height = ''
       return
     }
     const fit = () => {
-      other.style.height = `${active.offsetHeight}px`
+      for (const o of others) o.style.height = `${active.offsetHeight}px`
     }
     fit()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(fit)
     watch.observe(active)
     return () => watch.disconnect()
-  }, [view, rest, built])
+  }, [view, rest, built, nextBuilt, hasNext, hasJournal])
+
+  // The tabs are beUI's Tabs as a segment (see docs/BEUI.md): the marker springs to the page that is picked, whether by a tap, a swipe
+  // or the bottom bar, and `sound` plays its soft tick on a tap. `ai-scope` gives the beUI parts the app's own colours.
+  const strip = (
+    <Tabs<HomeView> className="ai-scope min-w-0" variant="segment" sound={sounds.enabled()} value={view} onValueChange={(id) => go(id)}>
+      <TabsList aria-label="Home view" className="bg-background-secondary-default shadow-[inset_0_0_0_1px_var(--ring)]">
+        {tabs.map((tab) => (
+          <TabsTrigger key={tab.id} value={tab.id} className={hasJournal ? 'min-h-11 px-2 text-caption-1-semibold' : 'min-h-10 px-3 text-[0.8125rem] font-semibold'}>
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
 
   return (
     <div
@@ -268,20 +315,11 @@ export function HomePager({ overview, timeline }: Props) {
         e.stopPropagation()
       }}
     >
-      <div role="group" aria-label="Home view" className="relative mt-4 grid grid-cols-2 rounded-full bg-surface-2 p-1 shadow-[inset_0_0_0_1px_var(--ring)]">
-        <span ref={pillEl} aria-hidden="true" data-dragging={dragging} className="pager-pill absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-btn" style={{ transform: pillTransform(index) }} />
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={view === tab.id}
-            onClick={() => go(tab.id)}
-            className={`relative min-h-10 rounded-full px-3 text-sm font-semibold transition-colors motion-reduce:transition-none ${view === tab.id ? 'text-btn-ink' : 'text-ink-2'}`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Health's Timeline / Overview / Next strip is temporarily commented out.
+      {slot ? createPortal(strip, slot) : <div className="mt-4 flex items-center gap-3">{strip}{beside}</div>}
+      */}
+      {!slot && <div className="mt-4 flex items-center gap-3">{strip}{beside}</div>}
+      {slot && beside && <div className="mt-4 flex justify-end">{beside}</div>}
 
       {/* The pages are cut off at the sides as they slide, but not at the edge of the content: it is widened by the page's own
           margin and padded back, so a ring or a shadow reaching past the first column is not cut short on the left. */}
@@ -293,6 +331,16 @@ export function HomePager({ overview, timeline }: Props) {
           <div ref={(el) => void (panels.current.overview = el)} data-page="overview" data-rest={rest && view !== 'overview'} inert={rest && view !== 'overview'} className="pager-panel">
             {overview}
           </div>
+          {nextPage !== undefined && (
+            <div ref={(el) => void (panels.current.next = el)} data-page="next" data-rest={rest && view !== 'next'} inert={rest && view !== 'next'} className="pager-panel">
+              {nextBuilt && nextPage}
+            </div>
+          )}
+          {journalPage !== undefined && (
+            <div ref={(el) => void (panels.current.journal = el)} data-page="journal" data-rest={rest && view !== 'journal'} inert={rest && view !== 'journal'} className="pager-panel">
+              {view === 'journal' && journalPage}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -21,8 +21,8 @@ export function BackupNudge({ transactionCount }: { transactionCount: number }) 
   if (!nudge) return null
 
   async function backUp() {
-    const result = await backUpNow()
-    if (result !== 'cancelled') toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your downloads' })
+    const result = await backUpNow('download')
+    if (result !== 'cancelled') toast({ message: result === 'shared' ? 'Backup shared' : 'Backup saved to your Downloads folder' })
   }
 
   return (

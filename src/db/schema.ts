@@ -10,6 +10,25 @@ export interface Place {
   accuracyM: number
 }
 
+/**
+ * What is kept about a transaction that was logged from a notification (source 'auto'). Only fields read from it: none of the
+ * notification's own words are kept. `ref` and `last4` are there so the same payment seen by two apps is logged once.
+ */
+export interface AutoMeta {
+  /** The Android package of the app whose notification it was. */
+  app: string
+  /** When the notification was posted. */
+  at: number
+  /** The bank's or UPI's reference number, when the notification had one. */
+  ref?: string
+  /** The last four digits of the account or card, when the notification had them. */
+  last4?: string
+  /** An entry typed by hand has the same amount a little earlier, so this may be the same payment. */
+  maybeRepeat?: boolean
+  /** The person looked at it and kept or changed it, so it no longer says "Auto". */
+  checked?: boolean
+}
+
 /** Amounts are stored as integer minor units (e.g. paise/cents) to avoid float drift. */
 export interface Transaction {
   id: number
@@ -26,8 +45,10 @@ export interface Transaction {
   /** Local calendar date, YYYY-MM-DD. */
   date: string
   paymentMethod: string
-  source: 'manual' | 'chat' | 'import' | 'recurring'
+  source: 'manual' | 'chat' | 'import' | 'recurring' | 'auto'
   createdAt: number
+  /** Set on entries logged from a notification (source 'auto'). */
+  auto?: AutoMeta
   /** Only set when the user turned location recording on; never sent anywhere. */
   location?: Place
   /** Which account it belongs to (the source of a transfer). Missing means the first account. */

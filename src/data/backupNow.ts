@@ -1,7 +1,7 @@
 import { db } from '../db/schema'
 import { localDateString } from '../db/money'
 import { markBackedUp } from './backupState'
-import { backupToJson, shareOrDownload, type BackupData } from './exporters'
+import { backupToJson, saveToDownloads, shareOrDownload, type BackupData } from './exporters'
 
 /** Everything as stored, each transaction in its own currency. */
 export async function snapshot(): Promise<BackupData> {
@@ -30,11 +30,14 @@ export async function snapshot(): Promise<BackupData> {
 }
 
 /**
- * Make a backup and hand it to the share sheet (or download it). The "last backup" date only moves
- * if the file was really saved, not if the user closed the sheet.
+ * Make a backup and either save it in the Downloads folder ("download") or hand it to the share sheet ("share"). The "last backup" date
+ * only moves if the file was really saved or sent, not if the person closed the sheet.
  */
-export async function backUpNow(): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const result = await shareOrDownload(`expenses-backup-${localDateString()}.json`, 'application/json', backupToJson(await snapshot()))
-  if (result !== 'cancelled') await markBackedUp()
-  return result
+export async function backUpNow(how: 'download' | 'share' = 'download'): Promise<'saved' | 'shared' | 'cancelled'> {
+  const name = `expenses-backup-${localDateString()}.json`
+  const json = backupToJson(await snapshot())
+  const result = how === 'download' ? await saveToDownloads(name, 'application/json', json) : await shareOrDownload(name, 'application/json', json)
+  const outcome = result === 'downloaded' ? 'saved' : result
+  if (outcome !== 'cancelled') await markBackedUp()
+  return outcome
 }

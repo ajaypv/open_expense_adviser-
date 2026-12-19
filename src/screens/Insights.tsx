@@ -66,8 +66,6 @@ interface Props {
   onMonth: (month: MonthKey) => void
   today: Date
   onOpenSettings: () => void
-  /** The round Settings button at the top. */
-  onOpenAppSettings?: () => void
   /** Opens your year as reels, from the round button beside Settings. */
   onOpenReels?: () => void
   /** Opens Activity on one category for this month. */
@@ -124,7 +122,7 @@ function Section({ id, title, intro, className = 'mt-10', children }: { id: stri
 }
 
 /** What the logged expenses say, computed on the device. Each block answers one question. */
-export const Insights = memo(function Insights({ ledger, month, onMonth, today, onOpenSettings, onOpenAppSettings, onOpenReels, onPickCategory, onOpenUpcoming, onOpenAi }: Props) {
+export const Insights = memo(function Insights({ ledger, month, onMonth, today, onOpenSettings, onOpenReels, onPickCategory, onOpenUpcoming, onOpenAi }: Props) {
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const [categoryView, setCategoryView] = useState<'bubbles' | 'donut' | 'heatmap' | 'list'>('bubbles')
   // Insights describe spending, so they use money sent only; received money feeds the balance.
@@ -467,7 +465,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
 
   return (
     <div className="pb-8">
-      <ScreenBar title="Insights" onOpenSettings={onOpenAppSettings} onOpenReels={onOpenReels} />
+      <ScreenBar title="Insights" onOpenReels={onOpenReels} />
       <MonthSwitcher month={month} currentMonth={currentMonth} onChange={onMonth} activeMonths={activeMonths} />
 
       {ledger.missingRates.length > 0 && (
@@ -771,7 +769,7 @@ export const Insights = memo(function Insights({ ledger, month, onMonth, today, 
           <Section
             id="where-h"
             title="Where you spent"
-            intro={spots.length > 0 ? `Where your ${name} spending was recorded, on a globe you can turn. Tap a place to find it, or open the map.` : undefined}
+            intro={spots.length > 0 ? `Where your ${name} spending was recorded, on the map and on a globe you can turn. Tap a place to find it.` : undefined}
           >
             {spots.length > 0 ? (
               <PlacesMap spots={spots} currency={currency} monthName={name} />

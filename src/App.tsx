@@ -17,32 +17,41 @@ import {
   purgeTransactions,
   purgeExpiredTrash,
   requestPersistentStorage,
-  updateTransaction,
 } from './db/repo'
 import type { Goal, Recurring, Transaction } from './db/schema'
 import { monthOf, type MonthKey } from './insights/aggregates'
 import { monthRange } from './insights/filters'
-import { accountOrDefault, pullAccount } from './ingest/accountWords'
-import { learnedAccountId, learnedCategoryId, learnedPaymentMethod } from './ingest/learn'
-import { isCard } from './insights/cards'
-import { describeDay, parseMany } from './ingest/localParser'
+import { learnedCategoryId, learnedPaymentMethod } from './ingest/learn'
+import { describeDay, parseMany, type ParsedExpense } from './ingest/localParser'
+import { paymentEntry } from './payments/entry'
+import type { PendingPayment } from './payments/native'
+import { usePayments } from './payments/usePayments'
+import { AutoLogCard } from './autolog/AutoLogCard'
+import { AutoLogSheet } from './autolog/AutoLogSheet'
+import { updateAutoLogPrefs, useAutoLogPrefs } from './autolog/prefs'
+import { useAutoLog } from './autolog/useAutoLog'
 import { suggest, type Suggestion } from './insights/suggestions'
 import type { SettingsPage } from './screens/Settings'
+import { handleNativeBack } from './native/back'
+import { useWidgetLaunch } from './widget/useWidgetLaunch'
 import { useWidgetSnapshot } from './widget/useWidgetSnapshot'
 import { usePwa } from './pwa/usePwa'
 import { APP_VERSION } from './pwa/version'
 import { useReminders } from './reminders/useReminders'
 import { Activity } from './screens/Activity'
 import { Home } from './screens/Home'
+import { MapScreen } from './screens/MapScreen'
 import { LockScreen } from './security/LockScreen'
 import { useLockState, watchVisibility } from './security/lock'
 import { useTheme } from './theme/useTheme'
-import { AccountSheet } from './ui/AccountSheet'
 import { AddSheet } from './ui/AddSheet'
 import { QuickAdd, type QuickEntry } from './ui/QuickAdd'
 import { useBackClose } from './ui/backStack'
 import { spendIcon } from './ui/categoryIcon'
+import { useAppSwipe } from './ui/barSwipe'
 import { BottomNav, TAB_LABELS, TAB_ORDER, type Tab } from './ui/BottomNav'
+import { ProfileProvider } from './ui/profile'
+import { takeProfileRequest } from './ui/profileLink'
 import { openHomeOn, showHomeView } from './ui/homeView'
 import { ChatBar } from './ui/ChatBar'
 import { GoalMoneySheet, GoalSheet } from './ui/GoalSheets'
@@ -58,7 +67,10 @@ import { PwaBanner } from './ui/PwaBanner'
 import { ScreenSkeleton } from './ui/ScreenSkeleton'
 import { SuggestionList } from './ui/SuggestionList'
 import { ToastProvider, useToast } from './ui/toast'
+import { AppModeProvider, useAppMode } from './ui/appMode'
+import { useGestureToSwitch } from './ui/gestures'
 import { Intro } from './ui/Intro'
+import { MoneySky } from './ui/MoneySky'
 import { Welcome } from './ui/Welcome'
 import { WhatsNew } from './ui/WhatsNew'
 
@@ -70,6 +82,12 @@ const loadInsights = () => import('./screens/Insights').then((m) => ({ default: 
 const loadSettings = () => import('./screens/Settings').then((m) => ({ default: m.Settings }))
 const Insights = lazy(loadInsights)
 const Settings = lazy(loadSettings)
+// The money-flow chart is only drawn when its page is opened, so its code is fetched then.
+const CashFlowPage = lazy(() => import('./ui/CashFlowPage').then((m) => ({ default: m.CashFlowPage })))
+// The Health side (Health Connect, its screens and the 3D body) is only fetched the first time Health is switched on.
+const HealthApp = lazy(() => import('./health/react/HealthApp'))
+// Connect (people nearby to exercise with) likewise, the first time it is switched on.
+const ConnectApp = lazy(() => import('./connect/ConnectApp'))
 
 interface StartupProps {
   onReady?: () => void
@@ -78,7 +96,9 @@ interface StartupProps {
 export default function App({ onReady }: StartupProps) {
   return (
     <ToastProvider>
-      <Gate onReady={onReady} />
+      <AppModeProvider>
+        <Gate onReady={onReady} />
+      </AppModeProvider>
     </ToastProvider>
   )
 }
@@ -93,7 +113,26 @@ function Gate({ onReady }: StartupProps) {
   useEffect(() => {
     if (lock.locked) onReady?.()
   }, [lock.locked, onReady])
-  return lock.locked ? <LockScreen /> : <Shell onReady={onReady} />
+  const { mode } = useAppMode()
+  // Moving the phone in a way chosen in Settings (a shake, a twist...) goes between Money and Health, but not while the app is locked.
+  useGestureToSwitch(!lock.locked)
+  if (lock.locked) return <LockScreen />
+  // The app lock above covers both sides: nothing of Health is drawn behind it either.
+  if (mode === 'connect') {
+    return (
+      <Suspense fallback={<ScreenSkeleton label="Connect" />}>
+        <ConnectApp onReady={onReady} />
+      </Suspense>
+    )
+  }
+  if (mode === 'health') {
+    return (
+      <Suspense fallback={<ScreenSkeleton label="Health" />}>
+        <HealthApp onReady={onReady} />
+      </Suspense>
+    )
+  }
+  return <Shell onReady={onReady} />
 }
 
 type Sheet = { open: boolean; editing: LedgerTx | null; prefill: Suggestion | null; startKind: Transaction['kind'] }
@@ -102,8 +141,10 @@ type GoalSheetState = { open: boolean; goal: Goal | null; n: number }
 
 function Shell({ onReady }: StartupProps) {
   const pwa = usePwa()
+  // Inside the Android app, the phone's back button closes what is open before it leaves the app.
+  useEffect(() => handleNativeBack(), [])
   const ledger = useLedger()
-  // Where the Windows Widgets Board can show the app's widget, keep its figures current. Nothing on a phone.
+  // Where the app has a widget (the Windows Widgets Board, the home screen of the Android app), keep its figures current. Nothing in a phone browser.
   useWidgetSnapshot(ledger)
   const theme = useTheme()
   const toast = useToast()
@@ -112,13 +153,16 @@ function Shell({ onReady }: StartupProps) {
   const today = useToday()
   const currentMonth = localDateString(today).slice(0, 7)
 
-  const [tab, setTab] = useState<Tab>('home')
+  // Coming over from Health's profile (its Money card) opens on this half's profile.
+  const [tab, setTab] = useState<Tab>(() => (takeProfileRequest() ? 'settings' : 'home'))
   const [month, setMonth] = useState<MonthKey>(currentMonth)
   // The chat bar owns what is being typed. This only carries text pushed in from outside
   // (an example chip); a new `n` remounts the bar with that text.
   const [draft, setDraft] = useState({ text: '', n: 0 })
   const [categoryFilter, setCategoryFilter] = useState<number | null>(null)
   // The dates Activity opens on when a category is picked from Home: the month Home was showing.
+  // A place picked on the Map tab: Activity shows just the entries spent there, until it is left or the chip is cleared.
+  const [placeFilter, setPlaceFilter] = useState<{ name: string; ids: number[] } | null>(null)
   const [activityRange, setActivityRange] = useState<{ from: string; to: string; kind?: 'expense' } | null>(null)
   const monthRef = useRef(month)
   monthRef.current = month
@@ -133,6 +177,8 @@ function Shell({ onReady }: StartupProps) {
   const [planOpen, setPlanOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [reelsOpen, setReelsOpen] = useState(false)
+  // Once opened the money-flow page stays mounted, so closing it is instant and it can open again where it was.
+  const [flow, setFlow] = useState<{ open: boolean; used: boolean }>({ open: false, used: false })
   const [ruleSheet, setRuleSheet] = useState<{ open: boolean; rule: Recurring | null; n: number }>({ open: false, rule: null, n: 0 })
   const [moneySheet, setMoneySheet] = useState<GoalSheetState>({ open: false, goal: null, n: 0 })
 
@@ -168,7 +214,7 @@ function Shell({ onReady }: StartupProps) {
 
   // The browser tab, history and screen readers all announce the title, so it names the screen that is open.
   useEffect(() => {
-    document.title = tab === 'home' ? 'Expense Tracker' : `${TAB_LABELS[tab]} - Expense Tracker`
+    document.title = tab === 'home' ? 'Alifebook' : `${TAB_LABELS[tab]} - Alifebook`
   }, [tab])
 
   // Fetch the other screens in the idle moment after the first one is up, so opening a tab is instant.
@@ -176,6 +222,9 @@ function Shell({ onReady }: StartupProps) {
     const fetchScreens = () => {
       void loadInsights()
       void loadSettings()
+      // The other two sides, so the first switch to either does not wait for its code to arrive.
+      void import('./connect/ConnectApp')
+      void import('./health/react/HealthApp')
     }
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(fetchScreens, { timeout: 4000 })
@@ -251,6 +300,7 @@ function Shell({ onReady }: StartupProps) {
     if (current === 'activity') {
       setCategoryFilter(null)
       setActivityRange(null)
+      setPlaceFilter(null)
     }
     const direction = TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(current) ? 'forward' : 'backward'
     const update = () => {
@@ -261,9 +311,8 @@ function Shell({ onReady }: StartupProps) {
     document.startViewTransition({ update, types: [direction] } as unknown as () => void)
   }, [])
 
-  // Swiping along the bottom bar moves between Home's two pages, which sit like the pages of a phone's home screen: to the right for
-  // the timeline, which is on the left, and to the left for the overview. From another screen it opens Home on that page. It never goes
-  // to Activity, Insights or Settings; those are for tapping.
+  // Swiping along the bottom bar goes between Money and Health (left for Health, right for Money). Home's two pages are swiped on the page itself.
+  const swipeApp = useAppSwipe()
   // A page is shown on the pager if there is one on screen. If there is not (Home is another screen, or is still loading), the request is
   // left for the pager about to be built, which opens on it.
   const showHomePage = useCallback(
@@ -277,72 +326,24 @@ function Shell({ onReady }: StartupProps) {
     },
     [go],
   )
-  const swipeBar = useCallback((direction: 'left' | 'right') => showHomePage(direction === 'right' ? 'timeline' : 'overview'), [showHomePage])
+
+  // A touch on the Timeline widget on the Android home screen opens Home on its timeline, also when that touch started the app.
+  useWidgetLaunch(useCallback(() => showHomePage('timeline'), [showHomePage]))
 
   // On any tab but Home, the phone's back button goes to Home rather than out of the app.
   useBackClose(tab !== 'home', () => go('home'))
 
   // The input bar reads the latest data through refs, so its handler keeps the same identity and the
   // bar doesn't re-render every time a transaction is added.
-  const dataRef = useRef({ txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people, accounts: ledger.accounts })
-  dataRef.current = { txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people, accounts: ledger.accounts }
+  const dataRef = useRef({ txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people })
+  dataRef.current = { txs: ledger.txs, categoryById: ledger.categoryById, people: ledger.people }
   const currency = ledger.currency
 
-  // Which account the next entries from the bar go on. Null leaves it to the name (the account usually used for it) or the first account.
-  // It is for this visit only, so a card chosen once is not still chosen tomorrow.
-  const [payWith, setPayWith] = useState<number | null>(null)
-  const payWithRef = useRef<number | null>(null)
-  payWithRef.current = payWith
-  const activeAccounts = useMemo(() => ledger.accounts.filter((a) => !a.archived), [ledger.accounts])
-  // An account to change or choose for an entry that was just added: where it was paid from, or which card a bill payment is for.
-  const [accountPick, setAccountPick] = useState<{ txId: number; mode: 'account' | 'bill' } | null>(null)
-
-  /** The account for an entry from the bar or the quick sheet: the one typed or chosen, else the one usually used for the name. */
-  const accountFor = useCallback((merchant: string, kind: Transaction['kind'], typed: number | null): number | null => {
-    const { txs, accounts } = dataRef.current
-    const inUse = new Set(accounts.filter((a) => !a.archived).map((a) => a.id))
-    if (inUse.size < 2) return null
-    const chosen = typed ?? (payWithRef.current !== null && inUse.has(payWithRef.current) ? payWithRef.current : null)
-    return chosen ?? learnedAccountId(merchant, kind, txs, inUse)
-  }, [])
-
-  /** Turns a card bill that was logged as spending into a payment of the card: money moved to it, not spent a second time. */
-  const makeBillPayment = useCallback(
-    async (txId: number, cardId: number) => {
-      const { txs, accounts } = dataRef.current
-      const before = txs.find((t) => t.id === txId)
-      const card = accounts.find((a) => a.id === cardId)
-      if (!before || !card) return
-      const from = before.accountId ?? accountOrDefault(null, accounts.filter((a) => !isCard(a)))?.id
-      await updateTransaction(txId, {
-        kind: 'transfer', toAccountId: cardId, ...(from !== undefined ? { accountId: from } : {}), merchant: '', note: before.note || 'Card bill', paymentMethod: '',
-        categoryId: await categoryIdByName('Other'),
-      })
-      toast({
-        message: `Recorded as a payment of ${card.name}. It is not counted as spending.`,
-        actionLabel: 'Undo',
-        icon: 'card',
-        onAction: () =>
-          void updateTransaction(txId, {
-            kind: before.kind, toAccountId: undefined, accountId: before.accountId, merchant: before.merchant, note: before.note, paymentMethod: before.paymentMethod, categoryId: before.categoryId,
-          }),
-      })
-    },
-    [toast],
-  )
-
-  const logFromChat = useCallback(
-    async (text: string): Promise<boolean> => {
-      // "on rupay" or "by card" says which account it was paid from; those words are not part of the name.
-      const typed = pullAccount(text, dataRef.current.accounts)
-      const entries = parseMany(typed.text, new Date(), dataRef.current.people)
-      if (entries.length === 0) {
-        toast({ message: 'I couldn’t find an amount. Try “450 lunch at Cafe”.' })
-        return false
-      }
-      const { txs, categoryById, accounts } = dataRef.current
+  // Adds what was read (from typed text, or from a payment pop-up): saves each, remembers who was paid, and says what was added.
+  const logEntries = useCallback(
+    async (entries: ParsedExpense[]): Promise<boolean> => {
+      const { txs, categoryById } = dataRef.current
       const ids: number[] = []
-      const paidFrom: (number | null)[] = []
       let sent = 0
       let lastName = ''
       let lastCategoryId = 0
@@ -354,8 +355,6 @@ function Shell({ onReady }: StartupProps) {
         lastCategoryId = categoryId
         // Money sent to someone ("@Shweta 500"): they are remembered, and the payment is marked not received yet.
         const sentTo = parsed.person ? await addPerson(parsed.person.name) : undefined
-        const accountId = accountFor(sentTo ? sentTo.name : parsed.merchant, parsed.kind, typed.accountId)
-        paidFrom.push(accountId)
         const id = await addTransaction({
           kind: parsed.kind,
           amountMinor: parsed.amountMinor,
@@ -367,7 +366,6 @@ function Shell({ onReady }: StartupProps) {
           date: parsed.date,
           // What was typed ("by upi") wins; otherwise how you usually pay for this name.
           paymentMethod: parsed.paymentMethod || learnedPaymentMethod(parsed.merchant, parsed.kind, txs),
-          ...(accountId !== null ? { accountId } : {}),
           source: 'chat',
         })
         void attachLocation(id) // no-op unless the user turned location recording on
@@ -384,17 +382,8 @@ function Shell({ onReady }: StartupProps) {
         const only = entries[0]
         const money = formatMoney(only.amountMinor, only.currency ?? currency)
         const when = describeDay(only.date)
-        // With more than one account, say which one it went on, and offer to change it.
-        const active = accounts.filter((a) => !a.archived)
-        const account = active.length > 1 ? accountOrDefault(paidFrom[0], active) : undefined
-        // A card bill typed as spending is the one thing that would be counted twice; offer to make it a payment of the card.
-        const cards = active.filter(isCard)
-        const cardBill = only.kind === 'expense' && !only.person && lastName === 'Credit Card' && cards.length > 0 && account !== undefined && !isCard(account)
         toast({
-          message:
-            (only.kind === 'income' ? `Received ${money}` : only.person ? `Sent ${money} to ${only.person.name}` : `Added ${money} to ${lastName}`) +
-            (when ? `, ${when}` : '') +
-            (account ? `, on ${account.name}` : ''),
+          message: (only.kind === 'income' ? `Received ${money}` : only.person ? `Sent ${money} to ${only.person.name}` : `Added ${money} to ${lastName}`) + (when ? `, ${when}` : ''),
           actionLabel: 'Undo',
           onAction: undo,
           // A guess that fell through to Other is the one most worth correcting, and the correction is what gets learned.
@@ -406,15 +395,7 @@ function Shell({ onReady }: StartupProps) {
                   if (added) setSheet({ open: true, editing: added, prefill: null, startKind: 'expense' })
                 },
               }
-            : cardBill
-              ? {
-                  secondaryLabel: 'Bill payment',
-                  onSecondary: () => (cards.length === 1 ? void makeBillPayment(ids[0], cards[0].id) : setAccountPick({ txId: ids[0], mode: 'bill' })),
-                  holdMs: 8000,
-                }
-              : account
-                ? { secondaryLabel: 'Account', onSecondary: () => setAccountPick({ txId: ids[0], mode: 'account' }) }
-                : {}),
+            : {}),
           // Where the money went: the category's own icon and colour, or an arrow in for money received.
           icon: only.kind === 'income' ? 'arrowDown' : only.person ? 'person' : spendIcon(only.merchant, lastName),
           color: only.kind === 'income' ? 'var(--good-text)' : categoryById.get(lastCategoryId)?.color,
@@ -422,7 +403,19 @@ function Shell({ onReady }: StartupProps) {
       }
       return true
     },
-    [currency, toast, accountFor, makeBillPayment],
+    [currency, toast],
+  )
+
+  const logFromChat = useCallback(
+    async (text: string): Promise<boolean> => {
+      const entries = parseMany(text, new Date(), dataRef.current.people)
+      if (entries.length === 0) {
+        toast({ message: 'I couldn’t find an amount. Try “450 lunch at Cafe”.' })
+        return false
+      }
+      return logEntries(entries)
+    },
+    [logEntries, toast],
   )
 
   // Stable handlers: the screens and the chat bar are memoized and skip renders they don't need.
@@ -458,7 +451,6 @@ function Shell({ onReady }: StartupProps) {
           date: e.date,
           // How you usually pay for this name, as when it is typed in the bar.
           paymentMethod: e.merchant ? learnedPaymentMethod(e.merchant, 'expense', txs) : '',
-          ...(accountFor(e.merchant, 'expense', null) !== null ? { accountId: accountFor(e.merchant, 'expense', null)! } : {}),
           source: 'manual',
         })
         void attachLocation(id) // no-op unless the user turned location recording on
@@ -518,16 +510,48 @@ function Shell({ onReady }: StartupProps) {
     },
     [currency, toast],
   )
+  // A payment pop-up was touched: open the add form with the payment filled in, in the category you gave that name before.
+  const openPayment = useCallback(async (payment: PendingPayment) => {
+    const entry = paymentEntry(payment)
+    if (!entry) return
+    const { txs, categoryById } = dataRef.current
+    const learned = entry.kind === 'expense' ? learnedCategoryId(entry.merchant, txs, categoryById) : null
+    const categoryId = learned ?? (await categoryIdByName(entry.categoryName))
+    setSheet({
+      open: true,
+      editing: null,
+      startKind: entry.kind,
+      prefill: { key: `payment-${payment.id}`, kind: entry.kind, merchant: entry.merchant, amountMinor: entry.amountMinor, categoryId, paymentMethod: entry.paymentMethod, reason: '', count: 0 },
+    })
+  }, [])
+  // After you pay in a payment app, the Android app offers to add it; what you answered there is put in here.
+  usePayments(logEntries, openPayment)
+
+  // Log payments from notifications (Android app only, and only if the person opts in). The offer is made once, after the welcome and
+  // "what's new" are out of the way. "Not now" is remembered and never asked again; closing it without choosing leaves one quiet card
+  // on Home; the switch in Settings is always there.
+  const autoPrefs = useAutoLogPrefs()
+  const changeAuto = useCallback((id: number) => {
+    const added = dataRef.current.txs.find((t) => t.id === id)
+    if (added) setSheet({ open: true, editing: added, prefill: null, startKind: added.kind })
+  }, [])
+  const autoLog = useAutoLog({ prefs: autoPrefs, learned: learnedFor, onChange: changeAuto })
+  const [autoSheet, setAutoSheet] = useState(false)
+  const autoOfferDue = ready && notice === null && !whatsNewByHand && autoPrefs?.offer === undefined && autoLog.status?.supported === true && !autoLog.status.access
+  useEffect(() => {
+    if (!autoOfferDue) return
+    setAutoSheet(true)
+    void updateAutoLogPrefs({ offer: 'later' }) // shown once; what they answer replaces this
+  }, [autoOfferDue])
+  const autoLogCard =
+    autoPrefs?.offer === 'later' && !autoSheet && autoLog.status?.supported === true && !autoLog.status.access ? (
+      <AutoLogCard onSetUp={() => setAutoSheet(true)} onNoThanks={() => void updateAutoLogPrefs({ offer: 'declined' })} />
+    ) : null
   const closeSheet = useCallback(() => setSheet((s) => ({ ...s, open: false })), [])
 
   const newGoal = useCallback(() => setGoalSheet((s) => ({ open: true, goal: null, n: s.n + 1 })), [])
   const editGoal = useCallback((goal: Goal) => setGoalSheet((s) => ({ open: true, goal, n: s.n + 1 })), [])
   const openGoals = useCallback(() => setGoalsOpen(true), [])
-  // The round button at the top of a screen: Settings as it is, on its list of pages, not on a page of it.
-  const openSettingsList = useCallback(() => {
-    setSettingsPage(null)
-    go('settings')
-  }, [go])
   const closeGoals = useCallback(() => setGoalsOpen(false), [])
   const openCards = useCallback(() => setCardsOpen(true), [])
   const closeCards = useCallback(() => setCardsOpen(false), [])
@@ -561,6 +585,15 @@ function Shell({ onReady }: StartupProps) {
     },
     [go],
   )
+  const pickPlace = useCallback(
+    (spot: { name: string; ids: number[] }) => {
+      setCategoryFilter(null)
+      setActivityRange({ ...monthRange(monthRef.current), kind: 'expense' })
+      setPlaceFilter({ name: spot.name, ids: spot.ids })
+      go('activity')
+    },
+    [go],
+  )
   const seeAll = useCallback(() => {
     setCategoryFilter(null)
     setActivityRange(null)
@@ -571,11 +604,19 @@ function Shell({ onReady }: StartupProps) {
     setSettingsPage('money')
     go('settings')
   }, [go])
+  // The round button at the top left of a screen: the Profile, which holds Settings (opened on its main list, not on one page).
+  const openProfile = useCallback(() => {
+    setSettingsPage(null)
+    go('settings')
+  }, [go])
+  const profileLinks = useMemo(() => ({ open: openProfile, close: () => go('home') }), [openProfile, go])
   const openInsights = useCallback(() => go('insights'), [go])
   const openUpcoming = useCallback(() => setUpcomingOpen(true), [])
   const openPlan = useCallback(() => setPlanOpen(true), [])
   const closePlan = useCallback(() => setPlanOpen(false), [])
   const openAi = useCallback(() => setAiOpen(true), [])
+  const openFlow = useCallback(() => setFlow({ open: true, used: true }), [])
+  const closeFlow = useCallback(() => setFlow((f) => ({ ...f, open: false })), [])
   const openReels = useCallback(() => setReelsOpen(true), [])
   const closeReels = useCallback(() => setReelsOpen(false), [])
   // The reels button is there once there is some spending to tell a story about.
@@ -589,13 +630,15 @@ function Shell({ onReady }: StartupProps) {
   const fillChat = useCallback((text: string) => setDraft((d) => ({ text, n: d.n + 1 })), [])
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-xl flex-col pt-[env(safe-area-inset-top)] md:max-w-2xl">
+    <ProfileProvider value={profileLinks}>
+    <div className="mode-root mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl">
       <PwaBanner pwa={pwa} />
 
       <main
-        className="relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
         style={{ viewTransitionName: 'tab' }}
       >
+        {tab !== 'map' && <MoneySky />}
         {tab === 'home' && (
           <Home
             ledger={ledger}
@@ -605,8 +648,6 @@ function Shell({ onReady }: StartupProps) {
             onPickCategory={pickCategory}
             onExample={fillChat}
             onOpenSettings={openSettings}
-            onOpenAppSettings={openSettingsList}
-            onOpenReels={reelsReady ? openReels : undefined}
             onSeeAll={seeAll}
             balanceShown={balanceShown}
             onToggleBalance={toggleBalance}
@@ -615,6 +656,7 @@ function Shell({ onReady }: StartupProps) {
             onQuickAddSuggestion={addSuggestion}
             onOpenAi={openAi}
             logNudge={logNudge}
+            autoLogCard={autoLogCard}
             onAdd={openAddDefault}
             onOpenGoals={openGoals}
             onOpenCards={openCards}
@@ -622,16 +664,18 @@ function Shell({ onReady }: StartupProps) {
             onOpenPlan={openPlan}
             onPickPeriod={pickPeriod}
             onOpenInsights={openInsights}
+            onOpenFlow={openFlow}
           />
         )}
         {tab === 'activity' && (
-          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} onEdit={openEdit} onOpenSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} />
+          <Activity ledger={ledger} today={today} categoryFilter={categoryFilter} onCategoryFilter={setCategoryFilter} initialRange={activityRange} placeFilter={placeFilter} onClearPlace={() => setPlaceFilter(null)} onEdit={openEdit} />
         )}
         {tab === 'insights' && (
           <Suspense fallback={<ScreenSkeleton label="Insights" />}>
-            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenAppSettings={openSettingsList} onOpenReels={reelsReady ? openReels : undefined} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
+            <Insights ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenReels={reelsReady ? openReels : undefined} onPickCategory={pickCategory} onOpenUpcoming={openUpcoming} onOpenAi={openAi} />
           </Suspense>
         )}
+        {tab === 'map' && <MapScreen ledger={ledger} month={month} onMonth={setMonth} today={today} onOpenSettings={openSettings} onOpenPlace={pickPlace} />}
         {tab === 'settings' && (
           <Suspense fallback={<ScreenSkeleton label="Settings" />}>
             <Settings
@@ -652,7 +696,7 @@ function Shell({ onReady }: StartupProps) {
       </main>
 
       <div ref={bottomStack}>
-        <div className="group pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 short:pt-1">
+        <div className={`group pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 short:pt-1 ${tab === 'map' ? 'hidden' : ''}`}>
           {/* Regulars for right now, one swipe away. Hidden only while the chat box itself has focus
               (the keyboard is up) and on short screens. Not group-focus-within: focusing a chip would
               then hide the row mid-tap and swallow the tap. */}
@@ -668,9 +712,9 @@ function Shell({ onReady }: StartupProps) {
               />
             </section>
           )}
-          <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} accounts={activeAccounts} payWith={payWith} onPayWith={setPayWith} />
+          <ChatBar key={draft.n} initialText={draft.text} onSubmit={logFromChat} onOpenForm={openAddDefault} people={ledger.people} />
         </div>
-        <BottomNav current={tab} onSelect={go} goals={ledger.goals} onOpenGoals={openGoals} onSwipe={swipeBar} />
+        <BottomNav current={tab} onSelect={go} onSwipe={swipeApp} />
       </div>
 
       <AddSheet
@@ -685,23 +729,6 @@ function Shell({ onReady }: StartupProps) {
         prefill={sheet.prefill}
         startKind={sheet.startKind}
         onClose={closeSheet}
-      />
-
-      <AccountSheet
-        open={accountPick !== null}
-        onClose={() => setAccountPick(null)}
-        title={accountPick?.mode === 'bill' ? 'Which card is it for?' : 'Paid from'}
-        value={accountPick?.mode === 'account' ? (ledger.txs.find((t) => t.id === accountPick.txId)?.accountId ?? activeAccounts[0]?.id ?? null) : null}
-        options={(accountPick?.mode === 'bill' ? activeAccounts.filter(isCard) : activeAccounts).map((a) => ({ value: a.id as number | null, label: a.name, detail: isCard(a) ? 'Credit card' : undefined }))}
-        onPick={(id) => {
-          const pick = accountPick
-          if (!pick || id === null) return
-          if (pick.mode === 'bill') void makeBillPayment(pick.txId, id)
-          else {
-            const name = ledger.accounts.find((a) => a.id === id)?.name ?? ''
-            void updateTransaction(pick.txId, { accountId: id }).then(() => toast({ message: `Moved to ${name}`, icon: 'card' }))
-          }
-        }}
       />
 
       <QuickAdd key={`quick-${quick.n}`} open={quick.open} onClose={closeQuick} categories={quickCategories} currency={ledger.currency} today={today} onSave={saveQuick} learned={learnedFor} onMore={moreOptions} />
@@ -719,6 +746,11 @@ function Shell({ onReady }: StartupProps) {
         onAddMoney={goalMoney}
       />
       <AiSheet open={aiOpen} onClose={closeAi} ledger={ledger} month={month} today={today} />
+      {flow.used && (
+        <Suspense fallback={null}>
+          <CashFlowPage open={flow.open} onClose={closeFlow} ledger={ledger} today={today} month={month} />
+        </Suspense>
+      )}
       <YearReels open={reelsOpen} onClose={closeReels} ledger={ledger} today={today} />
       <PlanAheadPage open={planOpen} onClose={closePlan} ledger={ledger} today={today} onAdd={newRule} onEdit={editRule} onManage={openUpcoming} />
       <UpcomingSheet open={upcomingOpen} onClose={closeUpcoming} ledger={ledger} today={today} onAdd={newRule} onEdit={editRule} />
@@ -727,9 +759,20 @@ function Shell({ onReady }: StartupProps) {
       <GoalMoneySheet key={`money-${moneySheet.n}`} open={moneySheet.open} goal={moneySheet.goal} currency={ledger.currency} onClose={closeMoneySheet} />
 
       {/* The branded welcome and optional notification setup come before the three questions. */}
-      <Intro open={notice === 'welcome' && introSeen === false} onDone={() => void markIntroSeen()} theme={theme.pref} onTheme={theme.setPref} />
+      <Intro open={notice === 'welcome' && introSeen === false} onDone={() => void markIntroSeen()} theme={theme.pref} onTheme={theme.setPref} palette={theme.palette} onPalette={theme.setPalette} />
       <Welcome open={notice === 'welcome' && introSeen === true} currency={ledger.currency} accounts={ledger.accounts} />
       <WhatsNew open={notice === 'whats-new' || whatsNewByHand} onClose={closeWhatsNew} />
+      <AutoLogSheet
+        open={autoSheet}
+        access={autoLog.status?.access === true}
+        onEnable={() => void updateAutoLogPrefs({ on: true, offer: 'accepted' }).then(autoLog.refresh)}
+        onNotNow={() => void updateAutoLogPrefs({ offer: 'declined' })}
+        onClose={() => {
+          setAutoSheet(false)
+          void autoLog.refresh()
+        }}
+      />
     </div>
+    </ProfileProvider>
   )
 }

@@ -27,7 +27,7 @@ export interface Bill {
 interface PaidTx {
   id: number
   kind: 'expense' | 'income' | 'transfer'
-  source: 'manual' | 'chat' | 'import' | 'recurring'
+  source: 'manual' | 'chat' | 'import' | 'recurring' | 'auto'
   date: string
   merchant: string
   categoryId: number

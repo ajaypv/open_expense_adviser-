@@ -4,7 +4,10 @@ import type { useLedger } from '../data/useLedger'
 import { formatMoney, localDateString } from '../db/money'
 import { buildAiSummary } from '../insights/ai'
 import { buildWidgetData, type WidgetData } from './data'
-import { publishWidgetData } from './publish'
+import { publishTimelineData, publishWidgetData } from './publish'
+import { isAndroidApp } from './native'
+import { buildSpendingArc, type AndroidSpendingData } from './spendingArc'
+import { buildTimelineWidgetData, type TimelineWidgetData } from './timelineData'
 import { widgetsSupported } from './support'
 
 type Ledger = ReturnType<typeof useLedger>
@@ -23,13 +26,29 @@ export function widgetDataFor(ledger: Ledger, now: Date): WidgetData {
   return buildWidgetData(summary, money, now)
 }
 
-/** Works out the widget's data and leaves it for the widget now. */
-export const updateWidgetNow = (ledger: Ledger, now: Date = new Date()) => publishWidgetData(widgetDataFor(ledger, now))
+/** The Timeline widget's last days, in the amounts the app shows (hidden ones stay hidden). */
+export function timelineWidgetFor(ledger: Ledger, now: Date): TimelineWidgetData {
+  return buildTimelineWidgetData(ledger.expenses, (minor) => formatMoney(minor, ledger.currency), now)
+}
+
+/** The Android Spending widget's data: the Windows widget's words, and the month's day bars for its second page. */
+export function androidSpendingFor(ledger: Ledger, now: Date): AndroidSpendingData {
+  const money = (minor: number) => formatMoney(minor, ledger.currency)
+  return { ...widgetDataFor(ledger, now), arc: buildSpendingArc(ledger.expenses, localDateString(now).slice(0, 7), now, ledger.budgetMinor, money) }
+}
+
+/** Works out the widgets' data and leaves it for them now. Returns whether the Spending widget got its figures. */
+export async function updateWidgetNow(ledger: Ledger, now: Date = new Date()): Promise<boolean> {
+  // The Android widgets have more to show than the Windows one, and are handed it too; Windows gets what it always did.
+  const spending = isAndroidApp() ? androidSpendingFor(ledger, now) : widgetDataFor(ledger, now)
+  const [published] = await Promise.all([publishWidgetData(spending), publishTimelineData(timelineWidgetFor(ledger, now))])
+  return published
+}
 
 /**
  * Keeps the widget's figures current: whenever what they come from changes (or amounts are hidden or shown), the data is
- * worked out again a moment later and left for the service worker, which redraws the widget. Only where a widget can exist
- * (Windows with Edge); on a phone it does nothing at all, so it costs nothing there.
+ * worked out again a moment later and left for the widget (through the service worker on Windows, straight to the home screen in the
+ * Android app). Only where a widget can exist; in a phone browser it does nothing at all, so it costs nothing there.
  */
 export function useWidgetSnapshot(ledger: Ledger): void {
   const { privacy } = useDisplay()
