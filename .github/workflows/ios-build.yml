@@ -67,10 +67,48 @@ jobs:
             "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/App.app" \
             "$RUNNER_TEMP/out/alifebook-${TAG#android-v}-ios-simulator.zip"
 
+      # The app for a real iPhone, not signed: the developer build. It cannot be installed as it is; a free Apple ID can sign it
+      # on your own computer with Sideloadly or AltStore (see the README text in the download). No paid Apple account is needed for this.
+      - name: Icon and Info.plist
+        working-directory: ios/App/App
+        run: |
+          sips -s format png --resampleHeightWidth 1024 1024 "$GITHUB_WORKSPACE/public/icons/icon-512.png" --out "Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+          P=Info.plist
+          set_str() { /usr/libexec/PlistBuddy -c "Delete :$1" "$P" 2>/dev/null || true; /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$P"; }
+          set_str NSHealthShareUsageDescription "Alifebook reads your steps, heart rate, sleep and workouts to show them on your Health pages. They stay on your phone."
+          set_str NSHealthUpdateUsageDescription "Alifebook can save food, water and weight you log."
+          set_str NSBluetoothAlwaysUsageDescription "Alifebook connects to a heart-rate band you choose, to show your heart rate live."
+          set_str NSLocationWhenInUseUsageDescription "Alifebook uses your location for the weather and for spending near you."
+          set_str NSMotionUsageDescription "Alifebook counts your steps."
+          set_str NSContactsUsageDescription "Alifebook lets you pick a person for a payment."
+
+      - name: Build the iPhone developer app (unsigned .ipa)
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          VERSION="${TAG#android-v}"
+          BUILD="$(grep -E '^\s*versionCode' "$GITHUB_WORKSPACE/android/app/build.gradle" | head -1 | grep -oE '[0-9]+')"
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 30
+          PKG="$RUNNER_TEMP/ipa/Payload"
+          mkdir -p "$PKG"
+          cp -R "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app" "$PKG/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/alifebook-${TAG#android-v}-unsigned.ipa" Payload)
+          cat > "$RUNNER_TEMP/out/HOW-TO-INSTALL.txt" <<EOF
+          Alifebook ${TAG#android-v} for iPhone (developer build, not signed).
+          1. On a Windows PC or Mac, install Sideloadly (sideloadly.io) or AltStore (altstore.io).
+          2. Plug the iPhone in, open Sideloadly, drop the .ipa in, sign in with a free Apple ID, press Start.
+          3. On the iPhone: Settings > General > VPN & Device Management > trust your Apple ID. Turn on Developer Mode if asked.
+          A free Apple ID lets the app run for 7 days; install it again (or let AltStore refresh it) after that.
+          Features written only for Android (voice reminders, notification auto-log, widgets) are not in the iPhone app.
+          EOF
+
       - uses: actions/upload-artifact@v4
         with:
-          name: alifebook-ios-simulator
-          path: ${{ runner.temp }}/out/*.zip
+          name: alifebook-ios
+          path: ${{ runner.temp }}/out/*
           retention-days: 30
 
       # For a build that installs on a real iPhone, add an Apple Developer account's signing certificate and provisioning
