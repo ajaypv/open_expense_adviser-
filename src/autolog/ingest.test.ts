@@ -106,7 +106,7 @@ describe('ingestNotifications', () => {
 
   it('does nothing for an empty queue', async () => {
     const { ingestNotifications } = await load()
-    expect(await ingestNotifications([], options)).toEqual({ added: [], merged: 0, ignored: 0 })
+    expect(await ingestNotifications([], options)).toEqual({ added: [], merged: 0, ignored: 0, review: 0 })
   })
 })
 

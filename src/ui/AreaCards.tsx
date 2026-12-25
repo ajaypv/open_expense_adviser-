@@ -29,7 +29,7 @@ export function AreaCards({ current, onOpen }: { current: 'money' | 'health'; /*
                 aria-current={here ? 'page' : undefined}
                 onClick={() => {
                   if (here) return onOpen()
-                  requestProfile(true)
+                  requestProfile(id, true)
                   setMode(id)
                 }}
                 className={`flex h-full min-h-[9.5rem] w-full flex-col justify-between rounded-3xl p-4 text-left shadow-[0_0_0_1px_var(--ring)] active:opacity-80 ${here ? 'bg-btn text-btn-ink' : 'bg-surface text-ink'}`}

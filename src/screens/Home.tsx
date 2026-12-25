@@ -33,6 +33,7 @@ import { WalletPanel } from '../ui/WalletPanel'
 import { HomePager } from '../ui/HomePager'
 import { Icon, type IconName } from '../ui/Icon'
 import { Timeline } from '../ui/Timeline'
+import { ReviewBanner } from '../autolog/ReviewList'
 
 type Ledger = ReturnType<typeof useLedger>
 
@@ -161,6 +162,7 @@ export const Home = memo(function Home({
     return (
       <div>
         <HomeHeader today={today} />
+        <ReviewBanner />
         <div className="pt-10">
         <h2 className="type-headline text-balance">Let’s add your first one.</h2>
         <p className="mt-3 max-w-sm text-lg text-ink-2">
@@ -193,6 +195,7 @@ export const Home = memo(function Home({
   return (
     <div className="font-text pb-4">
       <HomeHeader today={today} />
+      <ReviewBanner />
       <HomePager
         overview={
           <>

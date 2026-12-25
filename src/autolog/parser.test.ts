@@ -184,3 +184,23 @@ describe('senders', () => {
     expect(looksLikeBankSender('Mom', 'lunch?')).toBe(false)
   })
 })
+
+describe('card spends over UPI and promos (from a real reading log)', () => {
+  const card = 'Txn Rs.170.00 On HDFC Bank Card 0157 At *8287@ybl by UPI 672413154724 On 24-12 Not You? Call 18002586161/SMS BLOCK CC 0157 to 7308080808'
+  it('reads "Txn Rs." on a card as money out, on the card, with the UPI reference', () => {
+    expect(sms('AD-HDFCBK-S', card)).toMatchObject({ kind: 'expense', amountMinor: 17000, paymentMethod: 'Card', last4: '0157', ref: '672413154724', merchantKnown: false })
+  })
+  it('does not take "NA" or a masked address for a name', () => {
+    expect(sms('VM-HDFCBK-S', card.replace('*8287@ybl', 'NA'))?.merchantKnown).toBe(false)
+  })
+  it('drops cashback and points promos instead of logging income', () => {
+    expect(read('com.dreamplug.androidapp', 'claim ₹50 assured cashback', 'add ₹15,000 or more to your CRED wallet via credit card. claim assured ₹50 cashback.').ignored).toBe('offer-or-reminder')
+    expect(read(GPAY, 'Flat ₹10 cashback for you 💸', 'Check your latest CIBIL score for free & get flat cashback').ignored).toBe('offer-or-reminder')
+    expect(read(MESSAGES, 'AX-VISHMM-P', 'Shop for Free @Vishal Mega Mart 600 Bonus Points = Rs300 credited to your Loyalty account Valid till Tomorrow! T&C').ignored).toBe('offer-or-reminder')
+  })
+  it('keeps an amount with no direction as a candidate to settle by hand', () => {
+    const r = read(MESSAGES, 'VM-HDFCBK-S', 'Rs.500.00 at *1234@ybl ref 672413154724 on HDFC Bank Card 0157')
+    expect(r.ignored).toBe('unclear-direction')
+    expect(r.candidate).toMatchObject({ amountMinor: 50000, last4: '0157' })
+  })
+})

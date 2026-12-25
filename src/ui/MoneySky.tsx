@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WeatherSky } from '../components/weather/WeatherSky'
 import { hourAt, useLivePlace } from '../connect/livePlace'
 import { MOCK_PLACE, skyAt, weatherFromCode } from '../connect/skyOfDay'
-import { useHealthSky, useMoneySky } from './skyPref'
+import { useHealthSky, useMoneySky, useSkySeconds } from './skyPref'
 import { WeatherSheet, useSkyTap } from './WeatherSheet'
 import { WEATHER_QUALITY, useWeatherQuality } from './weatherQuality'
 
@@ -12,8 +12,6 @@ import { WEATHER_QUALITY, useWeatherQuality } from './weatherQuality'
  * Connect (one rounded position, kept for 15 minutes, switched off by "Use my real location and weather" in Connect's You page). Until they are known it follows
  * the clock on a clear day.
  */
-/** How long the Money sky stays up before it fades away and the page shows its own background. */
-export const MONEY_SKY_MS = 30_000
 /** How long the sky takes to melt away: slow enough to feel gentle, with a small lift as it goes. */
 const FADE_MS = 1800
 const fadeTime = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : FADE_MS)
@@ -22,14 +20,16 @@ const skyClosed = { money: false, health: false }
 
 export function MoneySky() {
   const on = useMoneySky()
+  const seconds = useSkySeconds()
   // The place is looked up only while the sky is on, so turning it off stops any location use from this screen.
-  return on ? <Sky kind="money" closeAfterMs={MONEY_SKY_MS} /> : null
+  return on ? <Sky kind="money" closeAfterMs={seconds * 1000} /> : null
 }
 
-/** The same sky behind the top of the Health screens, with its own switch in Health's settings, and the same 30 seconds before it fades away. */
+/** The same sky behind the top of the Health screens, with its own switch in Health's settings, and the same time before it fades away (set in Settings). */
 export function HealthSky() {
   const on = useHealthSky()
-  return on ? <Sky kind="health" closeAfterMs={MONEY_SKY_MS} /> : null
+  const seconds = useSkySeconds()
+  return on ? <Sky kind="health" closeAfterMs={seconds * 1000} /> : null
 }
 
 function Sky({ kind, closeAfterMs }: { kind: 'money' | 'health'; closeAfterMs?: number }) {

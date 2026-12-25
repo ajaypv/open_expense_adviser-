@@ -101,7 +101,8 @@ public class AutoLogBridgePlugin extends Plugin {
             call.reject("enabled and packages are needed");
             return;
         }
-        AutoLogQueue.configure(getContext(), enabled, packages);
+        // `place` is new: an older copy of the web app does not send it, which means no location.
+        AutoLogQueue.configure(getContext(), enabled, packages, Boolean.TRUE.equals(call.getBoolean("place", false)));
         call.resolve();
     }
 

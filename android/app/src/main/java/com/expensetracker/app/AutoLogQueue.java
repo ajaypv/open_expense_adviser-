@@ -44,12 +44,37 @@ final class AutoLogQueue {
     // ---- what the person chose ----------------------------------------------------------------------------------------
 
     /** `packages` is a list of { package, sms }: the only apps whose notifications are looked at. */
-    static void configure(Context context, boolean enabled, JSONArray packages) {
+    static void configure(Context context, boolean enabled, JSONArray packages, boolean place) {
         synchronized (LOCK) {
-            SharedPreferences.Editor edit = prefs(context).edit().putBoolean("enabled", enabled).putString("packages", packages.toString());
+            SharedPreferences.Editor edit = prefs(context).edit().putBoolean("enabled", enabled).putBoolean("place", place).putString("packages", packages.toString());
             // Switching it off forgets anything waiting, unread.
             if (!enabled) edit.remove("queue").remove("seen");
             edit.apply();
+        }
+    }
+
+    /** Whether the person has switched on "Record location" in the app: then a payment alert also gets one look at where the phone is. */
+    static boolean placeEnabled(Context context) {
+        return prefs(context).getBoolean("place", false);
+    }
+
+    /** Adds where the phone was to the waiting copy of an alert, if it is still waiting (the app may have taken it already: then nothing). */
+    static void setPlace(Context context, String packageName, long postedAt, JSONObject place) {
+        synchronized (LOCK) {
+            SharedPreferences prefs = prefs(context);
+            JSONArray queue = read(prefs, "queue");
+            try {
+                for (int i = 0; i < queue.length(); i++) {
+                    JSONObject item = queue.getJSONObject(i);
+                    if (packageName.equals(item.optString("packageName")) && item.optLong("postedAt") == postedAt && !item.has("place")) {
+                        item.put("place", place);
+                        prefs.edit().putString("queue", queue.toString()).apply();
+                        return;
+                    }
+                }
+            } catch (JSONException ignored) {
+                // the alert is kept without a place
+            }
         }
     }
 

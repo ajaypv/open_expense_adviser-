@@ -72,7 +72,7 @@ function HealthShell({ onReady }: Props) {
   }, [])
   // Coming over from Money's profile (its Health card) opens on Health's profile.
   useEffect(() => {
-    if (takeProfileRequest()) setTab('profile')
+    if (takeProfileRequest('health')) setTab('profile')
   }, [setTab])
   const profileLinks = useMemo(() => ({ open: () => setTab('profile'), close: () => setTab('today') }), [setTab])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.

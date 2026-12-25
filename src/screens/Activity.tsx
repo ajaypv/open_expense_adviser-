@@ -114,6 +114,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const toast = useToast()
   const [query, setQuery] = useState('')
+  // Search is an icon in the row of buttons; it opens the search box, and closes it again (clearing what was typed).
+  const [searchOpen, setSearchOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE)
   const [filters, setFilters] = useState<ActivityFilters>(() => ({ ...NO_FILTERS, from: initialRange?.from ?? '', to: initialRange?.to ?? '', kind: initialRange?.kind ?? 'all' }))
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -326,7 +328,8 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
     <div className="pb-6">
       <ScreenBar title="Activity" />
 
-      {/* Search and filters scroll with the list so they never cover it. */}
+      {/* The search box opens from its icon in the row below, so the heading stays short. */}
+      {(searchOpen || query !== '') && (
       <div className="relative mt-5">
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">
           <Icon name="search" size={20} />
@@ -336,6 +339,7 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
         </label>
         <input
           id="search"
+          autoFocus
           type="search"
           enterKeyHint="search"
           autoComplete="off"
@@ -347,17 +351,20 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
           placeholder="Search merchant, note, category or amount"
           className="min-h-12 w-full rounded-2xl bg-surface pl-11 pr-11 shadow-[0_0_0_1px_var(--ring)] [&::-webkit-search-cancel-button]:appearance-none"
         />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            aria-label="Clear search"
-            className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-2"
-          >
-            <Icon name="close" size={18} />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            setQuery('')
+            setLimit(PAGE)
+            setSearchOpen(false)
+          }}
+          aria-label="Close search"
+          className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-2"
+        >
+          <Icon name="close" size={18} />
+        </button>
       </div>
+      )}
 
       {txs.length > 0 && (
         <div role="radiogroup" aria-label="View" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
@@ -391,6 +398,17 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
       <div className="relative -mx-5 mt-3 flex snap-x snap-proximity scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]">
         <button
           type="button"
+          aria-label="Search"
+          aria-expanded={searchOpen}
+          aria-controls="search"
+          onClick={() => setSearchOpen((o) => !o)}
+          className="flex size-11 shrink-0 snap-start items-center justify-center rounded-full bg-surface shadow-[0_0_0_1px_var(--ring)] aria-expanded:bg-btn aria-expanded:text-btn-ink aria-expanded:shadow-none"
+        >
+          <Icon name="search" size={20} />
+          {query && !searchOpen && <span className="sr-only">, searching for {query}</span>}
+        </button>
+        <button
+          type="button"
           aria-expanded={filtersOpen}
           aria-controls="filters-panel"
           onClick={() => setFiltersOpen((o) => !o)}
@@ -404,15 +422,6 @@ export const Activity = memo(function Activity({ ledger, today, categoryFilter, 
               {activeFilters}
             </span>
           )}
-        </button>
-        <button
-          type="button"
-          aria-pressed={selecting}
-          onClick={() => (selecting ? endSelecting() : setSelecting(true))}
-          disabled={txs.length === 0}
-          className="min-h-11 shrink-0 snap-start whitespace-nowrap rounded-full bg-surface px-4 font-medium shadow-[0_0_0_1px_var(--ring)] aria-pressed:bg-btn aria-pressed:text-btn-ink aria-pressed:shadow-none disabled:opacity-40"
-        >
-          {selecting ? 'Cancel' : 'Select'}
         </button>
 
         {/* The quick dates sit right beside them, set off by a thin line. */}

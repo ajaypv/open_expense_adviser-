@@ -1,9 +1,10 @@
 import { addTransaction, categoryIdByName, updateTransaction } from '../db/repo'
-import { db, type Transaction } from '../db/schema'
+import { db, type Place, type Transaction } from '../db/schema'
 import { localDateString } from '../db/money'
 import { enrichment, matchExisting } from './dedupe'
 import type { QueuedNotification } from './native'
-import { readNotification, type AutoTransaction } from './parser'
+import { readNotification, type AutoTransaction, type ReviewCandidate } from './parser'
+import { addToReviewQueue } from './reviewQueue'
 import { addToReadingLog, type ReadingLogEntry } from './readingLog'
 import { senderName } from './senders'
 
@@ -15,6 +16,8 @@ export interface IngestResult {
   merged: number
   /** Notifications that were not a payment, or not one to log. Nothing of them is kept. */
   ignored: number
+  /** Payments found but not placed (money out or in?), now waiting for the person to say. */
+  review: number
 }
 
 export interface IngestOptions {
@@ -26,6 +29,13 @@ export interface IngestOptions {
   keepLog?: boolean
 }
 
+/** Where the phone was when the alert arrived, if the phone took it and it is a real position. */
+function placeOf(item: QueuedNotification): Place | undefined {
+  const p = item.place
+  if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) return undefined
+  return { lat: p.lat, lon: p.lon, accuracyM: Number.isFinite(p.accuracyM) ? p.accuracyM : 0 }
+}
+
 /** How far back a payment can have a twin to be merged with (a reference number may match across days). */
 const LOOKBACK_DAYS = 4
 
@@ -35,7 +45,7 @@ const LOOKBACK_DAYS = 4
  * is not sure about, and checked against what is already logged (dedupe.ts) so one payment is one entry.
  */
 export async function ingestNotifications(items: QueuedNotification[], options: IngestOptions): Promise<IngestResult> {
-  const result: IngestResult = { added: [], merged: 0, ignored: 0 }
+  const result: IngestResult = { added: [], merged: 0, ignored: 0, review: 0 }
   if (items.length === 0) return result
 
   const oldest = Math.min(...items.map((i) => i.postedAt))
@@ -44,6 +54,7 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
   const recent: Transaction[] = (await db.transactions.where('date').aboveOrEqual(since).toArray()).filter((t) => t.deletedAt === undefined)
 
   const diary: ReadingLogEntry[] = []
+  const review: ReviewCandidate[] = []
   const readAt = Date.now()
   const note = (item: QueuedNotification, outcome: ReadingLogEntry['outcome'], rest: Partial<ReadingLogEntry> = {}) => {
     if (options.keepLog) diary.push({ at: readAt, postedAt: item.postedAt, packageName: item.packageName, title: item.title, text: item.text, outcome, ...rest })
@@ -67,6 +78,12 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
     if (!tx) {
       result.ignored++
       note(item, 'ignored', { reason: reading.ignored })
+      const c = reading.candidate
+      if (c) {
+        // An amount with no direction: keep it for the person to settle, unless it is a payment already logged.
+        const probe: AutoTransaction = { ...c, kind: 'expense', category: 'Other' }
+        if (matchExisting(probe, recent).type !== 'same') review.push({ ...c, ...(placeOf(item) ? { place: placeOf(item) } : {}) })
+      }
       continue
     }
     if (tx.kind === 'income' && !options.income) {
@@ -78,9 +95,11 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
     const match = matchExisting(tx, recent)
     if (match.type === 'same') {
       const patch = enrichment(match.existing, tx)
-      if (patch) {
-        await updateTransaction(match.existing.id, patch)
-        Object.assign(match.existing, patch)
+      const place = placeOf(item)
+      const withPlace = place && !match.existing.location ? { ...patch, location: place } : patch
+      if (withPlace) {
+        await updateTransaction(match.existing.id, withPlace)
+        Object.assign(match.existing, withPlace)
       }
       result.merged++
       note(item, 'merged', { result: summary(tx, { transactionId: match.existing.id, note: 'The same payment was already logged' }) })
@@ -98,6 +117,7 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
       date: tx.date,
       paymentMethod: tx.paymentMethod,
       source: 'auto' as const,
+      ...(placeOf(item) ? { location: placeOf(item) } : {}),
       auto: {
         app: tx.sender,
         at: tx.postedAt,
@@ -114,6 +134,7 @@ export async function ingestNotifications(items: QueuedNotification[], options: 
   } finally {
     // Whatever happened, what was read is in the diary: that is when it is most needed.
     if (options.keepLog) await addToReadingLog(diary)
+    result.review = await addToReviewQueue(review)
   }
   return result
 }

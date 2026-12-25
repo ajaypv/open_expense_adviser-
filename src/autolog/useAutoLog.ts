@@ -1,4 +1,6 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { attachLocation, FRESH_MS, isRecordingLocation } from '../data/location'
 import { formatMoney } from '../db/money'
 import { purgeTransaction, purgeTransactions } from '../db/repo'
 import { spendIcon } from '../ui/categoryIcon'
@@ -54,10 +56,12 @@ export function useAutoLog({ prefs, learned, onChange }: Options): { status: Aut
   const upi = prefs?.groups.upi === true
   const bank = prefs?.groups.bank === true
   const sms = prefs?.groups.sms === true
+  // "Record location" on: the phone takes one look at where it is when a payment alert arrives (never a running watch).
+  const place = useLiveQuery(isRecordingLocation, []) === true
   useEffect(() => {
     if (!supported || !ready) return
-    void configure(on, packagesFor({ upi, bank, sms })).then(() => refresh())
-  }, [supported, ready, on, upi, bank, sms, refresh])
+    void configure(on, packagesFor({ upi, bank, sms }), place).then(() => refresh())
+  }, [supported, ready, on, upi, bank, sms, place, refresh])
 
   // Reading what was kept.
   const active = on && status?.access === true
@@ -100,6 +104,11 @@ export function useAutoLog({ prefs, learned, onChange }: Options): { status: Aut
 /** Says what was logged: one line, with Undo, and Change for a single entry. */
 function announce(result: IngestResult, toast: ReturnType<typeof useToast>, onChange: (id: number) => void): void {
   const { added } = result
+  // Where it happened: only for a payment that has just come in (the phone is still there). An older one would get today's place, which is wrong.
+  for (const a of added) if (Date.now() - a.tx.postedAt < FRESH_MS) void attachLocation(a.id)
+  if (result.review > 0 && added.length === 0) {
+    toast({ message: `${result.review === 1 ? 'A payment needs' : `${result.review} payments need`} your call. Settings › Log from notifications`, icon: 'list' })
+  }
   if (added.length === 0) return
   const ids = added.map((a) => a.id)
   const undo = () => void (ids.length === 1 ? purgeTransaction(ids[0]) : purgeTransactions(ids))

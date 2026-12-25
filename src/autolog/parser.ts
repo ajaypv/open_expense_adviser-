@@ -1,6 +1,7 @@
 import { INCOME_CATEGORY, SALARY_CATEGORY, isSalaryName, type DefaultCategoryName } from '../db/defaultCategories'
 import { localDateString } from '../db/money'
 import { guessCategoryName } from '../ingest/localParser'
+import type { Place } from '../db/schema'
 import type { PaymentMethod } from '../ingest/keywords'
 import { looksLikeBankSender, senderFor } from './senders'
 
@@ -62,7 +63,25 @@ export type IgnoreReason =
   | 'no-bank-cue'
   | 'unclear-direction'
 
-export type Reading = { transaction: AutoTransaction; ignored?: undefined } | { transaction?: undefined; ignored: IgnoreReason }
+/** A payment the reader found but could not place (money out or in?), for the person to settle by hand. Nothing of the words is kept. */
+export interface ReviewCandidate {
+  amountMinor: number
+  currency: string
+  merchant: string
+  merchantKnown: boolean
+  date: string
+  paymentMethod: PaymentMethod
+  last4?: string
+  ref?: string
+  sender: string
+  postedAt: number
+  /** Where the phone was when the alert arrived, when it was taken. */
+  place?: Place
+}
+
+export type Reading =
+  | { transaction: AutoTransaction; ignored?: undefined; candidate?: undefined }
+  | { transaction?: undefined; ignored: IgnoreReason; candidate?: ReviewCandidate }
 
 /** The most one notification can be for, in rupees' minor units: ₹10 crore. Above that it is far more likely a misreading. */
 const MAX_MINOR = 10_000_000_000
@@ -78,14 +97,14 @@ const FAILED_OR_PENDING =
 
 /** An offer, a reminder, a request for money, a bill that is due, a payment that will happen later. */
 const OFFER_OR_REMINDER =
-  /\b(?:requests?(?:ed|ing)?\b.*\b(?:from you|you to pay|payment)|collect request|reminder|remind(?:s|ing)? you|overdue|upcoming|will be (?:debited|charged|deducted|auto-?debited)|scheduled|e-?mandate|autopay (?:will|is set|set ?up|registered)|offers?|up ?to|get up|pre-?approved|eligible|congratulations|apply now|(?:minimum|total) (?:amount )?due|(?:amount|payment|bill|emi) (?:is )?due|due (?:on|by|date)|last date|pay (?:now|before|by)|bill (?:generated|is ready)|statement (?:for|of|is|generated|ready)|kyc|loan (?:offer|up ?to)|limit (?:increase|enhanced))\b/i
+  /\b(?:requests?(?:ed|ing)?\b.*\b(?:from you|you to pay|payment)|collect request|reminder|remind(?:s|ing)? you|overdue|upcoming|will be (?:debited|charged|deducted|auto-?debited)|scheduled|e-?mandate|autopay (?:will|is set|set ?up|registered)|offers?|up ?to|get up|pre-?approved|eligible|congratulations|apply now|(?:minimum|total) (?:amount )?due|(?:amount|payment|bill|emi) (?:is )?due|due (?:on|by|date)|last date|pay (?:now|before|by)|claim|assured|unlock|earn|bonus points|loyalty|t&c|tnc|valid (?:till|until|today)|get flat|flat (?:₹|rs)|bill (?:generated|is ready)|statement (?:for|of|is|generated|ready)|kyc|loan (?:offer|up ?to)|limit (?:increase|enhanced))\b/i
 
 /** A payment made to a credit card: it shows up as "received" on the card's side and is already in the bank debit. */
 const CARD_BILL_RECEIVED = /\b(?:payment|amount|amt)\b[^.]{0,40}\breceived\b[^.]{0,60}\b(?:towards|credit card|card (?:ending|no|number)|cc)\b|\breceived towards\b/i
 
 // ---- Words for money out and in -------------------------------------------------------------------------------------
 
-const DEBIT = /\b(?:debited|debit(?:ed)? alert|spent|paid|payment of|sent|withdrawn|withdrawal|purchase(?:d)?|transferred|transfer of|deducted|charged|used (?:at|for)|txn (?:of|for)|transaction (?:of|for))\b/i
+const DEBIT = /\b(?:debited|debit(?:ed)? alert|spent|paid|payment of|sent|withdrawn|withdrawal|purchase(?:d)?|transferred|transfer of|deducted|charged|used (?:at|for)|txn (?:of|for)|transaction (?:of|for))\b|\btxn\s+(?=rs\b|inr\b|₹)/i
 const CREDIT = /\b(?:credited|credit of|received|deposited|refund(?:ed)?|cashback|(?:paid|sent|transferred) (?:you|to you)|has sent you|added to (?:your )?(?:a\/c|account|wallet))\b/i
 /** "Ravi paid you ₹500": money in, though "paid" is also a debit word. */
 const PAID_YOU = /\b(?:paid|sent|transferred)\s+(?:you|to you|me)\b|\bhas (?:paid|sent) you\b/i
@@ -171,6 +190,7 @@ function last4In(text: string): string | undefined {
 const REF = [
   /\b(?:upi\s*)?(?:ref(?:erence)?(?:\s*(?:no|num|number|id))?|rrn|utr|txn\s*(?:id|no)|transaction\s*id)\.?\s*[:\-]?\s*([0-9A-Z]{9,22})\b/i,
   /\bUPI\/(?:[A-Z0-9]+\/)?(\d{9,})\b/i,
+  /\bupi\s+(\d{12})\b/i,
 ]
 
 function refIn(text: string): string | undefined {
@@ -217,10 +237,10 @@ function dayOf(text: string, postedAt: number): string {
 
 /** Where a name stops: the next word of the sentence, or punctuation. */
 const NAME_ENDS =
-  /\s+(?:on|in|via|using|through|ref|refno|upi|imps|neft|a\/c|ac|acct|account|with|is|was|has|successful(?:ly)?|processed|initiated|completed|credited|debited|done|txn|transaction|utr|id|for|at|from|dated|date|if|not|avl|bal|available|call|sms|block|thank)\b|[,;()|~\n]|\.(?:\s|$)|\s[-–]\s|\s\d{1,2}[-/]\d{1,2}[-/]\d{2,4}/i
+  /\s+(?:on|in|via|using|through|ref|refno|upi|imps|neft|a\/c|ac|acct|account|with|is|was|has|successful(?:ly)?|processed|initiated|completed|credited|debited|done|txn|transaction|utr|id|for|at|from|dated|date|if|not|avl|bal|available|call|sms|block|thank|by)\b|[,;()|~\n]|\.(?:\s|$)|\s[-–]\s|\s\d{1,2}[-/]\d{1,2}[-/]\d{2,4}/i
 
 /** Words that are not a name: an account, a card, a possessive, a number. */
-const NOT_A_NAME = /^(?:x+\d+|\*+\d+|\d.*|you|your.*|the|a|an|me|my|a\/c.*|account.*|card.*|bank.*|upi.*|vpa|self|beneficiary|merchant|wallet)$/i
+const NOT_A_NAME = /^(?:x+\d+|\*+\d+|\d.*|you|your.*|the|a|an|me|my|a\/c.*|account.*|card.*|bank.*|upi.*|vpa|self|beneficiary|merchant|wallet|na|n\/a|nil|null)$/i
 
 function titleCase(s: string): string {
   return s
@@ -239,6 +259,8 @@ function tidyName(raw: string): string {
   const at = s.indexOf('@')
   if (at > 0) {
     const local = s.slice(0, at)
+    // A masked address ("*5541@ybl") says nothing about who it is.
+    if (/^[*.•]/.test(local)) return ''
     if (/^\d{8,}$/.test(local)) return `UPI ••${local.slice(-4)}`
     s = local.replace(/\d{5,}/g, '').replace(/[._-]+/g, ' ')
     if (/^(?:paytmqr|bharatpe|q\d)/i.test(local)) s = ''
@@ -315,7 +337,27 @@ export function readNotification(input: NotificationInput): Reading {
 
   const amount = paid[0]
   const kind = directionOf(text, sender.kind)
-  if (!kind) return { ignored: 'unclear-direction' }
+  if (!kind) {
+    // Not sure which way the money went: keep what was read so the person can say, instead of losing it.
+    const named = whoIn(text, 'expense', amount.end)
+    const ref = refIn(text)
+    const last4 = last4In(text)
+    return {
+      ignored: 'unclear-direction',
+      candidate: {
+        amountMinor: amount.minor,
+        currency: amount.currency,
+        merchant: named || 'Payment',
+        merchantKnown: named !== '',
+        date: dayOf(text, input.postedAt),
+        paymentMethod: methodOf(text, sender.kind, false, ref),
+        ...(last4 ? { last4 } : {}),
+        ...(ref ? { ref } : {}),
+        sender: input.packageName,
+        postedAt: input.postedAt,
+      },
+    }
+  }
 
   const withdrawal = kind === 'expense' && /\batm\b|\bcash (?:withdrawal|withdrawn)\b|\bwithdrawn\b/i.test(text)
   const named = withdrawal ? '' : whoIn(text, kind, amount.end)
@@ -365,7 +407,8 @@ function directionOf(text: string, kind: 'upi' | 'bank' | 'sms'): 'expense' | 'i
 
 function methodOf(text: string, kind: 'upi' | 'bank' | 'sms', withdrawal: boolean, ref: string | undefined): PaymentMethod {
   if (withdrawal) return 'Cash'
-  if (/\bcard\b|\bpos\b|\becom\b/i.test(text) && !/\bupi\b|\bvpa\b/i.test(text)) return 'Card'
+  // "Bank Card 0157 … by UPI" is a card spend made through UPI: still the card.
+  if (/\bcard\b|\bpos\b|\becom\b/i.test(text) && (!/\bupi\b|\bvpa\b/i.test(text) || /\bcard\s+x*\d{4}\b/i.test(text))) return 'Card'
   // A twelve-digit reference is a UPI one, even when the message does not say "UPI".
   if (/\bupi\b|\bvpa\b|\bimps\b|\bneft\b|\brtgs\b|\bwallet\b/i.test(text) || kind === 'upi' || (ref !== undefined && /^\d{12}$/.test(ref))) return 'Online'
   return ''

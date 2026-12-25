@@ -3,6 +3,8 @@ import { AUTO_LOG_DOC_URL, AutoLogSheet } from '../../autolog/AutoLogSheet'
 import { clearWaiting, openAccessSettings, openAppInfo, readStatus, type AutoLogStatus } from '../../autolog/native'
 import { readNotification, type IgnoreReason } from '../../autolog/parser'
 import { updateAutoLogPrefs, useAutoLogPrefs } from '../../autolog/prefs'
+import { ReviewList } from '../../autolog/ReviewList'
+import { useReviewQueue } from '../../autolog/reviewQueue'
 import { clearReadingLog, readingLogToText, useReadingLog, type ReadingLogEntry } from '../../autolog/readingLog'
 import { BouncyAccordion } from '../../components/motion/bouncy-accordion'
 import { Button } from '../../components/motion/button/base'
@@ -332,6 +334,8 @@ export function AutoLogSection() {
         </Panel>
       )}
 
+      <ReviewPanel />
+
       <Folds income={prefs?.income ?? false} waiting={status?.waiting ?? 0} onForget={() => void clearWaiting().then(refresh)} withLog />
 
       <AutoLogSheet
@@ -345,6 +349,19 @@ export function AutoLogSection() {
         }}
       />
     </div>
+  )
+}
+
+/** Payments the reader could not place (money out or in?): the same list as on Home, here too. */
+function ReviewPanel() {
+  const items = useReviewQueue()
+  if (!items || items.length === 0) return null
+  return (
+    <Panel tone="attention">
+      <h2 className="type-title">Needs your review</h2>
+      <p className="mt-1 mb-3 text-sm text-ink-2">The bank message did not say whether money went out or came in. Tell it what each one is.</p>
+      <ReviewList />
+    </Panel>
   )
 }
 

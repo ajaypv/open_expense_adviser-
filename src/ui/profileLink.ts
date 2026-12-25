@@ -6,31 +6,41 @@
 const KEY = 'app.profile.open'
 let startOnPart = false
 
-/** `part`: open on the part's full settings, not on the profile's first page. */
-export function requestProfile(part = false) {
+/**
+ * `to`: the half that should open its profile (Money or Health). `part`: open on the part's full settings, not on the profile's first page.
+ * Only that half takes the request; the other one clears it, so a later switch never opens a settings page by mistake.
+ */
+export function requestProfile(to: 'money' | 'health', part = false) {
   try {
-    sessionStorage.setItem(KEY, part ? '2' : '1')
+    sessionStorage.setItem(KEY, `${to}:${part ? '2' : '1'}`)
   } catch {
     /* blocked: the other half opens on its Home */
   }
 }
 
-/** True once when a profile was asked for; asking again is needed for the next time. */
-export function takeProfileRequest(): boolean {
+/** True once, for the half named `mode`, when a profile was asked for there; the request is cleared either way. */
+export function takeProfileRequest(mode: string): boolean {
   try {
     const v = sessionStorage.getItem(KEY)
     if (!v) return false
     sessionStorage.removeItem(KEY)
-    startOnPart = v === '2'
+    const [to, part] = v.split(':')
+    if (to !== mode) return false
+    startOnPart = part === '2'
     return true
   } catch {
     return false
   }
 }
 
-/** True once, when the profile was opened to a part's settings by a card on the other half. */
-export function consumeStartPart(): boolean {
-  const v = startOnPart
+/**
+ * Whether the profile was opened to a part's settings by a card on the other half. It is only read here; the screen clears it once it has
+ * mounted (clearStartPart), because React runs a screen's first state set-up twice in development, and a read that also cleared would lose it.
+ */
+export function startsOnPart(): boolean {
+  return startOnPart
+}
+
+export function clearStartPart() {
   startOnPart = false
-  return v
 }

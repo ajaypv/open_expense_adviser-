@@ -22,7 +22,7 @@ import { Note } from '../kit'
 import { HealthNotice, HomeSkeleton } from '../Notices'
 import { FoodAndWater } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
-import { HomeHero } from './home/HomeHero'
+// import { HomeHero } from './home/HomeHero' // Your body today: commented out for now
 import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { WeightCard } from './home/WeightCard'
@@ -102,7 +102,7 @@ export default function HomeScreen() {
 
   if (!data) return (
     <div ref={box}>
-      {homeOrder(layout).includes('body') && <HomeHero />}
+      {/* Your body today (HomeHero) is commented out for now: {homeOrder(layout).includes('body') && <HomeHero />} */}
       <HomePager
         // beside={homeOrder(layout).includes('body') && !dockOpen ? <BodyMini /> : undefined}
         overview={status === 'starting' || status === 'syncing' ? <HomeSkeleton /> : <HealthNotice />}
@@ -119,7 +119,8 @@ export default function HomeScreen() {
     vitality: isToday ? <VitalityCard data={data} /> : null,
     pager: <FoodAndWater />,
     weight: <WeightCard data={data} />,
-    body: <HomeHero />,
+    // Your body today is commented out for now: body: <HomeHero />,
+    body: null,
   }
   const order = homeOrder(layout)
   const parts = order.filter((k) => shown[k] !== null)

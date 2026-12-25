@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { haptics } from '../core/haptics'
 import { app, type TabId } from '../core/store'
+import { HEALTH_TABS, recall, remember } from '../../ui/tabMemory'
 
 /** Every sheet and full page the Health side can open. Each has its own file in `sheets/`. */
 export type SheetId = 'add' | 'chat' | 'copy' | 'food' | 'meal' | 'records' | 'places' | 'body' | 'breathing' | 'info' | 'water' | 'goals' | 'walk' | 'scan' | 'weight' | 'quotes'
@@ -28,11 +29,17 @@ export function useHealthUi(): HealthUiApi {
 }
 
 export function HealthUiProvider({ children }: { children: ReactNode }) {
-  const [tab, setTabState] = useState<TabId>(app.tab)
+  // The page is kept across a refresh or a fresh start (see tabMemory.ts).
+  const [tab, setTabState] = useState<TabId>(() => {
+    const t = recall('app.tab.health', HEALTH_TABS, 'today')
+    app.tab = t
+    return t
+  })
   const [sheet, setSheet] = useState<HealthUiApi['sheet']>(null)
   const setTab = useCallback((id: TabId) => {
     haptics.select()
     app.tab = id
+    remember('app.tab.health', id)
     setTabState(id)
   }, [])
   const openSheet = useCallback((id: SheetId, props: SheetProps = {}) => setSheet({ id, props }), [])

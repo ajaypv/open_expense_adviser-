@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AreaCards } from '../../../ui/AreaCards'
 import { Icon } from '../../../ui/Icon'
 import { ProfileHero } from '../../../ui/ProfileHero'
-import { consumeStartPart } from '../../../ui/profileLink'
+import { clearStartPart, startsOnPart } from '../../../ui/profileLink'
 import { useBackClose } from '../../../ui/backStack'
 import MoreScreen from './More'
 import { HealthSettings } from './more/HealthSettings'
@@ -14,7 +14,8 @@ import { HealthSettings } from './more/HealthSettings'
  * app's own settings (Health Connect, gestures, haptics, sky, sounds). There is no More tab on the bar any more: it is all here.
  */
 export default function ProfileScreen() {
-  const [part, setPart] = useState(consumeStartPart)
+  const [part, setPart] = useState(startsOnPart)
+  useEffect(clearStartPart, [])
   useBackClose(part, () => setPart(false))
   if (part) {
     return (

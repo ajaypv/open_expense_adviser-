@@ -52,6 +52,7 @@ import { useAppSwipe } from './ui/barSwipe'
 import { BottomNav, TAB_LABELS, TAB_ORDER, type Tab } from './ui/BottomNav'
 import { ProfileProvider } from './ui/profile'
 import { takeProfileRequest } from './ui/profileLink'
+import { MONEY_TABS, recall, remember } from './ui/tabMemory'
 import { openHomeOn, showHomeView } from './ui/homeView'
 import { ChatBar } from './ui/ChatBar'
 import { GoalMoneySheet, GoalSheet } from './ui/GoalSheets'
@@ -153,8 +154,14 @@ function Shell({ onReady }: StartupProps) {
   const today = useToday()
   const currentMonth = localDateString(today).slice(0, 7)
 
-  // Coming over from Health's profile (its Money card) opens on this half's profile.
-  const [tab, setTab] = useState<Tab>(() => (takeProfileRequest() ? 'settings' : 'home'))
+  // The page is kept across a refresh or a fresh start (see tabMemory.ts).
+  const [tab, setTab] = useState<Tab>(() => recall('app.tab.money', MONEY_TABS, 'home'))
+  useEffect(() => remember('app.tab.money', tab), [tab])
+  // Coming over from Health's profile (its Money card) opens on Money's settings, and only when Money is the half that was asked for.
+  // This screen is only drawn while Money is the half in use, so it takes the request when it opens.
+  useEffect(() => {
+    if (takeProfileRequest('money')) setTab('settings')
+  }, [])
   const [month, setMonth] = useState<MonthKey>(currentMonth)
   // The chat bar owns what is being typed. This only carries text pushed in from outside
   // (an example chip); a new `n` remounts the bar with that text.

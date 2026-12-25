@@ -7,6 +7,8 @@ export interface QueuedNotification {
   title: string
   text: string
   postedAt: number
+  /** Where the phone was when the alert arrived: one look, taken on the phone, only when "Record location" is on. */
+  place?: { lat: number; lon: number; accuracyM: number }
 }
 
 export interface AutoLogStatus {
@@ -28,7 +30,7 @@ export interface AutoLogStatus {
 interface AutoLogPlugin {
   status(): Promise<AutoLogStatus>
   /** Which apps to read, and whether to read at all. Everything else is ignored on the phone. */
-  configure(options: { enabled: boolean; packages: { package: string; sms: boolean }[] }): Promise<void>
+  configure(options: { enabled: boolean; packages: { package: string; sms: boolean }[]; place?: boolean }): Promise<void>
   /** Opens the phone's Notification access screen for this app. */
   openAccessSettings(): Promise<void>
   /** Opens this app's App info page, where "Allow restricted settings" is for apps installed outside the Play Store. */
@@ -56,10 +58,10 @@ export async function readStatus(): Promise<AutoLogStatus> {
   }
 }
 
-export async function configure(enabled: boolean, packages: { package: string; sms: boolean }[]): Promise<boolean> {
+export async function configure(enabled: boolean, packages: { package: string; sms: boolean }[], place = false): Promise<boolean> {
   if (!isNativeApp()) return false
   try {
-    await plugin.configure({ enabled, packages })
+    await plugin.configure({ enabled, packages, place })
     return true
   } catch {
     return false

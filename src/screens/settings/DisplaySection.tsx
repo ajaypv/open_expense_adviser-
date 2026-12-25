@@ -1,5 +1,5 @@
 import { setDisplay, useDisplay, type TextSize } from '../../data/display'
-import { setMoneySky, useMoneySky } from '../../ui/skyPref'
+import { SKY_SECONDS, setMoneySky, setSkySeconds, useMoneySky, useSkySeconds } from '../../ui/skyPref'
 import { WeatherQualityPicker } from '../../ui/WeatherQualityPicker'
 import type { NumberFormat } from '../../db/money'
 import { DEFAULT_PALETTE, FLAT_PALETTES, fontStack, GLASS_PALETTES, PALETTES, type Palette, type PaletteId } from '../../theme/palettes'
@@ -159,6 +159,7 @@ export function DisplaySection({
 }) {
   const display = useDisplay()
   const sky = useMoneySky()
+  const skySeconds = useSkySeconds()
   const darkOnly = PALETTES.find((p) => p.id === palette)?.darkOnly ?? false
   if (compact) {
     return (
@@ -230,6 +231,19 @@ export function DisplaySection({
             checked={sky}
             onChange={setMoneySky}
           />
+          {sky && (
+            <div>
+              <Label icon="sun">Fade away after</Label>
+              <Segmented
+                label="Fade away after"
+                name="sky-seconds"
+                value={String(skySeconds)}
+                options={SKY_SECONDS.map((s) => ({ id: String(s), label: s < 60 ? `${s} s` : `${s / 60} min` }))}
+                onChange={(v) => setSkySeconds(Number(v) as (typeof SKY_SECONDS)[number])}
+              />
+              <p className="mt-2 text-ink-2">The sky melts away after this long and the page shows its own background. It applies to Money and Health.</p>
+            </div>
+          )}
           {sky && <WeatherQualityPicker className="mb-2" />}
 
           <Switch

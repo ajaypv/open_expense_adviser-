@@ -74,6 +74,8 @@ export function SpendMap({
   onPick,
   onOpen,
   page = false,
+  height = 'h-80',
+  controls = true,
 }: {
   spots: Spot[]
   currency: string
@@ -83,6 +85,10 @@ export function SpendMap({
   onOpen?: (spot: Spot) => void
   /** Fill the space it is in (the Map tab) instead of being a rounded panel. */
   page?: boolean
+  /** The height of the panel when it is not the whole page (a Tailwind class). */
+  height?: string
+  /** The zoom and fit buttons. Left out for a small, glanceable map. */
+  controls?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
@@ -223,18 +229,18 @@ export function SpendMap({
   }, [ready, picked, spots, page])
 
   return (
-    <div className={page ? 'absolute inset-0 overflow-hidden bg-surface-2' : 'relative isolate z-0 h-80 overflow-hidden rounded-[1.75rem] bg-surface-2 shadow-[0_14px_30px_-14px_rgba(40,60,120,0.4)]'} role="region" aria-label="Map of where you spent">
+    <div className={page ? 'absolute inset-0 overflow-hidden bg-surface-2' : `relative isolate z-0 ${height} overflow-hidden rounded-[1.75rem] bg-surface-2 shadow-[0_14px_30px_-14px_rgba(40,60,120,0.4)]`} role="region" aria-label="Map of where you spent">
       <div className="absolute inset-0">
         <div ref={box} className="size-full" />
       </div>
       {!page && <GlassRim dark={dark} radius={28} />}
 
-      <div className="absolute left-3 z-[4] flex items-center gap-2" style={{ top: page ? '4.25rem' : '0.75rem' }}>
+      {controls && <div className="absolute left-3 z-[4] flex items-center gap-2" style={{ top: page ? '4.25rem' : '0.75rem' }}>
         <ZoomPill dark={dark} onIn={() => map.current?.zoomIn()} onOut={() => map.current?.zoomOut()} />
         <MapButton label="Show all places" dark={dark} onClick={() => setRefit((n) => n + 1)}>
           <LocateFixed size={18} aria-hidden="true" />
         </MapButton>
-      </div>
+      </div>}
 
       <div className={`absolute left-3 z-[4] flex flex-col-reverse items-start gap-1 ${page ? 'bottom-2' : 'bottom-3'}`}>
         <button

@@ -1,14 +1,14 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { ScreenBar } from '../ui/ScreenBar'
 import { AppParts, OpenSourceNote } from '../ui/AppParts'
 import { AreaCards } from '../ui/AreaCards'
 import { ProfileHero } from '../ui/ProfileHero'
-import { consumeStartPart } from '../ui/profileLink'
+import { clearStartPart, startsOnPart } from '../ui/profileLink'
 import { useDisplay } from '../data/display'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getSuggestionPlacement } from '../data/preferences'
 import type { UpdateCheck } from '../pwa/checkForUpdate'
-import { PALETTES, type PaletteId } from '../theme/palettes'
+import { type PaletteId } from '../theme/palettes'
 import type { ThemePref } from '../theme/useTheme'
 import { Icon, type IconName } from '../ui/Icon'
 import { useBackClose } from '../ui/backStack'
@@ -33,7 +33,7 @@ import { SuggestionsSection } from './settings/SuggestionsSection'
 import { WidgetSection } from './settings/WidgetSection'
 
 /** The pages Settings leads to. */
-export type SettingsPage = 'money' | 'auto' | 'notifications' | 'suggestions' | 'look' | 'privacy'
+export type SettingsPage = 'money' | 'auto' | 'notifications' | 'suggestions' | 'privacy'
 
 interface Props {
   ledger: Ledger
@@ -58,14 +58,13 @@ const PAGES: { id: SettingsPage; title: string; summary: string; icon: IconName 
   { id: 'auto', title: 'Automatic', summary: 'Regular payments, reminders, widget', icon: 'autopay' },
   { id: 'notifications', title: 'Log from notifications', summary: 'Add payments from your bank and UPI alerts, on this phone only', icon: 'bell' },
   { id: 'suggestions', title: 'Suggestions', summary: 'Your regulars, on Home or above the input bar', icon: 'spark' },
-  { id: 'look', title: 'Appearance', summary: 'Colour theme, in light or dark, and how to switch with the phone', icon: 'palette' },
   { id: 'privacy', title: 'Privacy and data', summary: 'App lock, location, export, recently deleted', icon: 'shield' },
 ]
 
 /** The pages, in groups under a quiet title each. */
 const GROUPS: { title: string; pages: SettingsPage[] }[] = [
   { title: 'Your money', pages: ['money'] },
-  { title: 'Make it work for you', pages: ['auto', 'notifications', 'suggestions', 'look'] },
+  { title: 'Make it work for you', pages: ['auto', 'notifications', 'suggestions'] },
   { title: 'Safe and private', pages: ['privacy'] },
 ]
 
@@ -79,7 +78,8 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
   useDisplay() // amounts are masked or regrouped by display settings, so redraw when they change
   const [page, setPage] = useState<SettingsPage | null>(initialPage)
   // The Money card opens Money's full settings (the list of pages). A button elsewhere that opens one page ("set your balance"), or the Money card on Health's profile, lands there too.
-  const [part, setPart] = useState(() => initialPage !== null || consumeStartPart())
+  const [part, setPart] = useState(() => initialPage !== null || startsOnPart())
+  useEffect(clearStartPart, [])
   // Nothing is said on the row until the choice has been read, rather than a moment of "Off" for someone who has it on.
   const suggestionPlacement = useLiveQuery(getSuggestionPlacement, [])
   const autoLog = useAutoLogPrefs()
@@ -97,7 +97,6 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
     auto: regularCount > 0 ? `${regularCount} set up` : undefined,
     suggestions: suggestionPlacement ? { home: 'On Home', input: 'By the input', off: 'Off' }[suggestionPlacement] : undefined,
     notifications: autoLog?.on ? 'On' : undefined,
-    look: PALETTES.find((p) => p.id === palette)?.name,
   }
 
   if (open) {
@@ -128,12 +127,6 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
         )}
         {open.id === 'notifications' && <AutoLogSection />}
         {open.id === 'suggestions' && <SuggestionsSection />}
-        {open.id === 'look' && (
-          <>
-            <DisplaySection part="theme" theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />
-            <GestureSection />
-          </>
-        )}
         {open.id === 'privacy' && (
           <>
             <DataSection ledger={ledger} />
@@ -198,7 +191,13 @@ export const Settings = memo(function Settings({ ledger, theme, onTheme, palette
       </div>
 
       {/* Light or dark, the size of the text, hiding amounts and the way numbers are written: the settings that are reached for most, on the page itself. */}
-      <DisplaySection part="basics" theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />
+      <section aria-label="Appearance" className="mt-6">
+        <h2 className="px-1 text-[0.9375rem] font-medium text-ink-2">Appearance</h2>
+        <div className="mt-2 space-y-6">
+          <DisplaySection theme={theme} onTheme={onTheme} palette={palette} onPalette={onPalette} />
+          <GestureSection />
+        </div>
+      </section>
 
       {/* Which parts of the app are in use, and where the code is. */}
       <section aria-label="Parts of the app" className="mt-6">

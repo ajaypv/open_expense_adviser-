@@ -52,8 +52,13 @@ export async function setRecordLocation(on: boolean): Promise<void> {
  * the app looks for the device's position. It asks for a fresh fix. The save never waits for it: if the fix
  * arrives, it is added to the row (and quietly dropped if the row was undone meanwhile).
  */
+/** A place is only worth recording if the person is still where the payment happened: a notification this fresh. */
+export const FRESH_MS = 15 * 60 * 1000
+
 export async function attachLocation(id: number): Promise<void> {
   if (!(await isRecordingLocation())) return
+  // One the phone already took when the alert arrived is the right one: this would be where the person is now.
+  if ((await db.transactions.get(id))?.location) return
   const result = await getPlace()
   if (result.ok) await db.transactions.update(id, { location: result.place })
 }

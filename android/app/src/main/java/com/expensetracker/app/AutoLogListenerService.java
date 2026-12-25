@@ -15,7 +15,8 @@ import org.json.JSONObject;
  *  2. Does nothing unless the notification is from an app on the allow-list the app handed over (src/autolog/senders.ts).
  *  3. Skips group summaries and ongoing notifications (music players, downloads).
  *  4. Takes its title and text and asks AutoLogFilter whether it is a money alert at all; if not it is forgotten here and now.
- *  5. Keeps a short, minimised copy in AutoLogQueue for the web app to read, and tells the app if it is open.
+ *  5. Keeps a short, minimised copy in AutoLogQueue for the web app to read, and tells the app if it is open. If the person has
+ *     switched on "Record location", it first takes one look at where the phone is (AutoLogPlace): once, not a running watch.
  * It does not read other fields, does not use the network, does not start anything, does not post or change any notification,
  * and does not keep the original. The copy is deleted as soon as the app takes it.
  *
@@ -76,7 +77,17 @@ public class AutoLogListenerService extends NotificationListenerService {
             if (!AutoLogFilter.keep(title, text, app.optBoolean("sms"))) return; // not a money alert: forgotten
 
             long now = System.currentTimeMillis();
-            if (AutoLogQueue.add(this, packageName, sbn.getKey(), title, text, sbn.getPostTime(), now)) AutoLogBridgePlugin.notifyQueued();
+            long posted = sbn.getPostTime();
+            if (!AutoLogQueue.add(this, packageName, sbn.getKey(), title, text, posted, now)) return;
+            if (AutoLogQueue.placeEnabled(this)) {
+                // One look at where the phone is, right now, only because a payment alert has just come in. Then the app is told.
+                AutoLogPlace.once(this, place -> {
+                    if (place != null) AutoLogQueue.setPlace(this, packageName, posted, place);
+                    AutoLogBridgePlugin.notifyQueued();
+                });
+            } else {
+                AutoLogBridgePlugin.notifyQueued();
+            }
         } catch (RuntimeException ignored) {
             // Whatever this notification was, it must never take the reader down.
         }
