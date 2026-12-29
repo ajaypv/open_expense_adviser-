@@ -77,3 +77,29 @@ export function setMyHeight(cm: number | null) {
     /* storage full or blocked */
   }
 }
+
+const WAIST_KEY = 'h2ai.waist.v1';
+let demoWaist: number | null = null;
+export const validWaist = (n: number) => Number.isFinite(n) && n >= 30 && n <= 300;
+
+/** Waist circumference in centimetres, stored on this device. */
+export function myWaist(): number | null {
+  if (DEMO) return demoWaist;
+  const stored = localStorage.getItem(WAIST_KEY);
+  if (stored === null) return null;
+  const cm = Number(stored);
+  if (!validWaist(cm)) throw new Error('The saved waist measurement is invalid.');
+  return cm;
+}
+
+export function setMyWaist(cm: number | null) {
+  if (cm !== null && !validWaist(cm)) throw new RangeError('Enter a waist measurement between 30 and 300 cm.');
+  const rounded = cm === null ? null : Math.round(cm * 10) / 10;
+  if (DEMO) {
+    demoWaist = rounded;
+  } else if (rounded === null) {
+    localStorage.removeItem(WAIST_KEY);
+  } else {
+    localStorage.setItem(WAIST_KEY, String(rounded));
+  }
+}

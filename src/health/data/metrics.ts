@@ -1,4 +1,5 @@
-import type { HealthDataType } from '@capgo/capacitor-health';
+import type { HealthDataType, HealthSample } from '@capgo/capacitor-health';
+import { dayKey } from '../core/util';
 
 /**
  * How a metric is read and summarised:
@@ -27,6 +28,18 @@ export const fmtMinutes = (min: number) => {
   return total < 60 ? `${total}m` : `${Math.floor(total / 60)}h ${total % 60}m`;
 };
 export const fmtDistance = (m: number) => (m >= 1000 ? `${n2(m / 1000)} km` : `${n0(m)} m`);
+
+/** Latest valid recorded VO2 max per local day, in chronological order. */
+export function vo2History(samples: HealthSample[]): { date: string; value: number }[] {
+  const days = new Map<string, { at: number; value: number }>();
+  for (const sample of samples) {
+    const at = Date.parse(sample.endDate);
+    if (!Number.isFinite(at) || !Number.isFinite(sample.value) || sample.value <= 0) continue;
+    const date = dayKey(new Date(at));
+    if (!days.has(date) || at > days.get(date)!.at) days.set(date, { at, value: sample.value });
+  }
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, reading]) => ({ date, value: reading.value }));
+}
 
 export const METRICS: Metric[] = [
   { id: 'steps', label: 'Steps', group: 'Activity', kind: 'sum', aggregated: true, format: n0 },

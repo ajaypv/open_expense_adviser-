@@ -50,6 +50,9 @@ export interface FoodEstimate {
   protein: number;
   carbs: number;
   fat: number;
+  fiber?: number;
+  addedSugar?: number;
+  ultraProcessed?: boolean;
   confidence: string;
   notes: string;
   sources: { title: string; uri: string }[];
@@ -58,7 +61,7 @@ export interface FoodEstimate {
 const SHAPE =
   'Reply with ONLY a JSON object, no markdown and no extra words, with these keys: ' +
   'name (short meal name), items (array of {name, portion, calories, protein_g, carbs_g, fat_g}), ' +
-  'calories (total kcal), protein_g, carbs_g, fat_g (totals for the whole meal), ' +
+  'calories (total kcal), protein_g, carbs_g, fat_g (totals for the whole meal), fiber_g and added_sugar_g (whole-meal grams or null if unknown), ultra_processed (true, false, or null if uncertain), ' +
   'confidence ("low", "medium" or "high") and notes (one short sentence, mention any guessed portion size). ' +
   'Numbers only, no units.';
 
@@ -442,6 +445,11 @@ export function parseEstimate(text: string, sources: { title: string; uri: strin
   const sum = (k: keyof FoodItem) => items.reduce((acc, i) => acc + (i[k] as number), 0);
   const calories = n(o.calories) || sum('calories');
   if (!calories) throw new GeminiError('No calories found. Try a clearer photo or a more specific description.', 0);
+  const optionalAmount = (value: unknown) => {
+    if (value === null || value === undefined || value === '') return undefined;
+    const number = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+    return Number.isFinite(number) && number >= 0 ? number : undefined;
+  };
   return {
     name: String(o.name ?? items[0]?.name ?? 'Meal').slice(0, 80),
     items,
@@ -449,6 +457,9 @@ export function parseEstimate(text: string, sources: { title: string; uri: strin
     protein: n(o.protein_g) || sum('protein'),
     carbs: n(o.carbs_g) || sum('carbs'),
     fat: n(o.fat_g) || sum('fat'),
+    fiber: optionalAmount(o.fiber_g),
+    addedSugar: optionalAmount(o.added_sugar_g),
+    ultraProcessed: typeof o.ultra_processed === 'boolean' ? o.ultra_processed : undefined,
     confidence: ['low', 'medium', 'high'].includes(String(o.confidence)) ? String(o.confidence) : 'medium',
     notes: String(o.notes ?? '').slice(0, 200),
     sources,

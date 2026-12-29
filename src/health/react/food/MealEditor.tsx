@@ -5,6 +5,8 @@ import { r0 } from '../../core/util'
 import * as Food from '../../data/food'
 import { newPhotoId, savePhoto } from '../../data/foodPhotos'
 import type { FoodEstimate } from '../../data/gemini'
+import { nutritionFields, readNutritionFields } from '../../data/nutritionExtras'
+import { NutritionFields } from './NutritionFields'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +44,8 @@ const stepButton = 'size-11 rounded-full border-0 bg-surface! text-lg font-semib
 export function MealEditor({ estimate, photo, onSaved, onSkip, onViewFood }: { estimate: FoodEstimate; /** The picture the estimate came from (a data URL); it is kept on the phone with the meal. */ photo?: string; onSaved?: () => void; onSkip?: () => void; onViewFood?: () => void }) {
   const [rows, setRows] = useState(() => rowsOf(estimate))
   const [saved, setSaved] = useState(false)
+  const [extras, setExtras] = useState(() => nutritionFields(estimate))
+  const [nutritionError, setNutritionError] = useState('')
 
   const total = rows.reduce(
     (t, r) => {
@@ -54,10 +58,17 @@ export function MealEditor({ estimate, photo, onSaved, onSkip, onViewFood }: { e
   const move = (i: number, by: number) => {
     haptics.select()
     setRows((rs) => rs.map((r, k) => (k === i ? { ...r, at: Math.min(STEPS.length - 1, Math.max(0, r.at + by)) } : r)))
+    setExtras(nutritionFields())
+    setNutritionError('Portions changed. Re-enter optional nutrition amounts if known.')
   }
 
   function save() {
     if (total.kcal <= 0) return
+    let nutrition
+    try { nutrition = readNutritionFields(extras) } catch (e) {
+      setNutritionError(e instanceof Error ? e.message : 'Check nutrition amounts.')
+      return
+    }
     const picture = photo ? newPhotoId() : undefined
     if (picture && photo) void savePhoto(picture, photo)
     Food.addFood({
@@ -67,6 +78,7 @@ export function MealEditor({ estimate, photo, onSaved, onSkip, onViewFood }: { e
       protein: Math.round(total.protein * 10) / 10,
       carbs: Math.round(total.carbs * 10) / 10,
       fat: Math.round(total.fat * 10) / 10,
+      ...nutrition,
       source: 'photo',
       confidence: estimate.confidence,
       ...(picture ? { photo: picture } : {}),
@@ -147,6 +159,8 @@ export function MealEditor({ estimate, photo, onSaved, onSkip, onViewFood }: { e
           )
         })}
       </ul>
+      <div className="mt-4"><NutritionFields value={extras} onChange={(value) => { setExtras(value); setNutritionError('') }} idPrefix="estimate-nutrition" /></div>
+      {nutritionError && <p role="status" className="mt-2 text-caption-1-regular text-text-secondary">{nutritionError}</p>}
       {estimate.notes && <p className="mt-2 text-sm text-ink-2">{estimate.notes}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button className={BTN} onClick={save} disabled={total.kcal <= 0}>

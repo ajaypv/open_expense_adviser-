@@ -11,11 +11,13 @@
 import { findingStatus, statusWords } from '../../data/findingFlags'
 import { useReducer, useState } from 'react'
 import { MotionConfig, motion } from 'motion/react'
+import { RiArrowDownSLine } from '@remixicon/react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
 import { BTN, CARD, SOFT_CARD } from '@/lib/look'
 import { cn } from '@/lib/utils'
 import { requestRefresh } from '../../core/events'
@@ -36,6 +38,7 @@ import { Small } from '../screens/more/common'
 import { fmtTime } from '../screens/more/formUtil'
 import { adherence } from '../screens/more/recordsLogic'
 import type { SheetViewProps } from './index'
+import { CheckupReminders } from './CheckupReminders'
 
 type Editing = { kind: 'med'; item?: Partial<Medication> & { id?: string } } | { kind: 'note'; item?: Partial<Note> & { id?: string } } | null
 
@@ -251,6 +254,7 @@ export default function RecordsSheet({ onClose, props }: SheetViewProps) {
   const meds = R.medications().filter((m) => !m.endedAt)
   const stopped = R.medications().filter((m) => m.endedAt)
   const notes = R.healthNotes()
+  const trends = R.labTrends(R.documents())
   const editMed = (m?: Medication) => setEditing({ kind: 'med', item: m })
   const editNote = (n?: Note) => setEditing({ kind: 'note', item: n })
   const next = R.nextDose()
@@ -330,6 +334,37 @@ export default function RecordsSheet({ onClose, props }: SheetViewProps) {
             </ul>
           </Section>
 
+          <section aria-label="Lab trends" className="flex flex-col gap-2 rounded-3xl border border-border-button-default p-4">
+            <h2 className="text-title-3-semibold text-text-primary">Lab trends</h2>
+            {trends.length === 0 ? (
+              <p className="text-body-2-regular text-text-secondary">Save two dated reports with numeric results for the same test and unit to see a trend.</p>
+            ) : <>
+              {trends.map((trend) => (
+                <Collapsible key={`${trend.label}-${trend.unit}`} defaultOpen={trends.length === 1} className="border-t border-separator-border">
+                  <h3>
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" className="group h-auto min-h-14 w-full justify-between gap-2 whitespace-normal px-1 text-start text-body-2-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                        <span className="min-w-0 wrap-anywhere">{trend.label} ({trend.unit})</span>
+                        <span className="ms-auto text-caption-1-medium text-text-secondary tabular-nums">
+                          Latest: {trend.points.at(-1)?.value}
+                        </span>
+                        <RiArrowDownSLine aria-hidden="true" className="size-5 shrink-0 group-aria-expanded:rotate-180" />
+                      </Button>
+                    </CollapsibleTrigger>
+                  </h3>
+                  <CollapsibleContent>
+                    <LineChart categories={trend.points.map((point) => point.date)} series={[{ id: trend.label, name: trend.label, color: 'var(--chart-1)', values: trend.points.map((point) => point.value) }]}
+                      label={`${trend.label} in ${trend.unit}`} formatValue={(value) => `${value} ${trend.unit}`} curve="linear">
+                      <LineChartPlot height={160} showGrid={false} /><LineChartTooltip />
+                    </LineChart>
+                  </CollapsibleContent>
+                </Collapsible>
+              ))}
+              <p className="text-caption-1-regular text-text-secondary">For tracking only, not a medical interpretation. Discuss results with your clinician.</p>
+            </>}
+          </section>
+
+          <CheckupReminders />
           <div className="mt-3" />
           <RemindersCard />
 

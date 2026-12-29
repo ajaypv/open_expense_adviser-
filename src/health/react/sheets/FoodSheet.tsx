@@ -13,6 +13,7 @@ import { prunePhotos } from '../../data/foodPhotos'
 import { calorieGoal, macroTargets } from '../../data/goals'
 import { HealthIcon } from '../../ui/HealthIcon'
 import { DietBalanceDetails } from '../food/DietBalanceDetails'
+import { NutritionSummary } from '../food/NutritionSummary'
 import { MealLog } from '../food/MealLog'
 import { LogAgain, WeekKept } from '../food/QuickLog'
 import { PhotoDiary } from '../food/PhotoDiary'
@@ -107,22 +108,23 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
         <div onScroll={fade.onScroll} role="region" aria-label="Food content" tabIndex={0}
           className="h-full overflow-y-auto overscroll-contain pb-8 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
           <div className="flex flex-col gap-6">
-            <WeekKept />
-            {props.dietBalance === true && <DietBalanceDetails onEdit={(id) => reopen({ id })} />}
-            <TodayCard />
-            <div className="flex gap-2">
+            <div role="group" aria-label="Log a meal" className="flex gap-2">
               <Button type="button" onClick={() => openSheet('chat', { start: 'type' })}
                 className="min-h-12 flex-1 rounded-xl px-4 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                 <RiAddLine aria-hidden="true" className="size-4" />
-                Add
+                Add meal
               </Button>
               <Button type="button" variant="secondary" onClick={() => openSheet('chat', { start: 'meal' })}
                 className="min-h-12 flex-1 rounded-xl px-4 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                 <RiCameraLine aria-hidden="true" className="size-4" />
-                Photo
+                Take photo
               </Button>
             </div>
+            {props.dietBalance === true && <DietBalanceDetails onEdit={(id) => reopen({ id })} />}
+            <TodayCard />
             <LogAgain onChange={redraw} />
+            <NutritionSummary />
+            <WeekKept />
 
             {Food.photoIds().size > 0 && (
               <section aria-label="Photos" className="flex flex-col gap-3">

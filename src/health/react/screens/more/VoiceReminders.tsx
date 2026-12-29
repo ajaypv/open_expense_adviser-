@@ -98,7 +98,8 @@ export function VoiceRemindersCard() {
               <div>
                 <p className="mb-1.5 text-sm font-medium text-ink">When</p>
                 <HSegmented<VoicePrefs['mode']> label="When to remind" options={[['interval', 'Every few hours'], ['day', 'Through my day']]} value={p.mode} onChange={(mode) => change({ ...p, mode })} />
-                {p.mode === 'interval' ? (
+                {p.mode === 'day' && <Small>At the moments of your usual day: your meals, a glass of water, your walk, the evening check-in and bedtime. Eye and posture breaks follow the interval below instead.</Small>}
+                {(p.mode === 'interval' || p.kinds.eyes || p.kinds.posture) && (
                   <>
                     <div className="mt-2">
                       <HSegmented<`${VoicePrefs['everyHours']}`> label="Hours between reminders" options={[['1', 'Every hour'], ['2', '2 hours'], ['3', '3 hours'], ['4', '4 hours']]} value={`${p.everyHours}`} onChange={(v) => change({ ...p, everyHours: Number(v) as VoicePrefs['everyHours'] })} />
@@ -109,9 +110,8 @@ export function VoiceRemindersCard() {
                       <label htmlFor="vr-to" className="text-sm text-ink-2">until</label>
                       <TimeField id="vr-to" title="Last reminder time" value={p.to} onChange={(v) => change({ ...p, to: v })} className="min-h-11 w-32 rounded-xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--edge)] px-3" />
                     </div>
+                    {(p.kinds.eyes || p.kinds.posture) && <Small>Breaks share the reminder schedule; they are not automatically sent every 20 minutes.</Small>}
                   </>
-                ) : (
-                  <Small>At the moments of your usual day: your meals, a glass of water, your walk, the evening check-in and bedtime. Worked out from your own days.</Small>
                 )}
               </div>
 

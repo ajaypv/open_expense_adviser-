@@ -9,11 +9,12 @@ import { currentWalking } from '../../data/walking'
 import { AccessNote, Note } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
-import { HCard } from '../ui'
+import { HButton, HCard } from '../ui'
 import { GROUPS_HERE, activityDenied } from './sections/activityGroups'
 import { ScreenFrame } from './sections/ScreenFrame'
 import { StrainHero } from './performance/Heroes'
 import { ActivityDetail } from './vitals/ActivityDetail'
+import { ExercisePillars } from './vitals/ExercisePillars'
 
 /** The way into the live walk: a figure that walks as the steps come in. Always there, even before any steps are recorded. */
 function LiveWalkEntry() {
@@ -51,6 +52,11 @@ function BodyScanEntry() {
   )
 }
 
+function FitnessEntry() {
+  const { openSheet } = useHealthUi()
+  return <HButton tone="soft" onClick={() => openSheet('fitness')}>Home fitness tests</HButton>
+}
+
 export default function ActivityScreen() {
   // Walking is read together with `data`, so a new `data` is also the moment to look at it again.
   const { data: d } = useHealth()
@@ -68,6 +74,8 @@ export default function ActivityScreen() {
         <div className="mt-4 grid gap-4">
           <LiveWalkEntry />
           <BodyScanEntry />
+          <ExercisePillars now={d.now} workoutsAllowed={!d.denied.includes('Workouts')} heartAllowed={!d.denied.includes('Heart rate')} />
+          <FitnessEntry />
           {denied.length ? (
             <AccessNote message={`Health Connect has not been told this app may read: ${denied.join(', ')}.`} />
           ) : (

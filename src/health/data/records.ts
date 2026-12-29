@@ -76,6 +76,52 @@ export interface Doc {
   findings?: Finding[];
 }
 
+export interface LabTrend {
+  label: string;
+  unit: string;
+  points: { date: string; value: number }[];
+}
+
+const LAB_NAMES: Record<string, string> = {
+  'crp': 'CRP', 'c reactive protein': 'CRP',
+  'hs crp': 'hs-CRP', 'high sensitivity crp': 'hs-CRP', 'high sensitivity c reactive protein': 'hs-CRP',
+  'hba1c': 'HbA1c', 'hemoglobin a1c': 'HbA1c', 'glycated hemoglobin': 'HbA1c',
+  'glucose': 'Glucose', 'blood glucose': 'Glucose', 'fasting glucose': 'Fasting glucose', 'fasting blood glucose': 'Fasting glucose',
+  'total cholesterol': 'Total cholesterol', 'cholesterol': 'Total cholesterol',
+  'ldl': 'LDL cholesterol', 'ldl cholesterol': 'LDL cholesterol',
+  'hdl': 'HDL cholesterol', 'hdl cholesterol': 'HDL cholesterol',
+  'triglycerides': 'Triglycerides', 'triglyceride': 'Triglycerides',
+  'vitamin d': 'Vitamin D', '25 hydroxy vitamin d': 'Vitamin D', '25 oh vitamin d': 'Vitamin D',
+  'ferritin': 'Ferritin',
+};
+
+/** Comparable numeric results only: no inferred dates, conversions or inequalities. */
+export function labTrends(docs: Doc[]): LabTrend[] {
+  const groups = new Map<string, LabTrend>();
+  for (const doc of docs) {
+    if (doc.kind !== 'lab' || !doc.date || !/^\d{4}-\d{2}-\d{2}$/.test(doc.date)) continue;
+    const parsedDate = new Date(`${doc.date}T00:00:00Z`);
+    if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== doc.date) continue;
+    for (const finding of doc.findings ?? []) {
+      const name = finding.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const label = LAB_NAMES[name];
+      const unit = finding.unit?.trim();
+      const raw = finding.value.trim();
+      if (!label || !unit || !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) continue;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value < 0) continue;
+      const key = `${label}|${unit.toLowerCase()}`;
+      const group = groups.get(key) ?? { label, unit, points: [] };
+      group.points.push({ date: doc.date, value });
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()]
+    .map((group) => ({ ...group, points: group.points.sort((a, b) => a.date.localeCompare(b.date)) }))
+    .filter((group) => new Set(group.points.map((point) => point.date)).size >= 2)
+    .sort((a, b) => a.label.localeCompare(b.label) || a.unit.localeCompare(b.unit));
+}
+
 /** The findings as lines the person can read and fix: "Hemoglobin: 13.2 g/dL (13.0-17.0) low". */
 export const findingsToText = (list: Finding[] = []) => list.map((f) => `${f.name}: ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (${f.range})` : ''}${f.flag ? ` ${f.flag}` : ''}`).join('\n');
 export function parseFindings(text: string): Finding[] {

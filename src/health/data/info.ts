@@ -1,4 +1,34 @@
 /** Plain-language notes behind each number. Written by hand so they work offline and cost no AI tokens. */
+import { DEMO } from '../core/util';
+
+export const SLEEP_SETUP = [
+  { id: 'dark', label: 'Make the bedroom dark' },
+  { id: 'cool', label: 'Choose a comfortable, cool temperature' },
+  { id: 'quiet', label: 'Reduce disruptive noise' },
+  { id: 'phone', label: 'Charge your phone outside the bedroom' },
+  { id: 'bedtime', label: 'Try your phone’s bedtime mode' },
+  { id: 'grayscale', label: 'Try grayscale if it helps reduce distraction' },
+  { id: 'driving', label: 'Enable do not disturb while driving' },
+  { id: 'alarms', label: 'Check smoke and carbon monoxide alarms' },
+  { id: 'path', label: 'Keep the route to the bedroom clear' },
+] as const;
+export type SleepSetupId = (typeof SLEEP_SETUP)[number]['id'];
+const SETUP_KEY = 'h2ai.sleep.setup.v1';
+let demoSetup: SleepSetupId[] = [];
+
+export function sleepSetupChecked(): SleepSetupId[] {
+  const raw: unknown = DEMO ? demoSetup : JSON.parse(localStorage.getItem(SETUP_KEY) ?? '[]');
+  if (!Array.isArray(raw)) throw new Error('Sleep setup checklist is invalid.');
+  return raw.filter((id): id is SleepSetupId => SLEEP_SETUP.some((item) => item.id === id));
+}
+
+export function setSleepSetupChecked(id: SleepSetupId, checked: boolean) {
+  const current = sleepSetupChecked().filter((item) => item !== id);
+  const next = checked ? [...current, id] : current;
+  if (DEMO) demoSetup = next;
+  else localStorage.setItem(SETUP_KEY, JSON.stringify(next));
+}
+
 export type InfoKey = 'resting' | 'hrv' | 'breathing' | 'spo2' | 'stress' | 'sleepScore' | 'recovery' | 'sleepNeed';
 
 export interface Info {

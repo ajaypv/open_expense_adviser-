@@ -19,6 +19,21 @@ const orb = () => screen.getByTestId('breath-orb')
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 
 describe('BreathingSheet', () => {
+  it('keeps wind-down progress when opening and closing optional guided breathing', () => {
+    render(<BreathingSheet onClose={() => {}} props={{ winddown: true }} />)
+    expect(screen.queryByTestId('breath-orb')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dim the lights' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start 60-minute timer' }))
+    const guide = screen.getByRole('button', { name: 'Guided breathing' })
+    fireEvent.click(guide)
+    expect(orb()).toBeInTheDocument()
+    wait(2000)
+    fireEvent.click(guide)
+    expect(screen.queryByTestId('breath-orb')).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 4 done')).toBeInTheDocument()
+    expect(screen.getByRole('timer')).toHaveTextContent('59:58')
+  })
+
   it('starts ready, with two minutes and the way to do it written out', () => {
     render(<BreathingSheet onClose={() => {}} props={{}} />)
     expect(screen.getByRole('heading', { name: 'Guided breathing' })).toBeInTheDocument()

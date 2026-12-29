@@ -24,6 +24,11 @@ import { HealthSheetHost } from './sheets'
 import { useKeyboardOpen } from './useKeyboardOpen'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
+import { DEMO, NATIVE, errText } from '../core/util'
+import { toast } from '../core/notify'
+import { FOOD_CHANGED } from '../data/food'
+import { BreakReminders, type MealChange } from '../../native/breakReminders'
+import { isAndroidApp } from '../../widget/native'
 // import { TodayButton } from '../../ui/TodaySheet' // switched off for now
 import { ModeSwitch } from '../../ui/ModeSwitch'
 
@@ -42,19 +47,21 @@ const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
 interface Props {
   /** Releases the launch splash, as the Money side does once it has something to show. */
   onReady?: () => void
+  windDown?: boolean
+  onWindDownOpened?: () => void
 }
 
-export default function HealthApp({ onReady }: Props) {
+export default function HealthApp({ onReady, windDown, onWindDownOpened }: Props) {
   return (
     <HealthProvider>
       <HealthUiProvider chatInCoachTab>
-        <HealthShell onReady={onReady} />
+        <HealthShell onReady={onReady} windDown={windDown} onWindDownOpened={onWindDownOpened} />
       </HealthUiProvider>
     </HealthProvider>
   )
 }
 
-function HealthShell({ onReady }: Props) {
+function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
   const health = useHealth()
   const { tab, setTab, openSheet } = useHealthUi()
   const typing = useKeyboardOpen()
@@ -76,6 +83,22 @@ function HealthShell({ onReady }: Props) {
   useEffect(() => {
     if (takeProfileRequest('health')) setTab('profile')
   }, [setTab])
+  useEffect(() => {
+    if (!windDown) return
+    openSheet('breathing', { winddown: true })
+    onWindDownOpened?.()
+  }, [windDown, openSheet, onWindDownOpened])
+  useEffect(() => {
+    if (!NATIVE || DEMO || !isAndroidApp()) return
+    const changed = (event: Event) => {
+      const change = (event as CustomEvent<MealChange>).detail
+      void BreakReminders.mealChanged(change).then(({ scheduled }) => {
+        if (scheduled) toast('A reminder for a 10-minute walk is set.')
+      }).catch((e: unknown) => toast(`Could not set the walk reminder: ${errText(e)}`))
+    }
+    window.addEventListener(FOOD_CHANGED, changed)
+    return () => window.removeEventListener(FOOD_CHANGED, changed)
+  }, [])
   const profileLinks = useMemo(() => ({ open: () => setTab('profile'), close: () => setTab('today') }), [setTab])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])

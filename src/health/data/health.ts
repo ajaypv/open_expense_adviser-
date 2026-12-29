@@ -2,7 +2,7 @@ import { Health as NativeHealth } from '@capgo/capacitor-health';
 import type { HealthDataType, HealthSample, SleepStage, Workout } from '@capgo/capacitor-health';
 import { DAY, DEMO, dayKey, errText, num, pool, prettify, startOfDay } from '../core/util';
 import { demoHealth } from './demo';
-import { METRICS } from './metrics';
+import { METRICS, vo2History } from './metrics';
 import type { Metric } from './metrics';
 import { readInsights } from './insights';
 import type { Insights } from './insights';
@@ -52,6 +52,7 @@ async function readMetric(m: Metric, from: Date, to: Date): Promise<MetricResult
     ascending: false,
   });
   const sorted = [...samples].sort(newest);
+  if (m.id === 'vo2Max') r.daily = vo2History(sorted);
   r.count = sorted.length;
   const last = sorted[0];
   if (last) {
@@ -91,7 +92,7 @@ export const isNap = (s: Pick<SleepSession, 'start' | 'asleepMinutes'>) => {
   return s.asleepMinutes < 180 && hour >= 9 && hour < 20;
 };
 
-async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
+export async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
   const { samples } = await Health.readSamples({ dataType: 'sleep', startDate: iso(from), endDate: iso(to), limit: 100, ascending: false });
   // Pieces of one night (woken in the middle) are put together first, so a night is one session everywhere, and only then is a nap told apart.
   const sessions: SleepSession[] = [...samples].sort(newest).map((s) => {

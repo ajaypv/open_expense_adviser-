@@ -20,6 +20,15 @@ import java.io.File
 /** The bridge to the voice reminders (see voice/VoiceReminders.kt): the web side hands over the reminders, their words and their sound; this sets the alarms. */
 @CapacitorPlugin(name = "VoiceReminders")
 class VoiceRemindersPlugin : Plugin() {
+    fun notifyWindDownLaunch() {
+        notifyListeners("windDownLaunch", JSObject(), true)
+    }
+
+    @PluginMethod
+    fun takeWindDownLaunch(call: PluginCall) {
+        call.resolve(JSObject().put("pending", MainActivity.takeWindDownLaunch()))
+    }
+
     private fun write(name: String, base64: String?): String? {
         if (base64.isNullOrEmpty()) return null
         return try {

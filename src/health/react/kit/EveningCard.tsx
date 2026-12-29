@@ -62,12 +62,9 @@ function difference(comparison: Comparison, unit: string, up = 'higher', down = 
 }
 
 function EveningPatterns({ data, target }: { data: AppData; target: number | null }) {
-  const [report, setReport] = useState<EveningReport | null>(null)
-  const [error, setError] = useState('')
+  const [result, setResult] = useState<{ source: AppData; report: EveningReport } | { source: AppData; error: string } | null>(null)
   useEffect(() => {
     let live = true
-    setReport(null)
-    setError('')
     const nights = mainNights(data.sleep)
     let coverageStart = startOfDay(new Date(data.now.getTime() - (data.days - 1) * DAY)).getTime()
     if (data.workouts.length >= 100) {
@@ -76,12 +73,13 @@ function EveningPatterns({ data, target }: { data: AppData; target: number | nul
     }
     const available = !data.denied.includes('Workouts') && !data.problems.some((problem) => problem.startsWith('Workouts:'))
     void eveningReport(nights, foodEntries(), data.workouts, data.insights?.workouts ?? new Map(), data.insights?.trends, coverageStart, available)
-      .then((result) => { if (live) setReport(result) })
-      .catch((e: unknown) => { if (live) setError(`Could not read evening patterns: ${errText(e)}`) })
+      .then((report) => { if (live) setResult({ source: data, report }) })
+      .catch((e: unknown) => { if (live) setResult({ source: data, error: errText(e) }) })
     return () => { live = false }
   }, [data])
-  if (error) return <p role="alert" className="text-text-error-primary">{error}</p>
-  if (!report) return <p role="status">Reading your evenings…</p>
+  if (result?.source !== data) return <p role="status">Reading your evenings…</p>
+  if ('error' in result) return <p role="alert" className="text-text-error-primary">Could not read evening patterns: {result.error}</p>
+  const { report } = result
   const meal = report.meals[0]
   const gaps = report.meals.filter((m) => m.gap !== null)
   const met = gaps.filter((m) => m.gap !== null && m.gap >= MEAL_GOAL_MIN).length
@@ -149,7 +147,7 @@ export function EveningCard({ data, onLeave }: { data: AppData; onLeave?: () => 
           </CollapsibleTrigger>}
         </div>
         {target !== null && <>
-          <dl aria-live="polite" className="grid grid-cols-2 gap-3 tabular-nums">
+          <dl aria-live="polite" className="grid grid-cols-2 items-end gap-3 tabular-nums">
             <div><dt className="text-caption-1-regular text-text-secondary">Wind down</dt><dd className="text-title-2-semibold text-text-primary">{before(target, WIND_DOWN_MIN)}</dd></div>
             <div className="border-s border-separator-border ps-4"><dt className="text-caption-1-regular text-text-secondary">{chosen === null ? 'Suggested bedtime' : 'Your bedtime'}</dt><dd className="text-title-2-semibold text-text-primary">{clock(target)}</dd></div>
           </dl>
@@ -175,13 +173,13 @@ export function EveningCard({ data, onLeave }: { data: AppData; onLeave?: () => 
         <Button className={cx(action, 'h-12 w-full')} onClick={() => { onLeave?.(); openSheet('breathing', { winddown: true }) }}>Start wind-down</Button>
       </Collapsible>
       <BouncyAccordion value={panel} onValueChange={setPanel} className="border-t border-separator-border"
-        classNames={{ item: 'bg-transparent', trigger: 'min-h-12 gap-2 px-4 text-start focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus-ring', title: 'text-body-2-medium text-text-primary', description: 'text-body-2-regular text-text-secondary' }}
+        classNames={{ item: 'bg-transparent', trigger: 'h-auto min-h-12 gap-2 px-4 py-3 text-start focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus-ring', title: 'whitespace-normal text-body-2-medium text-text-primary', description: 'text-body-2-regular text-text-secondary' }}
         items={[
           {
             id: 'habits',
             title: <span className="flex items-center justify-between gap-2">
-              Evening check-in
-              <span aria-live="polite" className="rounded-full bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-secondary tabular-nums">
+              <span>Evening check-in</span>
+              <span aria-live="polite" className="shrink-0 rounded-full bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-secondary tabular-nums">
                 {count === GOOD_HABITS.length ? 'Done' : `${count} of ${GOOD_HABITS.length}`}
               </span>
             </span>,

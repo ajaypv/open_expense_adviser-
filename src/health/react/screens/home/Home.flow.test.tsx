@@ -108,6 +108,18 @@ afterEach(() => {
 })
 
 describe('Home: the three rings', () => {
+  it('opens wind-down from the latest Sleep detail without leaving a dialog underneath', () => {
+    mount({ sleep: [night(0, 400), night(1, 420)] })
+    fireEvent.click(screen.getByRole('button', { name: /^Sleep:/ }))
+    const page = within(screen.getByRole('dialog', { name: 'Sleep' }))
+    fireEvent.click(page.getByRole('button', { name: 'Previous recorded sleep' }))
+    expect(page.queryByRole('region', { name: 'Evening routine' })).not.toBeInTheDocument()
+    fireEvent.click(page.getByRole('button', { name: 'Next recorded sleep' }))
+    fireEvent.click(page.getByRole('button', { name: 'Start wind-down' }))
+    expect(probe()).toMatch(/\|breathing$/)
+    expect(screen.queryByRole('dialog', { name: 'Sleep' })).not.toBeInTheDocument()
+  })
+
   it('writes each figure and word, and opens what is behind it', () => {
     mount()
     const rings = within(screen.getByRole('region', { name: 'Today' }))

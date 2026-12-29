@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { RiArrowDownSLine } from '@remixicon/react'
+import { Button } from '@/components/motion/button/base'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { haptics } from '../../core/haptics'
 import { toast } from '../../core/notify'
 import { askPermission } from '../../core/reminders'
@@ -9,6 +12,7 @@ import { DetailBlock } from '../kit/detail'
 import { RaysBackdrop } from '../kit/RaysBackdrop'
 import { HButton, HSegmented, HSheet } from '../ui'
 import type { SheetViewProps } from './index'
+import { WindDown } from './WindDown'
 
 /** `full` and `empty` are the pauses with the lungs full and with them empty. */
 type Phase = 'ready' | 'in' | 'full' | 'out' | 'empty' | 'done'
@@ -130,7 +134,28 @@ function ToggleLine({ icon, title, sub, on, onChange, disabled }: { icon: 'activ
  * ones while you breathe out, and a firm tap where each breath turns. The heart rate alert (off by default) sends a notification with a strong
  * vibration when the live heart rate (the newest reading in Health Connect) goes above the number chosen here; `data/heartAlert.ts` does the watching.
  */
-export default function BreathingSheet({ onClose }: SheetViewProps) {
+export default function BreathingSheet({ onClose, props }: SheetViewProps) {
+  const winddown = props.winddown === true
+  return (
+    <HSheet open onClose={onClose} title={winddown ? 'Wind down' : 'Guided breathing'} variant="page">
+      {winddown ? <div className="ai-scope flex flex-col gap-3">
+        <WindDown />
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="secondary" className="group min-h-12 w-full justify-between rounded-xl text-body-2-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+              Guided breathing <RiArrowDownSLine aria-hidden="true" className="size-5 group-aria-expanded:rotate-180" />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-4">
+            <GuidedBreathing />
+          </CollapsibleContent>
+        </Collapsible>
+      </div> : <GuidedBreathing />}
+    </HSheet>
+  )
+}
+
+function GuidedBreathing() {
   const [minutes, setMinutes] = useState<'1' | '2' | '5'>('2')
   const [pattern, setPattern] = useState<Pattern>(readPattern)
   const [phase, setPhase] = useState<Phase>('ready')
@@ -251,7 +276,6 @@ export default function BreathingSheet({ onClose }: SheetViewProps) {
   const above = live !== null && live.bpm >= alert.limit
 
   return (
-    <HSheet open onClose={onClose} title="Guided breathing" variant="page">
       <div className="ai-scope font-gsans relative isolate">
         <RaysBackdrop color="#6c66e0" darkColor="#8b86f0" strength={running ? 0.9 : 0.5} className="absolute -inset-x-5 -top-6 -z-10 h-80" />
         <p className="text-ink-2">{pattern.hint}</p>
@@ -401,6 +425,5 @@ export default function BreathingSheet({ onClose }: SheetViewProps) {
 
         <p className="mt-9 text-[0.9375rem] leading-snug text-ink-2">Stop if you feel dizzy. This is relaxation, not medical advice.</p>
       </div>
-    </HSheet>
   )
 }

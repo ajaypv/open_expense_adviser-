@@ -39,6 +39,7 @@ import { ensurePlaces, useMinute } from './more/placesInit'
 import { ScreenTimeCard } from './more/ScreenTime'
 import { MeditationCard } from './more/Meditation'
 import { VoiceRemindersCard } from './more/VoiceReminders'
+import { BreakRemindersCard } from './more/BreakReminders'
 
 ensurePlaces()
 
@@ -116,6 +117,7 @@ export default function MoreScreen({ embedded = false }: { /** Shown inside Heal
       <HSection title="Reminders">
         <RemindersCard />
         <VoiceRemindersCard />
+        <BreakRemindersCard />
       </HSection>
 
       <HSection title="AI">

@@ -7,7 +7,7 @@ const base: VoicePrefs = {
   everyHours: 2,
   from: '08:00',
   to: '21:00',
-  kinds: { water: true, exercise: true, food: true, winddown: true, coach: false },
+  kinds: { water: true, exercise: true, food: true, winddown: true, coach: false, eyes: false, posture: false },
   style: 'warm',
   speak: true,
 }
@@ -17,7 +17,7 @@ const hours = (slots: { at: number }[]) => slots.map((s) => new Date(s.at).getHo
 describe('planning the reminders', () => {
   it('makes none when they are off or no kind is wanted', () => {
     expect(planSlots({ ...base, on: false }, at(14, 10))).toEqual([])
-    expect(planSlots({ ...base, kinds: { water: false, exercise: false, food: false, winddown: false, coach: false } }, at(14, 10))).toEqual([])
+    expect(planSlots({ ...base, kinds: { ...base.kinds, water: false, exercise: false, food: false, winddown: false, coach: false } }, at(14, 10))).toEqual([])
   })
   it('puts one every so many hours inside the active hours, none outside them', () => {
     const slots = planSlots(base, at(14, 10, 15))
@@ -35,7 +35,7 @@ describe('planning the reminders', () => {
     expect(slots.map((s) => s.at)).toEqual([...slots.map((s) => s.at)].sort((a, b) => a - b))
   })
   it('only plans the kinds that are on', () => {
-    const slots = planSlots({ ...base, kinds: { water: true, exercise: false, food: false, winddown: false, coach: false } }, at(14, 7))
+    const slots = planSlots({ ...base, kinds: { ...base.kinds, water: true, exercise: false, food: false, winddown: false, coach: false } }, at(14, 7))
     expect(slots.length).toBeGreaterThan(0)
     expect(new Set(slots.map((s) => s.kind))).toEqual(new Set(['water']))
   })
@@ -44,8 +44,17 @@ describe('planning the reminders', () => {
     expect(slots.find((s) => new Date(s.at).getHours() >= 21)?.kind).toBe('winddown')
   })
   it('follows the usual day in the other mode, with only the wanted kinds', () => {
-    const slots = planSlots({ ...base, mode: 'day', kinds: { water: true, exercise: false, food: false, winddown: false, coach: false } }, at(14, 9), null)
+    const slots = planSlots({ ...base, mode: 'day', kinds: { ...base.kinds, water: true, exercise: false, food: false, winddown: false, coach: false } }, at(14, 9), null)
     expect(slots.every((s) => s.kind === 'water')).toBe(true)
+  })
+  it('plans opt-in eye and posture breaks within the active hours in either mode', () => {
+    const kinds = { water: false, exercise: false, food: false, winddown: false, coach: false, eyes: true, posture: true }
+    for (const mode of ['interval', 'day'] as const) {
+      const slots = planSlots({ ...base, mode, kinds }, at(14, 7), null)
+      expect(new Set(slots.map((slot) => slot.kind))).toEqual(new Set(['eyes', 'posture']))
+      expect(hours(slots).every((hour) => hour >= 8 && hour <= 21)).toBe(true)
+    }
+    expect(plainMessage('eyes').text).toContain('20 seconds')
   })
 })
 

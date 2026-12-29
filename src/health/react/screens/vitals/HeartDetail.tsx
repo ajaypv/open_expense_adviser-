@@ -1,4 +1,5 @@
 import { MotionConfig, motion } from 'motion/react'
+import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
 import { METRICS } from '../../../data/metrics'
 import type { AppData } from '../../../data/health'
 import { LEVELS, levelOf } from '../../../data/stress'
@@ -148,6 +149,18 @@ export function HeartDetail({ data: d }: { data: AppData }) {
         {readings.length > 0 && (
           <DetailBlock title="Readings">
             <div className="mt-2">{readings}</div>
+          </DetailBlock>
+        )}
+
+        {vo2?.daily && vo2.daily.length >= 2 && (
+          <DetailBlock title="VO2 max trend">
+            <div className="mt-4">
+              <LineChart categories={vo2.daily.map((point) => point.date)} series={[{ id: 'vo2', name: 'VO2 max', color: 'var(--chart-1)', values: vo2.daily.map((point) => point.value) }]}
+                label="VO2 max over the last 30 days" formatValue={(value) => `${value.toFixed(1)} ml/kg/min`} curve="linear">
+                <LineChartPlot height={170} showGrid={false} /><LineChartTooltip />
+              </LineChart>
+            </div>
+            <p className="mt-2 text-caption-1-regular text-text-secondary">Recorded readings from Health Connect over the last 30 days. Devices estimate VO2 max differently.</p>
           </DetailBlock>
         )}
 

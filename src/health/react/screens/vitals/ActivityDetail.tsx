@@ -18,6 +18,7 @@ import { HourlyBars } from './DayCharts'
 import { GoalPlanBlock } from './GoalPlanBlock'
 import { MonthTiles } from './MonthTiles'
 import { WalkDistance } from './WalkDistance'
+import { ExercisePillars } from './ExercisePillars'
 
 const EASE = [0.2, 0.8, 0.2, 1] as const
 const fmt = (id: string, v: number) => METRICS.find((m) => m.id === id)?.format(v) ?? String(Math.round(v))
@@ -166,6 +167,9 @@ export function ActivityDetail({ data: d }: { data: AppData }) {
         )}
 
         <WalkDistance />
+
+        <ExercisePillars now={d.now} workoutsAllowed={!d.denied.includes('Workouts')} heartAllowed={!d.denied.includes('Heart rate')} />
+        <HButton tone="soft" onClick={() => openSheet('fitness')}>Home fitness tests</HButton>
 
         {average !== null && best && (
           <DetailBlock title="This week">

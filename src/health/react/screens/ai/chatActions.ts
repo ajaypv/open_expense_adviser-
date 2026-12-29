@@ -8,6 +8,7 @@ import type { Action } from '../../../data/assistant'
 import { MEMORY_KINDS, addMemory } from '../../../data/coachMemory'
 import type { MemoryKind } from '../../../data/coachMemory'
 import * as Food from '../../../data/food'
+import { readNutritionFields } from '../../../data/nutritionExtras'
 import { gatewayKey } from '../../../data/gemini'
 import { REGIONS } from '../../../data/nutrients'
 import type { RegionId } from '../../../data/nutrients'
@@ -115,7 +116,9 @@ export async function commitAction(type: Action['type'], v: Record<string, strin
     const t = /^(\d{1,2}):(\d{2})$/.exec(v.when ?? '')
     const eaten = t ? new Date().setHours(Number(t[1]), Number(t[2]), 0, 0) : NaN
     const at = Number.isFinite(eaten) && eaten <= Date.now() ? eaten : Date.now()
-    Food.addFood({ at, name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, source: via ?? 'chat' })
+    const ultraProcessed = v.ultraProcessed === 'yes' || v.ultraProcessed === 'no' ? v.ultraProcessed : ''
+    const nutrition = readNutritionFields({ fiber: v.fiber ?? '', addedSugar: v.addedSugar ?? '', ultraProcessed })
+    Food.addFood({ at, name: need(v.name, 'a name'), kcal: Number(v.calories) || 0, protein: Number(v.protein) || 0, carbs: Number(v.carbs) || 0, fat: Number(v.fat) || 0, ...nutrition, source: via ?? 'chat' })
   } else if (type === 'remember') {
     const kind = MEMORY_KINDS.some((k) => k.id === v.kind) ? (v.kind as MemoryKind) : 'lifestyle'
     if (kind === 'reminder' && !v.date) throw new Error('Pick the day to be reminded.')

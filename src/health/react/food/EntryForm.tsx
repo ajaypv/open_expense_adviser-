@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/motion/button/base'
+import { nutritionFields, readNutritionFields, type NutritionExtras } from '../../data/nutritionExtras'
+import { NutritionFields } from './NutritionFields'
 
-export interface EntryValues {
+export interface EntryValues extends NutritionExtras {
   name: string
   kcal: number
   protein: number
@@ -12,7 +14,7 @@ export interface EntryValues {
   at?: number
 }
 
-export interface EntryInitial {
+export interface EntryInitial extends NutritionExtras {
   name?: string
   kcal?: number
   protein?: number
@@ -73,6 +75,7 @@ export function EntryForm({
   const [protein, setProtein] = useState(show(initial?.protein))
   const [carbs, setCarbs] = useState(show(initial?.carbs))
   const [fat, setFat] = useState(show(initial?.fat))
+  const [extras, setExtras] = useState(() => nutritionFields(initial))
   const [day, setDay] = useState(() => (initial?.at ? dateValue(initial.at) : ''))
   const [clock, setClock] = useState(() => (initial?.at ? timeValue(initial.at) : ''))
   const [error, setError] = useState('')
@@ -80,6 +83,11 @@ export function EntryForm({
   function submit() {
     if (!num(kcal)) {
       setError('Enter the calories first.')
+      return
+    }
+    let nutrition: NutritionExtras
+    try { nutrition = readNutritionFields(extras) } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check nutrition amounts.')
       return
     }
     setError('')
@@ -90,7 +98,7 @@ export function EntryForm({
       const when = day && clock ? new Date(y, m - 1, d, h, min).getTime() : NaN
       at = Number.isFinite(when) ? when : initial?.at
     }
-    onSubmit({ name: name.trim() || 'Meal', kcal: num(kcal), protein: num(protein), carbs: num(carbs), fat: num(fat), at })
+    onSubmit({ name: name.trim() || 'Meal', kcal: num(kcal), protein: num(protein), carbs: num(carbs), fat: num(fat), at, ...nutrition })
   }
 
   const p = idPrefix
@@ -122,6 +130,7 @@ export function EntryForm({
           <Input id={`${p}-fat`} type="number" inputMode="decimal" min={0} value={fat} onChange={(e) => setFat(e.target.value)} className={field} />
         </Box>
       </div>
+      <NutritionFields value={extras} onChange={setExtras} idPrefix={p} />
       {withTime && (
         <div className="grid grid-cols-2 gap-3">
           <Box id={`${p}-day`} label="Day">

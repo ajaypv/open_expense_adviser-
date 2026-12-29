@@ -14,6 +14,42 @@ internal fun usageWindow(daysAgo: Int, now: Long, zone: ZoneId): UsageWindow {
 
 internal enum class UsageChange { RESUME, PAUSE, SCREEN_ON, SCREEN_OFF, LOCK, UNLOCK, RESET }
 
+internal class ScreenOnTimeline(private val start: Long, private val end: Long) {
+    private var state: Boolean? = null
+    private var cursor = start
+    private var complete = true
+    private var onMs = 0L
+
+    private fun advance(time: Long) {
+        val until = time.coerceIn(start, end)
+        val elapsed = (until - cursor).coerceAtLeast(0)
+        if (elapsed > 0) {
+            when (state) {
+                true -> onMs += elapsed
+                null -> complete = false
+                false -> Unit
+            }
+        }
+        cursor = maxOf(cursor, until)
+    }
+
+    fun accept(time: Long, change: UsageChange) {
+        if (time > end) return
+        advance(time)
+        when (change) {
+            UsageChange.SCREEN_ON -> state = true
+            UsageChange.SCREEN_OFF -> state = false
+            UsageChange.RESET -> state = null
+            else -> Unit
+        }
+    }
+
+    fun result(): Long? {
+        advance(end)
+        return if (complete) onMs else null
+    }
+}
+
 internal class UsageTimeline(private val start: Long, private val end: Long, private val multiResume: Boolean) {
     private val active = mutableMapOf<String, MutableSet<String>>()
     private var interactive = true

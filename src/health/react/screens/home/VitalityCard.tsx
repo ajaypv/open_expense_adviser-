@@ -12,7 +12,10 @@ import { chatKey } from '../../../data/gemini'
 import type { AppData } from '../../../data/health'
 import { myAge, setMyAge, validAge } from '../../../data/profile'
 import { cachedSummary, makeSummary } from '../../../data/summary'
-import { bodyAge, scoreWord, vitality, type BodyAge } from '../../../data/vitality'
+import { bodyAge, fitnessObservations, scoreWord, vitality, type BodyAge } from '../../../data/vitality'
+import { fitnessEntries } from '../../../data/fitnessTests'
+import { useHealthUi } from '../../HealthUi'
+import { useVersion } from '../../kit/useVersion'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
 
 const years = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'year' : 'years'}`
@@ -28,6 +31,8 @@ const accordionClasses = {
 }
 
 export function VitalityCard({ data }: { data: AppData }) {
+  const { openSheet } = useHealthUi()
+  useVersion()
   const ageId = useId()
   const [age, setAge] = useState<number | null>(() => myAge())
   const [editing, setEditing] = useState(false)
@@ -43,6 +48,9 @@ export function VitalityCard({ data }: { data: AppData }) {
     ? { years: aiBio.years, younger: age - aiBio.years, factors: aiBio.factors.map((f) => ({ name: f.name, years: f.years, text: f.note })), ai: true }
     : local && { ...local, ai: false }
   const aiParts = stored?.summary.scoreParts ?? []
+  let observations: ReturnType<typeof fitnessObservations> = []
+  let fitnessError = ''
+  try { observations = fitnessObservations(fitnessEntries()) } catch (e) { fitnessError = `Could not read fitness results: ${errText(e)}` }
   const v = aiScore !== null
     ? { score: aiScore, word: scoreWord(aiScore), parts: aiParts.length ? aiParts.map((p) => ({ name: p.name, score: p.score, text: p.note })) : calc.parts }
     : calc
@@ -148,6 +156,18 @@ export function VitalityCard({ data }: { data: AppData }) {
         </> : <p className="text-body-2-regular text-text-secondary">Not enough readings yet. It needs two of: resting heart rate, VO2 max, a few days of steps or sleep, and your weight and height.</p>}
         {age !== null && !editing && <Button variant="ghost" className={ACTION} onClick={() => { setDraft(''); setEditing(true) }}>{`Your age: ${age}. Change`}</Button>}
         <p className="text-caption-1-regular text-text-secondary">An estimate from your readings{bio?.ai ? ' and logs' : ''}, not a medical result.</p>
+        <div className="flex flex-col gap-2 border-t border-separator-border pt-3">
+          <Button variant="secondary" className={ACTION} onClick={() => openSheet('fitness')}>Home fitness tests</Button>
+          {observations.length > 0 && <BouncyAccordion classNames={accordionClasses} items={[{
+            id: 'fitness', title: 'Latest results and changes',
+            description: <ul className="flex flex-col gap-3">{observations.map((observation) => <li key={observation.kind} className="text-caption-1-regular text-text-secondary">
+            {observation.label}: {observation.value} {observation.unit} · {new Date(observation.at).toLocaleDateString()}
+            {observation.previous && <span className="block">Change since {new Date(observation.previous.at).toLocaleDateString()}: {observation.previous.change > 0 ? '+' : ''}{Number(observation.previous.change.toPrecision(12))} {observation.unit}</span>}
+          </li>)}</ul>,
+          }]} />}
+          <p className="text-caption-1-regular text-text-secondary">Track strength and balance without changing your body-age estimate.</p>
+          {fitnessError && <p role="alert" className="text-caption-1-regular text-text-error-primary">{fitnessError}</p>}
+        </div>
       </Card>
     </section>
   )

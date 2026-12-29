@@ -3,4 +3,5 @@
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
     <files-path name="voice_reminders" path="voice_reminders/" />
+    <files-path name="break_reminder_audio" path="break_reminder_audio/" />
 </paths>

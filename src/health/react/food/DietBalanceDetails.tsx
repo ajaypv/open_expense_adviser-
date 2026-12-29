@@ -28,7 +28,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-3-semibold text-text-primary">{balance.status}</h3>
           <p className="text-caption-1-regular text-text-secondary">{day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</p>
-          <p className="text-caption-1-regular text-text-secondary">{balance.score === null ? balance.reason : 'Worked out from your food log, by itself.'}</p>
+          <p className="text-caption-1-regular text-text-secondary">{balance.score === null ? balance.reason : 'Estimated from logged meals.'}</p>
         </div>
       </div>
       <BouncyAccordion classNames={{
@@ -88,7 +88,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
               ? `Available after three earlier days have two or more meals logged and can be scored (${trend.days}/3 so far).`
               : `${change > 0 ? '+' : ''}${change} points versus ${trend.days} assessed days in the previous week. Missing days are excluded.`}</p>
           </div>
-          <p className="text-caption-1-regular text-text-secondary">This app-defined estimate gives each of the four parts 25 points. Balanced requires 75/100 overall and at least half credit in every part, so a gap cannot be hidden by other parts. Fiber and produce use rough food-table matches and typical servings, not measured portions. Protein and fiber are compared per calorie, not against your calorie goal. Sugar, sodium and food processing are not scored because reliable amounts are not stored. Your personal history affects the trend only. This is not a validated nutrition or medical rating.</p>
+          <p className="text-caption-1-regular text-text-secondary">This app-defined estimate gives each of the four parts 25 points. Balanced requires 75/100 overall and at least half credit in every part, so a gap cannot be hidden by other parts. Fiber and produce use rough food-table matches and typical servings, not measured portions. Protein and fiber are compared per calorie, not against your calorie goal. Added sugar, sodium and food processing are not included in this score. Your personal history affects the trend only. This is not a validated nutrition or medical rating.</p>
         </div>,
       }]} />
     </section>

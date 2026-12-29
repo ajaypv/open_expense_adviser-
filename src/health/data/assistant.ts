@@ -22,7 +22,7 @@ import { RECORD_KINDS } from './records';
 import type { Finding, RecordKind } from './records';
 
 export type Action =
-  | { type: 'log_meal'; name: string; calories: number; protein: number; carbs: number; fat: number; when: string }
+  | { type: 'log_meal'; name: string; calories: number; protein: number; carbs: number; fat: number; when: string; fiber?: number; addedSugar?: number; ultraProcessed?: boolean }
   | { type: 'add_medication'; name: string; kind: 'medicine' | 'supplement'; dose: string; times: string[]; notes: string }
   | { type: 'mark_dose_taken'; name: string }
   | { type: 'add_note'; kind: 'injury' | 'condition' | 'hospital'; title: string; region: RegionId | null; since: string; until: string; notes: string }
@@ -52,7 +52,7 @@ const RULE_LIST = `Rules:
 const BASE_RULES = `${LOG_INTRO}\n${RULE_LIST}`;
 
 const ACTION_TYPES = `Action is one of:
-{"type":"log_meal","name":string,"calories":number,"protein_g":number,"carbs_g":number,"fat_g":number,"when":"HH:MM or empty"}  (estimate for the portion described)
+{"type":"log_meal","name":string,"calories":number,"protein_g":number,"carbs_g":number,"fat_g":number,"fiber_g":number|null,"added_sugar_g":number|null,"ultra_processed":boolean|null,"when":"HH:MM or empty"}  (estimate for the portion described; use null for unknown optional values)
 {"type":"add_medication","name":string,"kind":"medicine"|"supplement","dose":string,"times":["HH:MM"],"notes":string}  (times only if the user gave them)
 {"type":"mark_dose_taken","name":string}  (the user says they took a medicine or supplement they already have)
 {"type":"add_note","kind":"injury"|"condition"|"hospital","title":string,"region":one of [${REGION_IDS.join(', ')}] or "","since":"YYYY-MM-DD or empty","until":"YYYY-MM-DD or empty","notes":string}  (region: the closest body part group, for example an ankle sprain is "bones"; "hospital" is a stay in hospital or a procedure, with "since" the day they were admitted and "until" the day they left; "until" is also the day a fever or illness ended, empty while it goes on; work dates out from today's date when the user says "last week" or "on Monday")`;
@@ -120,7 +120,12 @@ function cleanActions(list: unknown): Action[] {
           const protein = num(x.protein_g ?? x.protein), carbs = num(x.carbs_g ?? x.carbs), fat = num(x.fat_g ?? x.fat);
           // some models write "kcal", or leave the calories out while giving the macros
           const kcal = num(x.calories ?? x.kcal ?? x.calories_kcal) || Math.round(protein * 4 + carbs * 4 + fat * 9);
-          actions.push({ type: 'log_meal', name: str(x.name, 80), calories: kcal, protein, carbs, fat, when: hhmm(x.when) });
+          const optionalAmount = (value: unknown) => {
+            if (value === null || value === undefined || value === '') return undefined;
+            const amount = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+            return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+          };
+          actions.push({ type: 'log_meal', name: str(x.name, 80), calories: kcal, protein, carbs, fat, when: hhmm(x.when), fiber: optionalAmount(x.fiber_g), addedSugar: optionalAmount(x.added_sugar_g), ultraProcessed: typeof x.ultra_processed === 'boolean' ? x.ultra_processed : undefined });
         }
         break;
       case 'add_medication':

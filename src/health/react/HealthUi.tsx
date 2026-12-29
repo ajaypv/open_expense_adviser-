@@ -9,7 +9,7 @@ import { HEALTH_TABS, recall, remember } from '../../ui/tabMemory'
 import { postCoachRequest } from '../data/coachRequest'
 
 /** Every sheet and full page the Health side can open. Each has its own file in `sheets/`. */
-export type SheetId = 'add' | 'chat' | 'copy' | 'food' | 'meal' | 'records' | 'places' | 'body' | 'breathing' | 'info' | 'water' | 'goals' | 'walk' | 'scan' | 'weight' | 'quotes'
+export type SheetId = 'add' | 'chat' | 'copy' | 'food' | 'meal' | 'records' | 'places' | 'body' | 'breathing' | 'info' | 'water' | 'goals' | 'walk' | 'scan' | 'weight' | 'quotes' | 'fitness'
 /** What a sheet is told when it is opened, such as the meal to edit. Each sheet reads what it needs. */
 export type SheetProps = Record<string, unknown>
 

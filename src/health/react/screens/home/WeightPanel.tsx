@@ -9,7 +9,8 @@ import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
-import { myHeight, setMyHeight, validHeight } from '../../../data/profile'
+import { myHeight, myWaist, setMyHeight, setMyWaist, validHeight, validWaist } from '../../../data/profile'
+import { waistHeightRatio } from '../../../data/vitality'
 import { logWeight, removeWeight, setWeightGoal, validKg, weightEntries, weightGoal, weightPoints, type WeightPoint } from '../../../data/weight'
 import { useVersion } from '../../kit/useVersion'
 
@@ -171,7 +172,10 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
   const [goalError, setGoalError] = useState('')
   const [heightDraft, setHeightDraft] = useState<string | null>(null)
   const [heightError, setHeightError] = useState('')
+  const [waistDraft, setWaistDraft] = useState<string | null>(null)
+  const [waistError, setWaistError] = useState('')
   const heightId = useId()
+  const waistId = useId()
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const goalId = useId()
@@ -236,6 +240,18 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
   }
 
   const savedHeight = myHeight()
+  let savedWaist: number | null = null
+  let waistUnavailable = false
+  try {
+    savedWaist = myWaist()
+  } catch {
+    waistUnavailable = true
+  }
+  const connectedHeight = data?.byId.get('height')?.latest?.value
+  const heightCm = savedHeight ?? (connectedHeight != null && Number.isFinite(connectedHeight) && connectedHeight > 0
+    ? connectedHeight > 3 ? connectedHeight : connectedHeight * 100
+    : null)
+  const ratio = waistHeightRatio(savedWaist, heightCm)
   const saveHeight = () => {
     const cm = Number(heightDraft)
     if (heightDraft !== null && heightDraft.trim() === '') setMyHeight(null)
@@ -248,6 +264,24 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
     requestRefresh()
     setHeightDraft(null)
     setHeightError('')
+  }
+  const saveWaist = () => {
+    const cm = Number(waistDraft)
+    if (waistDraft === null) return
+    if (waistDraft.trim() !== '' && !validWaist(cm)) {
+      setWaistError('Enter a waist measurement between 30 and 300 cm.')
+      return
+    }
+    try {
+      setMyWaist(waistDraft.trim() === '' ? null : cm)
+    } catch {
+      setWaistError('Could not save your waist measurement on this device.')
+      return
+    }
+    haptics.success()
+    requestRefresh()
+    setWaistDraft(null)
+    setWaistError('')
   }
   const recent = [...logged].reverse().slice(0, 5)
   const inputCls = 'h-12 min-w-0 flex-1 rounded-xl border-border-button-default bg-transparent px-3 text-center text-headline-regular tabular-nums text-text-primary shadow-none outline-none select-text focus-visible:ring-2 focus-visible:ring-border-focus-ring'
@@ -338,6 +372,39 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
             </div>
           </form>
         )}
+      </section>
+
+      <section aria-label="Waist" className={cx(PANEL, 'flex flex-col gap-3')}>
+        {waistDraft === null ? (
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-body-semibold text-text-primary">Waist</h2>
+              <p className="text-caption-1-regular text-text-secondary">
+                {waistUnavailable ? 'Could not read the saved waist measurement.' : savedWaist !== null ? `${savedWaist} cm` : 'Add a waist measurement to see your waist-to-height ratio.'}
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => { setWaistError(''); setWaistDraft(savedWaist !== null ? String(savedWaist) : '') }}
+              className="min-h-11 rounded-full border-border-button-default bg-transparent px-4 text-caption-1-semibold text-text-primary">{savedWaist !== null ? 'Change waist' : 'Add waist'}</Button>
+          </div>
+        ) : (
+          <form onSubmit={(event) => { event.preventDefault(); saveWaist() }} className="flex flex-col gap-3">
+            <label htmlFor={waistId} className="text-body-semibold text-text-primary">Waist, cm</label>
+            <Input id={waistId} inputMode="decimal" autoFocus value={waistDraft} placeholder="e.g. 80"
+              onChange={(event) => { setWaistDraft(event.target.value.replace(',', '.')); setWaistError('') }} className={inputCls} aria-invalid={Boolean(waistError)} />
+            <p className="text-caption-1-regular text-text-secondary">Measure your relaxed waist in centimetres. Leave empty and save to remove it.</p>
+            {waistError && <p role="alert" className="text-caption-1-regular text-text-error-primary">{waistError}</p>}
+            <div className="flex gap-2">
+              <Button type="submit" className={cx(ACTION, 'flex-1 text-primary-foreground')}><span className="text-body-2-medium">Save waist</span></Button>
+              <Button variant="ghost" onClick={() => { setWaistDraft(null); setWaistError('') }} className={cx(ACTION, 'px-4 text-text-primary')}>Cancel</Button>
+            </div>
+          </form>
+        )}
+        {ratio !== null && (
+          <p className="text-caption-1-regular text-text-secondary">
+            Waist-to-height ratio: {ratio.toFixed(2)}. For many adults, a suggested reference is under 0.5. This is not a diagnosis.
+          </p>
+        )}
+        {savedWaist !== null && heightCm === null && <p className="text-caption-1-regular text-text-secondary">Add your height to see the ratio.</p>}
       </section>
 
       {view === 'full' && now && (

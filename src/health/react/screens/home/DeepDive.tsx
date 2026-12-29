@@ -19,12 +19,15 @@ import { STRAIN_WORDS, TYPICAL_REGULARITY, type HrvTrend } from '../../../data/p
 import { vitals } from '../../../data/vitals'
 import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
+import { EveningCard } from '../../kit/EveningCard'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
 import { recoveryScoreColor, sleepScoreColor, strainScoreColor, SLEEP_SCORE_COLORS } from '../../kit/tones'
 import { HMeter, HSheet } from '../../ui'
 import { Hypnogram } from '../sleep/Hypnogram'
 import { SleepHeart } from '../sleep/SleepHeart'
 import { stepsOn } from './homeData'
+import { SleepSetup } from './SleepSetup'
+import { BedtimeScreenTime } from './BedtimeScreenTime'
 
 export type DeepKind = 'sleep' | 'recovery' | 'activity'
 
@@ -296,6 +299,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                     )}
                     {kind === 'sleep' ? (
                       <>
+                        {nightIndex === 0 && <EveningCard data={data} onLeave={onClose} />}
                         {night && <Card className={CARD}>
                           <section aria-label="Time asleep" className="flex flex-col gap-3">
                             <h2 className="text-body-semibold text-text-primary">Time asleep</h2>
@@ -306,24 +310,24 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                             <HMeter label={`Time asleep against ${need ? 'estimated sleep need' : 'the reference target'}`} fraction={night.asleepMinutes / sleepTarget} tone={color} />
                             <p className="text-caption-1-regular text-text-secondary">{sleepDifference === 0 ? 'Target matched.' : sleepDifference < 0 ? `${fmtMinutes(-sleepDifference)} below ${need ? 'estimated need' : 'the reference'}.` : `${fmtMinutes(sleepDifference)} above ${need ? 'estimated need' : 'the reference'}.`}</p>
                             {!need && <p className="text-caption-2-regular text-text-secondary">A personal sleep-need estimate is not stored for this night. The bar uses a 7h 30m reference, not a calculated requirement.</p>}
-                            {need && <>
-                              <dl className="flex flex-col gap-2 border-t border-separator-border pt-3 text-body-2-regular">
-                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Baseline</dt><dd className="text-text-primary tabular-nums">{fmtMinutes(need.baseline)}</dd></div>
-                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Activity adjustment</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.strainAdd)}</dd></div>
-                                <div className="flex justify-between gap-3"><dt className="text-text-secondary">Catch-up</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.debt)}</dd></div>
-                                <div className="flex justify-between gap-3 border-t border-separator-border pt-2"><dt className="text-body-2-semibold text-text-primary">Estimated sleep need</dt><dd className="text-body-2-semibold text-text-primary tabular-nums">{fmtMinutes(need.total)}</dd></div>
-                              </dl>
+                            {need && (
                               <BouncyAccordion classNames={{ item: 'border border-border-button-default bg-transparent', trigger: 'min-h-11 gap-2 px-3 text-start focus-visible:ring-2 focus-visible:ring-border-focus-ring', title: 'text-caption-1-medium text-text-primary', description: 'px-0 pb-0 text-caption-1-regular text-text-secondary' }} items={[{
                                 id: 'sleep-need',
                                 title: 'How sleep need works',
                                 description: <div className="flex flex-col gap-3">
+                                  <dl className="flex flex-col gap-2 border-t border-separator-border pt-3 text-body-2-regular">
+                                    <div className="flex justify-between gap-3"><dt className="text-text-secondary">Baseline</dt><dd className="text-text-primary tabular-nums">{fmtMinutes(need.baseline)}</dd></div>
+                                    <div className="flex justify-between gap-3"><dt className="text-text-secondary">Activity adjustment</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.strainAdd)}</dd></div>
+                                    <div className="flex justify-between gap-3"><dt className="text-text-secondary">Catch-up</dt><dd className="text-text-primary tabular-nums">+{fmtMinutes(need.debt)}</dd></div>
+                                    <div className="flex justify-between gap-3 border-t border-separator-border pt-2"><dt className="text-body-2-semibold text-text-primary">Estimated sleep need</dt><dd className="text-body-2-semibold text-text-primary tabular-nums">{fmtMinutes(need.total)}</dd></div>
+                                  </dl>
                                   <p>Baseline starts at 7h 30m. With at least 10 sleeps of 5 hours or more, the app blends their average with 7h 30m, using up to 28 records. It stays between 7h and 8h 30m.</p>
                                   <p>For the latest estimate, activity adds up to 45 minutes: yesterday&apos;s heart-rate-based strain divided by 21, multiplied by 45 minutes. Without that strain reading, no activity adjustment is applied. Today&apos;s live strain is not used for last night&apos;s estimate.</p>
                                   <p>Catch-up adds 25% of the baseline shortfall across up to 7 earlier sleep records, capped at 1 hour. Missing nights are not counted as zero sleep. Each adjustment is rounded to 5 minutes.</p>
                                   <p>This app-defined estimate is baseline + activity + catch-up, not a medical assessment or a score from your watch.</p>
                                 </div>,
                               }]} />
-                            </>}
+                            )}
                           </section>
                         </Card>}
                         {nightIndex === 0 && sleep?.regularity && <Card className={CARD}>
@@ -360,18 +364,18 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                             <div className="mt-2 flex flex-wrap justify-center gap-4 rounded-xl bg-background-secondary-default px-3 py-3">{qualities.map((quality, index) => <span key={quality} className="flex items-center gap-2 text-caption-1-medium text-text-secondary"><i aria-hidden="true" className="h-1 w-3 rounded-sm" style={{ background: qualityColors[index] }} />{quality}</span>)}</div>
                           </section>
                         </Card>}
-                        <Card className={CARD}>
-                          <p className="text-body-2-medium text-text-primary">{sleep ? `Your latest Sleep Performance is ${sleepLabel(sleep.score).toLowerCase()}. Explore the recording and the contributors behind this estimate.` : night ? 'Explore this recorded sleep, including its stages and available heart-rate readings.' : 'Connect a source that records sleep to see your night and its contributors.'}</p>
-                          {nightIndex > 0 && <p className="mt-2 text-caption-1-regular text-text-secondary">A historical Sleep Performance score is not stored for this record.</p>}
-                          {sleep && <p className="mt-2 text-caption-1-regular text-text-secondary">{sleep.avg7 !== null ? `7-night average ${fmtMinutes(sleep.avg7)}. ` : ''}{sleep.debt7 > 0 ? `${fmtMinutes(sleep.debt7)} short in total of ${fmtMinutes(SLEEP_TARGET)} a night.` : 'No sleep debt this week.'}{sleep.bedtime ? ` Usual bedtime ${sleep.bedtime.avg}.` : ''}</p>}
-                          {night && <Button data-pillar-focus="sleep-insight" variant="ghost" onClick={() => navigate({ kind: 'session' })} className="mt-3 h-auto min-h-11 justify-start gap-2 whitespace-normal px-0"><span className="text-caption-1-semibold uppercase">Dive into my sleep</span><RiArrowRightLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" /></Button>}
-                        </Card>
                         <section aria-label={nightIndex > 0 ? "Selected night's sleep" : "Last night's sleep"} className="flex flex-col gap-3">
                           <h2 className="text-headline-semibold text-text-primary">{nightIndex > 0 ? "Selected night's sleep" : "Last night's sleep"}</h2>
                           {night ? <Button data-pillar-focus="sleep-session" variant="secondary" onClick={() => navigate({ kind: 'session' })} className="health-reference-card h-auto min-h-24 justify-between gap-3 whitespace-normal rounded-3xl border-border-button-default p-4 text-start">
                             <RiMoonLine aria-hidden="true" className="size-6 shrink-0" /><span className="flex min-w-0 flex-1 flex-col gap-1"><span className="text-title-2-semibold text-text-primary">{fmtMinutes(night.asleepMinutes)}</span><span className="text-caption-1-regular text-text-secondary">{time(night.start)} - {time(night.end)}</span><span className="text-caption-1-regular text-text-secondary">{need ? `${fmtMinutes(need.total)} needed` : 'Personal sleep need unavailable'}</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
-                          </Button> : <p className="text-body-2-regular text-text-secondary">No sleep record yet.</p>}
+                          </Button> : <p className="text-body-2-regular text-text-secondary">Connect a source that records sleep to see your night.</p>}
+                          {nightIndex > 0 && <p className="text-caption-1-regular text-text-secondary">A historical Sleep Performance score is not stored for this record.</p>}
+                          {sleep && <p className="text-caption-1-regular text-text-secondary">{sleep.avg7 !== null ? `7-night average ${fmtMinutes(sleep.avg7)}. ` : ''}{sleep.debt7 > 0 ? `${fmtMinutes(sleep.debt7)} short in total of ${fmtMinutes(SLEEP_TARGET)} a night.` : 'No sleep debt this week.'}{sleep.bedtime ? ` Usual bedtime ${sleep.bedtime.avg}.` : ''}</p>}
                         </section>
+                        {nightIndex === 0 && <>
+                          <SleepSetup />
+                          <BedtimeScreenTime sleep={data.sleep} />
+                        </>}
                       </>
                     ) : (
                       <motion.section aria-label={`${title} readings`} className="flex flex-col gap-2" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.4, delay: reduce ? 0 : 0.35 }}>

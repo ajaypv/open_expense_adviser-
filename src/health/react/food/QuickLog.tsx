@@ -34,7 +34,7 @@ export function LogAgain({ onChange }: { onChange: () => void }) {
   return (
     <section aria-label="Log again" className="flex flex-col gap-2">
       <h2 className="text-body-semibold text-text-primary">Log again</h2>
-      <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" data-no-pager>
+      <ul className="flex gap-2 overflow-x-auto p-1 [scrollbar-width:none]" data-no-pager>
         {offers.map((o) => (
           <li key={o.entry.name.toLowerCase()} className="shrink-0">
             <button

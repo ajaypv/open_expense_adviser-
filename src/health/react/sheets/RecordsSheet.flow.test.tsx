@@ -15,6 +15,8 @@ beforeEach(() => {
   setNotifier((o) => toasts.push(o.message))
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   R.removeAllHealthRecords()
   setNotifier(() => {})
 })
@@ -29,6 +31,24 @@ const addMed = (over: Partial<Omit<R.Medication, 'id' | 'addedAt'>> = {}) =>
   R.addMedication({ name: 'Vitamin D', kind: 'supplement', dose: '1000 IU', times: [], source: 'manual', ...over })
 
 describe('Medicines and notes', () => {
+  it('shows a lab trend when saved reports contain matching dated results', () => {
+    vi.stubGlobal('IntersectionObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    vi.spyOn(R, 'documents').mockReturnValue([
+      { id: 'one', name: 'one', mime: 'text/plain', addedAt: 1, summary: '', kind: 'lab', date: '2025-01-01', findings: [{ name: 'HbA1c', value: '5.2', unit: '%' }] },
+      { id: 'two', name: 'two', mime: 'text/plain', addedAt: 2, summary: '', kind: 'lab', date: '2026-01-01', findings: [{ name: 'HbA1c', value: '5.4', unit: '%' }] },
+    ])
+    mount()
+    const trend = screen.getByRole('button', { name: /HbA1c \(%\).*Latest: 5.4/ })
+    expect(trend).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(trend)
+    expect(trend).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('For tracking only, not a medical interpretation. Discuss results with your clinician.')).toBeInTheDocument()
+  })
+
   it('says what to do when nothing is added yet', () => {
     mount()
     expect(screen.getByRole('heading', { name: 'Medicines and notes' })).toBeInTheDocument()

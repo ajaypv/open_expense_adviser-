@@ -146,7 +146,9 @@ object VoiceNotifier {
         val open = PendingIntent.getActivity(
             c,
             item.id,
-            Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(c, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("open_wind_down", item.kind == "winddown"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val hidden = NotificationCompat.Builder(c, channelId).setSmallIcon(R.drawable.ic_stat_notify).setContentTitle("Reminder").setContentText("Open the app to read it.").build()

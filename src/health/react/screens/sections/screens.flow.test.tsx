@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../../../core/store'
 import { DAY, dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
+import * as evening from '../../../data/eveningHabits'
 import type { Insights, Trends, WorkoutDetail } from '../../../data/insights'
 import type { MetricResult, SleepSession } from '../../../data/types'
 import type { Walking } from '../../../data/walking'
@@ -108,6 +109,37 @@ function show(ui: React.ReactElement, d: AppData | null, days = 1) {
   return render(<HealthUiProvider>{ui}</HealthUiProvider>)
 }
 const region = (name: string) => within(screen.getByRole('region', { name }))
+
+it('loads the evening report only after a request and shows a read failure', async () => {
+  const report = vi.spyOn(evening, 'eveningReport').mockRejectedValue(new Error('Reading unavailable'))
+  try {
+    show(<SleepScreen />, data())
+    const tonight = region('Evening routine')
+    expect(report).not.toHaveBeenCalled()
+    fireEvent.click(tonight.getByRole('button', { name: 'Meals, heart rate & workouts' }))
+    expect(await tonight.findByRole('alert')).toHaveTextContent('Reading unavailable')
+    expect(report).toHaveBeenCalledOnce()
+  } finally {
+    report.mockRestore()
+  }
+})
+
+it('keeps bedtime changes and check-ins available without expanding the evening report', () => {
+  show(<SleepScreen />, data())
+  const tonight = region('Evening routine')
+  expect(tonight.queryByRole('button', { name: 'Bedtime 15 minutes later' })).not.toBeInTheDocument()
+  fireEvent.click(tonight.getByRole('button', { name: 'Edit bedtime' }))
+  fireEvent.click(tonight.getByRole('button', { name: 'Bedtime 15 minutes later' }))
+  expect(tonight.getByText('Your bedtime')).toBeInTheDocument()
+  fireEvent.click(tonight.getByRole('button', { name: 'Use the suggested time' }))
+  expect(tonight.getByText('Suggested bedtime')).toBeInTheDocument()
+  fireEvent.click(tonight.getByRole('button', { name: /Evening check-in/ }))
+  const screens = within(tonight.getByRole('group', { name: /Screens off/ }))
+  fireEvent.click(screens.getByRole('button', { name: 'No' }))
+  expect(tonight.getByRole('button', { name: /Evening check-in/ })).toHaveTextContent('1 of 3')
+  expect(tonight.getByRole('button', { name: 'Meals, heart rate & workouts' })).toHaveAttribute('aria-expanded', 'false')
+  localStorage.removeItem('h2ai.checkin.v1')
+})
 
 // ---------- no range switch on any screen ----------
 
@@ -214,6 +246,8 @@ describe('Sleep screen', () => {
     show(<SleepScreen />, empty())
     expect(screen.getByText('No sleep data yet. Make sure your watch or sleep app writes sleep sessions to Health Connect, then refresh.')).toBeInTheDocument()
     expect(screen.queryByText('Last night in detail')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start wind-down' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Meals, heart rate & workouts' })).not.toBeInTheDocument()
   })
 
   it('offers the fix when Health Connect was not told the app may read sleep', () => {

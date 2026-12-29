@@ -37,6 +37,8 @@ import { useWidgetLaunch } from './widget/useWidgetLaunch'
 import { useWidgetSnapshot } from './widget/useWidgetSnapshot'
 import { usePwa } from './pwa/usePwa'
 import { isNativeApp } from './native/platform'
+import { VoiceReminders } from './native/voiceReminders'
+import { isAndroidApp } from './widget/native'
 import { PlayUpdate, updateType } from './native/playUpdate'
 import { APP_VERSION } from './pwa/version'
 import { useReminders } from './reminders/useReminders'
@@ -70,7 +72,7 @@ import { PwaBanner } from './ui/PwaBanner'
 import { ScreenSkeleton } from './ui/ScreenSkeleton'
 import { SuggestionList } from './ui/SuggestionList'
 import { ToastProvider, useToast } from './ui/toast'
-import { AppModeProvider, useAppMode } from './ui/appMode'
+import { AppModeProvider, enabledModes, useAppMode } from './ui/appMode'
 import { useGestureToSwitch } from './ui/gestures'
 import { Intro } from './ui/Intro'
 import { MoneySky } from './ui/MoneySky'
@@ -116,7 +118,35 @@ function Gate({ onReady }: StartupProps) {
   useEffect(() => {
     if (lock.locked) onReady?.()
   }, [lock.locked, onReady])
-  const { mode } = useAppMode()
+  const { mode, setMode } = useAppMode()
+  const toast = useToast()
+  const [windDown, setWindDown] = useState(false)
+  const onWindDownOpened = useCallback(() => setWindDown(false), [])
+  useEffect(() => {
+    if (!isAndroidApp()) return
+    let active = true
+    let remove: (() => Promise<void>) | undefined
+    const take = () => {
+      void VoiceReminders.takeWindDownLaunch().then(({ pending }) => {
+        if (pending && active) setWindDown(true)
+      }).catch((error: unknown) => console.error('Could not open the wind-down reminder', error))
+    }
+    void VoiceReminders.addListener('windDownLaunch', take).then((listener) => {
+      if (!active) { void listener.remove(); return }
+      remove = () => listener.remove()
+      take()
+    }).catch((error: unknown) => console.error('Could not listen for wind-down reminders', error))
+    return () => { active = false; if (remove) void remove() }
+  }, [])
+  useEffect(() => {
+    if (!windDown || lock.locked) return
+    if (!enabledModes().includes('health')) {
+      setWindDown(false)
+      toast({ message: 'Turn on Health to open your wind-down routine.' })
+      return
+    }
+    setMode('health')
+  }, [windDown, lock.locked, setMode, toast])
   // Moving the phone in a way chosen in Settings (a shake, a twist...) goes between Money and Health, but not while the app is locked.
   useGestureToSwitch(!lock.locked)
   if (lock.locked) return <LockScreen />
@@ -131,7 +161,7 @@ function Gate({ onReady }: StartupProps) {
   if (mode === 'health') {
     return (
       <Suspense fallback={<ScreenSkeleton label="Health" />}>
-        <HealthApp onReady={onReady} />
+        <HealthApp onReady={onReady} windDown={windDown} onWindDownOpened={onWindDownOpened} />
       </Suspense>
     )
   }

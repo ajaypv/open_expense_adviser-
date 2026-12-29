@@ -1,4 +1,5 @@
 import { DEMO, EMPTY } from '../core/util';
+import type { MealChange } from '../../native/breakReminders';
 
 /** The food log: meals added in this app, kept on the phone. */
 export interface FoodEntry {
@@ -9,6 +10,10 @@ export interface FoodEntry {
   protein: number;
   carbs: number;
   fat: number;
+  /** Optional amounts and classification: absent means not recorded, not zero. */
+  fiber?: number;
+  addedSugar?: number;
+  ultraProcessed?: boolean;
   source: 'photo' | 'search' | 'chat' | 'manual';
   confidence?: string;
   /** The id of the meal's photo (see foodPhotos.ts), when it has one. */
@@ -16,6 +21,10 @@ export interface FoodEntry {
 }
 
 const KEY = 'h2ai.food.v1';
+export const FOOD_CHANGED = 'health-food-changed';
+function foodChanged(change: MealChange) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<MealChange>(FOOD_CHANGED, { detail: change }));
+}
 let entries: FoodEntry[] = [];
 let persist = true;
 let ready = false;
@@ -52,6 +61,7 @@ export function addFood(e: Omit<FoodEntry, 'id'>): string {
   entries.push({ ...e, id });
   entries.sort((a, b) => a.at - b.at);
   saveFood();
+  foodChanged({ action: 'added', id, at: e.at });
   return id;
 }
 
@@ -60,8 +70,10 @@ export const photoIds = () => new Set(foodEntries().flatMap((e) => (e.photo ? [e
 
 export function removeFood(id: string) {
   ensure();
+  const removed = entries.find((e) => e.id === id);
   entries = entries.filter((e) => e.id !== id);
   saveFood();
+  if (removed) foodChanged({ action: 'removed', id, at: removed.at });
 }
 
 /** Change a meal that was already logged (its name, numbers or time). The id stays the same. */
@@ -70,6 +82,8 @@ export function updateFood(id: string, patch: Partial<Omit<FoodEntry, 'id'>>) {
   entries = entries.map((e) => (e.id === id ? { ...e, ...patch } : e));
   entries.sort((a, b) => a.at - b.at);
   saveFood();
+  const updated = entries.find((e) => e.id === id);
+  if (updated) foodChanged({ action: 'updated', id, at: updated.at });
 }
 
 export const inRange = (from: number, to: number) => foodEntries().filter((e) => e.at >= from && e.at <= to);

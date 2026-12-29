@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
+import type { PluginListenerHandle } from '@capacitor/core'
 
 export interface VoiceReminderItem {
   /** Whole number, one for each reminder (the minute it is for), so setting them again replaces the same alarm. */
@@ -22,6 +23,8 @@ export interface VoiceReminderStatus {
 }
 
 interface VoiceRemindersPlugin {
+  addListener(eventName: 'windDownLaunch', listener: () => void): Promise<PluginListenerHandle>
+  takeWindDownLaunch(): Promise<{ pending: boolean }>
   schedule(options: { items: VoiceReminderItem[] }): Promise<{ scheduled: number }>
   cancelAll(): Promise<void>
   status(): Promise<VoiceReminderStatus>

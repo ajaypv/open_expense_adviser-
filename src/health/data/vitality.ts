@@ -2,6 +2,7 @@ import { dayKey, num } from '../core/util';
 import type { AppData } from './health';
 import { stepGoal } from './walking';
 import { myHeight } from './profile';
+import { FITNESS_TESTS, type FitnessEntry } from './fitnessTests';
 
 /**
  * Two figures for the ball on Home, both worked out on the phone from what Health Connect returns. Neither is a device score or a medical
@@ -18,7 +19,27 @@ export interface Vitality {
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
+/** Waist and height must use the same units. This is a measurement, not a diagnosis. */
+export function waistHeightRatio(waist: number | null, height: number | null): number | null {
+  if (waist === null || height === null || !Number.isFinite(waist) || !Number.isFinite(height) || waist <= 0 || height <= 0) return null;
+  return waist / height;
+}
+
 export const scoreWord = (s: number) => (s >= 85 ? 'Excellent' : s >= 70 ? 'Strong' : s >= 55 ? 'Steady' : s >= 40 ? 'Easy day' : 'Low');
+
+/** Latest self-recorded results are shown beside body age, not turned into unsupported years. */
+export function fitnessObservations(entries: FitnessEntry[]) {
+  return (Object.keys(FITNESS_TESTS) as (keyof typeof FITNESS_TESTS)[]).flatMap((kind) => {
+    const results = entries.filter((entry) => entry.kind === kind && Number.isFinite(entry.at) && entry.at <= Date.now()).sort((a, b) => b.at - a.at);
+    const latest = results[0];
+    if (!latest) return [];
+    const previous = results.find((entry) => entry.at < latest.at);
+    return [{
+      kind, label: FITNESS_TESTS[kind].label, value: latest.value, unit: FITNESS_TESTS[kind].unit, at: latest.at,
+      previous: previous ? { value: previous.value, at: previous.at, change: latest.value - previous.value } : null,
+    }];
+  });
+}
 
 export function vitality(d: AppData): Vitality {
   const parts: Vitality['parts'] = [];

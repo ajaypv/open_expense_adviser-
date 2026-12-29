@@ -15,17 +15,19 @@ import { app } from '../core/store'
 import { askParsed, chatKey, gatewayKey, GeminiError } from './gemini'
 import type { AppData } from './health'
 import { reminderMoments } from './dayPlan'
-import { audioType, speakLine, speechVoice } from './lineAudio'
+import { encodeSpeech, speakLine, speechVoice } from './lineAudio'
 import { summaryContext } from './summary'
 import { withRetry, type RetryOptions } from './retry'
 
-export type VoiceKind = 'water' | 'exercise' | 'food' | 'winddown' | 'coach'
+export type VoiceKind = 'water' | 'exercise' | 'food' | 'winddown' | 'coach' | 'eyes' | 'posture'
 export const KINDS: { id: VoiceKind; label: string; hint: string }[] = [
   { id: 'water', label: 'Drink water', hint: 'A nudge to have a glass' },
   { id: 'exercise', label: 'Move or exercise', hint: 'A walk, a stretch, a workout' },
   { id: 'food', label: 'Log a meal', hint: 'A reminder to log what you ate' },
   { id: 'winddown', label: 'Wind down', hint: 'Time to start getting ready for bed' },
   { id: 'coach', label: 'Coach check-in', hint: 'A short word from your coach' },
+  { id: 'eyes', label: 'Eye break', hint: 'Look away for 20 seconds, about 20 feet away' },
+  { id: 'posture', label: 'Posture break', hint: 'Change position and get comfortable' },
 ]
 export type VoiceStyle = 'warm' | 'direct' | 'playful' | 'calm' | 'angry' | 'sad' | 'excited' | 'custom'
 /** `tag` is the emotion the voice is asked to put on (when "Say the tone in the voice" is on); `prompt` is what the AI is told to write like. */
@@ -97,7 +99,7 @@ const DEFAULT: VoicePrefs = {
   everyHours: 2,
   from: '08:00',
   to: '21:00',
-  kinds: { water: true, exercise: true, food: true, winddown: true, coach: false },
+  kinds: { water: true, exercise: true, food: true, winddown: true, coach: false, eyes: false, posture: false },
   style: 'warm',
   customTone: '',
   react: true,
@@ -137,7 +139,7 @@ function kindAt(at: number, enabled: VoiceKind[], turn: number): VoiceKind {
   if (enabled.includes('winddown') && h >= 21) return 'winddown'
   if (enabled.includes('food') && (near(7.5, 9.5) || near(12, 14) || near(19, 21)) && turn % 2 === 0) return 'food'
   const rest: VoiceKind[] = enabled.filter((k) => k !== 'winddown')
-  const order: VoiceKind[] = ['water', 'exercise', 'water', 'coach', 'food']
+  const order: VoiceKind[] = ['water', 'exercise', 'water', 'coach', 'food', 'eyes', 'posture']
   const pool = order.filter((k) => rest.includes(k))
   return (pool.length ? pool : rest.length ? rest : enabled)[turn % Math.max(1, pool.length || rest.length || enabled.length)]
 }
@@ -154,6 +156,20 @@ export function planSlots(p: VoicePrefs, now = Date.now(), d: AppData | null = n
     for (const m of reminderMoments(d, now)) {
       const kind = KIND_OF[m.kind]
       if (kind && enabled.includes(kind)) add(m.at, kind)
+    }
+    const breaks = (['eyes', 'posture'] as const).filter((kind) => enabled.includes(kind))
+    if (breaks.length) {
+      let turn = 0
+      for (let day = 0; day < 3; day++) {
+        const base = new Date(now)
+        base.setHours(0, 0, 0, 0)
+        base.setDate(base.getDate() + day)
+        for (let t = mins(p.from); t <= mins(p.to); t += p.everyHours * 60) {
+          const at = new Date(base)
+          at.setMinutes(t)
+          if (at.getTime() > now + 90_000 && at.getTime() <= now + HORIZON) add(at.getTime(), breaks[turn++ % breaks.length])
+        }
+      }
     }
   } else {
     const start = new Date(now)
@@ -179,6 +195,8 @@ const PLAIN: Record<VoiceKind, Message[]> = {
   food: [{ title: 'Log your meal', text: 'Had something to eat? Take a quick photo or type it in so the day adds up.' }],
   winddown: [{ title: 'Wind down', text: 'Time to start winding down. Dim the lights and put the screen away soon.' }],
   coach: [{ title: 'Quick check-in', text: 'How is your day going? Take a moment to notice how you feel.' }],
+  eyes: [{ title: 'Eye break', text: 'Look at something about 20 feet away for 20 seconds.' }],
+  posture: [{ title: 'Change position', text: 'Take a moment to change position and settle comfortably.' }],
 }
 export const plainMessage = (kind: VoiceKind, n = 0): Message => PLAIN[kind][n % PLAIN[kind].length]
 
@@ -256,13 +274,6 @@ export async function writeMessages(slots: Slot[], p: VoicePrefs, d: AppData | n
 
 // ---------- the voice ----------
 
-const extOf = (type: string) => (type === 'audio/wav' ? 'wav' : type === 'audio/ogg' ? 'ogg' : type === 'audio/mp4' ? 'm4a' : 'mp3')
-function base64Of(data: ArrayBuffer): string {
-  const bytes = new Uint8Array(data)
-  let bin = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(bin)
-}
 /**
  * The sound of a line. The speech service is tried again after a wait when it is busy, slow or the connection drops (a few tries, longer waits each
  * time); nothing comes back only when it keeps failing or refuses the key, and the reminder then has no voice, only its sound.
@@ -270,7 +281,7 @@ function base64Of(data: ArrayBuffer): string {
 async function sound(text: string, retry: RetryOptions = {}): Promise<{ audio: string; ext: string } | null> {
   try {
     const a = await withRetry(() => speakLine(text, speechVoice()), { waits: [2000, 6000, 15000], ...retry })
-    return { audio: base64Of(a.data), ext: extOf(a.type || audioType(a.data)) }
+    return encodeSpeech(a)
   } catch {
     return null
   }

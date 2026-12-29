@@ -98,8 +98,8 @@ export default function MealSheet({ onClose, props }: SheetViewProps) {
   const title = estimate ? 'Check the meal' : id ? 'Edit meal' : 'Add a meal'
 
   function save(v: EntryValues) {
-    if (entry) Food.updateFood(entry.id, { name: v.name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, at: v.at ?? entry.at })
-    else Food.addFood({ at: v.at ?? Date.now(), name: v.name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, source: 'manual' })
+    if (entry) Food.updateFood(entry.id, { name: v.name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, fiber: v.fiber, addedSugar: v.addedSugar, ultraProcessed: v.ultraProcessed, at: v.at ?? entry.at })
+    else Food.addFood({ at: v.at ?? Date.now(), name: v.name, kcal: v.kcal, protein: v.protein, carbs: v.carbs, fat: v.fat, fiber: v.fiber, addedSugar: v.addedSugar, ultraProcessed: v.ultraProcessed, source: 'manual' })
     haptics.success()
     requestRefresh()
     toast(entry ? 'Meal changed' : 'Added to your food log')
@@ -122,7 +122,7 @@ export default function MealSheet({ onClose, props }: SheetViewProps) {
         <HEmpty title="Not in your log" text="That meal is not in the food log any more." action={<HButton tone="soft" onClick={done}>Back</HButton>} />
       ) : (
         <EntryForm
-          initial={entry ? { name: entry.name, kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, at: entry.at } : { at: now.getTime() }}
+          initial={entry ? { name: entry.name, kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, fiber: entry.fiber, addedSugar: entry.addedSugar, ultraProcessed: entry.ultraProcessed, at: entry.at } : { at: now.getTime() }}
           withTime
           idPrefix="edit"
           submitLabel={entry ? 'Save changes' : 'Add to my food log'}

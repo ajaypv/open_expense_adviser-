@@ -64,6 +64,15 @@ export function audioType(data: ArrayBuffer): string {
   return 'audio/mpeg';
 }
 
+export function encodeSpeech(audio: LineAudio): { audio: string; ext: string } {
+  const type = audio.type || audioType(audio.data)
+  const ext = type === 'audio/wav' ? 'wav' : type === 'audio/ogg' ? 'ogg' : type === 'audio/mp4' ? 'm4a' : type === 'audio/flac' ? 'flac' : 'mp3'
+  const bytes = new Uint8Array(audio.data)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { audio: btoa(binary), ext }
+}
+
 /** Says `text` aloud, in the chosen voice unless `voice` is given, and returns the sound. Throws when there is no Gateway key, or the gateway refuses or does not answer. */
 export async function speakLine(text: string, voice: string = speechVoice()): Promise<LineAudio> {
   const key = gatewayKey.get();

@@ -11,6 +11,8 @@ import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { errText } from '../../../core/util'
 import type { Action } from '../../../data/assistant'
+import { nutritionFields, readNutritionFields } from '../../../data/nutritionExtras'
+import { NutritionFields } from '../../food/NutritionFields'
 import { HEADING, initialValues } from './chatActions'
 
 const bare = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
@@ -40,6 +42,7 @@ export function MealCard({
   const [values, setValues] = useState(() => initialValues(action))
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [extras, setExtras] = useState(() => nutritionFields(action))
   const set = (k: string, v: string) => setValues((cur) => ({ ...cur, [k]: v }))
   const fromMacros = Math.round(n(values.protein) * 4 + n(values.carbs) * 4 + n(values.fat) * 9)
   const noKcal = n(values.calories) <= 0
@@ -60,9 +63,13 @@ export function MealCard({
   }
 
   async function save() {
+    try { readNutritionFields(extras) } catch (e) {
+      toast(errText(e))
+      return
+    }
     setBusy(true)
     try {
-      await onSave('log_meal', values)
+      await onSave('log_meal', { ...values, ...extras })
       haptics.success()
       setSaved(true)
     } catch (e) {
@@ -156,6 +163,7 @@ export function MealCard({
           ))}
         </div>
 
+        <NutritionFields value={extras} onChange={setExtras} idPrefix="chat-nutrition" />
         <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium text-ink-2">
           <span className="flex items-center gap-2">
             <ClockIcon className="size-4" aria-hidden="true" />

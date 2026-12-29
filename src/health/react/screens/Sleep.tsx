@@ -24,6 +24,7 @@ export default function SleepScreen() {
             <Note>No sleep data yet. Make sure your watch or sleep app writes sleep sessions to Health Connect, then refresh.</Note>
           )}
         </div>
+        <EveningCard data={d} />
       </ScreenFrame>
     )
   }
@@ -34,10 +35,10 @@ export default function SleepScreen() {
         <div className="col-span-2">
           <SleepHero data={d} />
         </div>
+        <EveningCard data={d} />
         <div className="col-span-2">
           <NightDetail sessions={d.sleep} />
         </div>
-        <EveningCard data={d} />
       </Section>
     </ScreenFrame>
   )

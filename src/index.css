@@ -7,6 +7,7 @@
 @theme inline {
   --color-text-primary: var(--ink);
   --color-text-secondary: var(--ink-2);
+  --color-text-error-primary: var(--critical-text);
   --color-background-primary-default: var(--surface);
   --color-background-secondary-default: var(--bg);
   --color-border-button-default: var(--ring);

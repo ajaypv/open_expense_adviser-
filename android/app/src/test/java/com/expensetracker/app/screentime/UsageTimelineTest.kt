@@ -1,11 +1,30 @@
 package com.expensetracker.app.screentime
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 
 class UsageTimelineTest {
+    @Test fun screenOnTimeNeedsKnownStateAcrossTheWholeWindow() {
+        val known = ScreenOnTimeline(100, 200)
+        known.accept(50, UsageChange.SCREEN_OFF)
+        known.accept(120, UsageChange.SCREEN_ON)
+        known.accept(170, UsageChange.SCREEN_OFF)
+        assertEquals(50L, known.result())
+
+        val missingStart = ScreenOnTimeline(100, 200)
+        missingStart.accept(120, UsageChange.SCREEN_ON)
+        assertNull(missingStart.result())
+
+        val restart = ScreenOnTimeline(100, 200)
+        restart.accept(50, UsageChange.SCREEN_OFF)
+        restart.accept(150, UsageChange.RESET)
+        restart.accept(160, UsageChange.SCREEN_ON)
+        assertNull(restart.result())
+    }
+
     @Test fun clipsCarryOverAndUnfinishedActivityToDay() {
         val usage = UsageTimeline(100, 200, true)
         usage.accept(80, UsageChange.RESUME, "browser", "Main")
