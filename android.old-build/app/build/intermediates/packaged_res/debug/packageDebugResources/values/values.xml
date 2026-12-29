@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#121314</color>
+    <color name="widget_attention">#C93636</color>
+    <color name="widget_background">#F7F7F8</color>
+    <color name="widget_background_bottom">#ECEEF3</color>
+    <color name="widget_background_top">#FFFFFF</color>
+    <color name="widget_edge">#1A000000</color>
+    <color name="widget_good">#1B8A55</color>
+    <color name="widget_text">#17181A</color>
+    <color name="widget_text_secondary">#5B5E66</color>
+    <color name="widget_warning">#A86A00</color>
+    <string name="app_name">Expense Tracker</string>
+    <string name="custom_url_scheme">com.expensetracker.app</string>
+    <string name="package_name">com.expensetracker.app</string>
+    <string name="payment_channel_description">A pop-up after you pay in a payment app, offering to add the payment.</string>
+    <string name="payment_channel_name">Payments to add</string>
+    <string name="payment_listener_label">Expense Tracker: payments</string>
+    <string name="title_activity_main">Expense Tracker</string>
+    <string name="widget_ahead_label">Coming up</string>
+    <string name="widget_ahead_none">Nothing is due to leave on its own soon.</string>
+    <string name="widget_arc_caption">Day by day</string>
+    <string name="widget_description">This month’s spending, where it is heading, and the next payment that leaves on its own.</string>
+    <string name="widget_empty">Open the app to load this month</string>
+    <string name="widget_label">Spending</string>
+    <string name="widget_timeline_description">The last few days, day by day: what was spent on each, with a bar as long as the day, in colours from cool to warm. Touch it to open the Timeline.</string>
+    <string name="widget_timeline_label">Timeline</string>
+    <string name="widget_timeline_none">No spending to show yet. Add an expense and it appears here.</string>
+    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+    </style>
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+        
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    </style>
+</resources>

@@ -1,0 +1,284 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.expensetracker.app"
+4    android:versionCode="9"
+5    android:versionName="1.7" > <!-- Reminders also need the notification, boot and alarm permissions, which the notifications plugin adds itself. -->
+6    <uses-sdk
+7        android:minSdkVersion="24"
+8        android:targetSdkVersion="36" />
+9
+10    <!-- Permissions -->
+11
+12    <uses-permission android:name="android.permission.INTERNET" />
+12-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:73:5-67
+12-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:73:22-64
+13    <!-- Where you were when you spent, only when you turn that on in Settings (the phone asks first). -->
+14    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+14-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:75:5-81
+14-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:75:22-78
+15    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+15-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:76:5-79
+15-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:76:22-76
+16
+17    <uses-feature
+17-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:77:5-91
+18        android:name="android.hardware.location.gps"
+18-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:77:19-63
+19        android:required="false" />
+19-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:77:64-88
+20
+21    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+21-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-81
+21-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:22-78
+22    <uses-permission android:name="android.permission.WAKE_LOCK" />
+22-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:5-68
+22-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:22-65
+23    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+23-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:5-77
+23-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:22-74
+24    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+24-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:10:5-79
+24-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:10:22-76
+25
+26    <permission
+26-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:22:5-24:47
+27        android:name="com.expensetracker.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+27-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:23:9-81
+28        android:protectionLevel="signature" />
+28-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:24:9-44
+29
+30    <uses-permission android:name="com.expensetracker.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+30-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:5-97
+30-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:22-94
+31
+32    <application
+32-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:4:5-69:19
+33        android:allowBackup="true"
+33-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:5:9-35
+34        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+34-->[androidx.core:core:1.17.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:28:18-86
+35        android:debuggable="true"
+36        android:extractNativeLibs="false"
+37        android:icon="@mipmap/ic_launcher"
+37-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:6:9-43
+38        android:label="@string/app_name"
+38-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:7:9-41
+39        android:roundIcon="@mipmap/ic_launcher_round"
+39-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:8:9-54
+40        android:supportsRtl="true"
+40-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:9:9-35
+41        android:theme="@style/AppTheme" >
+41-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:10:9-40
+42        <activity
+42-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:12:9-25:20
+43            android:name="com.expensetracker.app.MainActivity"
+43-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:14:13-41
+44            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+44-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:13:13-148
+45            android:exported="true"
+45-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:18:13-36
+46            android:label="@string/title_activity_main"
+46-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:15:13-56
+47            android:launchMode="singleTask"
+47-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:17:13-44
+48            android:theme="@style/AppTheme.NoActionBarLaunch" >
+48-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:16:13-62
+49            <intent-filter>
+49-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:20:13-23:29
+50                <action android:name="android.intent.action.MAIN" />
+50-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:21:17-69
+50-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:21:25-66
+51
+52                <category android:name="android.intent.category.LAUNCHER" />
+52-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:22:17-77
+52-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:22:27-74
+53            </intent-filter>
+54        </activity>
+55
+56        <!-- The Spending widget for the home screen; its figures come from the app (WidgetBridgePlugin). -->
+57        <receiver
+57-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:28:9-38:20
+58            android:name="com.expensetracker.app.SpendingWidgetProvider"
+58-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:29:13-51
+59            android:exported="false"
+59-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:31:13-37
+60            android:label="@string/widget_label" >
+60-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:30:13-49
+61            <intent-filter>
+61-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:32:13-34:29
+62                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+62-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:33:17-84
+62-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:33:25-81
+63            </intent-filter>
+64
+65            <meta-data
+65-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:35:13-37:64
+66                android:name="android.appwidget.provider"
+66-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:36:17-58
+67                android:resource="@xml/spending_widget_info" />
+67-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:37:17-61
+68        </receiver>
+69
+70        <!-- The Timeline widget for the home screen: the last few days; its days come from the app (WidgetBridgePlugin) and a touch opens the app on its Timeline. -->
+71        <receiver
+71-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:41:9-51:20
+72            android:name="com.expensetracker.app.TimelineWidgetProvider"
+72-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:42:13-51
+73            android:exported="false"
+73-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:44:13-37
+74            android:label="@string/widget_timeline_label" >
+74-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:43:13-58
+75            <intent-filter>
+75-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:32:13-34:29
+76                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+76-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:33:17-84
+76-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:33:25-81
+77            </intent-filter>
+78
+79            <meta-data
+79-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:35:13-37:64
+80                android:name="android.appwidget.provider"
+80-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:36:17-58
+81                android:resource="@xml/timeline_widget_info" />
+81-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:37:17-61
+82        </receiver>
+83
+84        <!--
+85             Payment pop-ups are switched off in this build: the Notification access entry
+86             (PaymentNotificationListener, permission BIND_NOTIFICATION_LISTENER_SERVICE) and the
+87             PaymentActionReceiver are left out because Google Play Protect blocks installing an app
+88             that asks for notification access from outside the Play Store. The code is still in the
+89             project; to bring the feature back, add both entries again (see git history, version 1.2)
+90             and set PAYMENT_POPUPS_ENABLED in src/payments/enabled.ts.
+91        -->
+92
+93        <provider
+94            android:name="androidx.core.content.FileProvider"
+94-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:61:13-62
+95            android:authorities="com.expensetracker.app.fileprovider"
+95-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:62:13-64
+96            android:exported="false"
+96-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:63:13-37
+97            android:grantUriPermissions="true" >
+97-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:64:13-47
+98            <meta-data
+98-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:65:13-67:64
+99                android:name="android.support.FILE_PROVIDER_PATHS"
+99-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:66:17-67
+100                android:resource="@xml/file_paths" />
+100-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:67:17-51
+101        </provider>
+102
+103        <receiver android:name="com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher" />
+103-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:9-106
+103-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:19-103
+104        <receiver android:name="com.capacitorjs.plugins.localnotifications.NotificationDismissReceiver" />
+104-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:9-107
+104-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:19-104
+105        <receiver
+105-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:9-24:20
+106            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationRestoreReceiver"
+106-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:16:13-103
+107            android:directBootAware="true"
+107-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:17:13-43
+108            android:exported="false" >
+108-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:18:13-37
+109            <intent-filter>
+109-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:19:13-23:29
+110                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+110-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:17-86
+110-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:25-83
+111                <action android:name="android.intent.action.BOOT_COMPLETED" />
+111-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:17-79
+111-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:25-76
+112                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+112-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:17-82
+112-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:25-79
+113            </intent-filter>
+114        </receiver>
+115
+116        <provider
+116-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:26:9-34:20
+117            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationsAssetProvider"
+117-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:27:13-102
+118            android:authorities="com.expensetracker.app.localnotifications.fileprovider"
+118-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:28:13-83
+119            android:exported="false"
+119-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:29:13-37
+120            android:grantUriPermissions="true" >
+120-->[:capacitor-local-notifications] C:\Users\ajpv\Downloads\pwa\expense-tracker\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:30:13-47
+121            <meta-data
+121-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:65:13-67:64
+122                android:name="android.support.FILE_PROVIDER_PATHS"
+122-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:66:17-67
+123                android:resource="@xml/localnotifications_provider_paths" />
+123-->C:\Users\ajpv\Downloads\pwa\expense-tracker\android\app\src\main\AndroidManifest.xml:67:17-51
+124        </provider>
+125        <provider
+125-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+126            android:name="androidx.startup.InitializationProvider"
+126-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+127            android:authorities="com.expensetracker.app.androidx-startup"
+127-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+128            android:exported="false" >
+128-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+129            <meta-data
+129-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+130                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+130-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+131                android:value="androidx.startup" />
+131-->[androidx.emoji2:emoji2:1.3.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+132            <meta-data
+132-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:29:13-31:52
+133                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+133-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:30:17-78
+134                android:value="androidx.startup" />
+134-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:31:17-49
+135            <meta-data
+135-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+136                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+136-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+137                android:value="androidx.startup" />
+137-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+138        </provider>
+139
+140        <receiver
+140-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+141            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+141-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+142            android:directBootAware="false"
+142-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+143            android:enabled="true"
+143-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+144            android:exported="true"
+144-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+145            android:permission="android.permission.DUMP" >
+145-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+146            <intent-filter>
+146-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+147                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+147-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+147-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+148            </intent-filter>
+149            <intent-filter>
+149-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+150                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+150-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+150-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+151            </intent-filter>
+152            <intent-filter>
+152-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+153                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+153-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+153-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+154            </intent-filter>
+155            <intent-filter>
+155-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+156                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+156-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+156-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\ajpv\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+157            </intent-filter>
+158        </receiver>
+159    </application>
+160
+161</manifest>

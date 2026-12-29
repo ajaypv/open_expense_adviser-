@@ -1,4 +1,5 @@
 import { HeaderActions } from './ScreenBar'
+import { ReviewButton } from '../autolog/ReviewList'
 import { ProfileButton } from './profile'
 // import { TodayButton } from './TodaySheet' // switched off for now
 import { PlaceChip } from './PlaceChip'
@@ -27,7 +28,10 @@ export function HomeHeader(_props: Props) {
     <header className="pt-3">
       {/* The top row is the round profile button (Settings is inside it) and the Money / Health switch; the greeting has the width of the page below. */}
       <div className="flex items-center justify-between gap-3">
-        <ProfileButton />
+        <div className="flex items-center gap-2">
+          <ProfileButton />
+          <ReviewButton />
+        </div>
         <HeaderActions />
       </div>
       <h1 className="sr-only">Home</h1>

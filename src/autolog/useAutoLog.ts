@@ -5,7 +5,7 @@ import { formatMoney } from '../db/money'
 import { purgeTransaction, purgeTransactions } from '../db/repo'
 import { spendIcon } from '../ui/categoryIcon'
 import { useToast } from '../ui/toast'
-import { ingestNotifications, type IngestResult } from './ingest'
+import { ingestNotifications, relabelCardPayments, type IngestResult } from './ingest'
 import { configure, onQueued, readStatus, reconnect, takeWaiting, type AutoLogStatus } from './native'
 import type { AutoLogPrefs } from './prefs'
 import { packagesFor } from './senders'
@@ -67,6 +67,7 @@ export function useAutoLog({ prefs, learned, onChange }: Options): { status: Aut
   const active = on && status?.access === true
   useEffect(() => {
     if (!active) return
+    void relabelCardPayments()
     let running = false
     async function drain() {
       if (running || document.visibilityState === 'hidden') return

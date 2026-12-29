@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.expensetracker.app.PaymentParserTest" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-11-10T07:28:38.259Z" hostname="UI-5CG63404P5" time="0.055">
+  <properties/>
+  <testcase name="billReminder" classname="com.expensetracker.app.PaymentParserTest" time="0.019"/>
+  <testcase name="cardSpendAtAShop" classname="com.expensetracker.app.PaymentParserTest" time="0.004"/>
+  <testcase name="bankDebitMessageWithAnUpiAddress" classname="com.expensetracker.app.PaymentParserTest" time="0.003"/>
+  <testcase name="someonePaidYou" classname="com.expensetracker.app.PaymentParserTest" time="0.002"/>
+  <testcase name="refund" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="zeroAndSillyAmounts" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="nameBetweenTheVerbAndTheAmount" classname="com.expensetracker.app.PaymentParserTest" time="0.002"/>
+  <testcase name="cashbackAfterwardsDoesNotMakeItIncome" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="inrWrittenOut" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="lakhsAreRead" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="creditedMessage" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="aDebitThatNamesNoOne" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="offerAndOtp" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="paymentRequest" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="noAmount" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="amountsAreShownTheWayTheAppShowsThem" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="namesAreNotLongerThanTheyShouldBe" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="paisaAreKept" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="youPaidAPerson" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="paidToAShop" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="aMessageNeedsABankingCueToCount" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="anAmountWithNothingSaidAboutIt" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="aTimeBeforeTheNameIsNotTheName" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="pendingPayment" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="amountFirstThenPaidTo" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="receivedFromSomeone" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <testcase name="failedPayment" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="rejectedAndHasAmount" classname="com.expensetracker.app.PaymentParserTest" time="0.0"/>
+  <testcase name="paymentOfAmountIsSuccessful" classname="com.expensetracker.app.PaymentParserTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

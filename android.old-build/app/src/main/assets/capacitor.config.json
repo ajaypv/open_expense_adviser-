@@ -1,0 +1,14 @@
+{
+	"appId": "com.expensetracker.app",
+	"appName": "Expense Tracker",
+	"webDir": "dist",
+	"android": {
+		"backgroundColor": "#121314"
+	},
+	"plugins": {
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_notify",
+			"iconColor": "#3B86E8"
+		}
+	}
+}

@@ -1,0 +1,680 @@
+/**
+ * The coach's conversation, as one piece that can sit in a sheet or fill the Coach page: it knows the person's logs, plan and goals, and also turns plain
+ * words, a photo or a document into things to save (a meal, a medicine, a dose, an injury, something to remember). Every action is shown as a card the person
+ * can edit, and nothing is saved until Save is tapped. A photo or file is sent only after the person agrees on a card that says where it goes.
+ * On the page (layout "page") it shows the page's own content while there are no messages, and takes over the page once the first one is sent.
+ */
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from '@/components/ai-elements/conversation'
+import { Button } from '@/components/ui/button'
+import { Message, MessageContent, MessageResponse } from '@/components/ai-elements/message'
+import { Attachment, AttachmentPreview, AttachmentRemove, Attachments } from '@/components/ai-elements/attachments'
+import { PromptInput, PromptInputActionMenu, PromptInputActionMenuContent, PromptInputActionMenuItem, PromptInputActionMenuTrigger, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools, usePromptInputAttachments } from '@/components/ai-elements/prompt-input'
+import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
+import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import { PortalRoot } from '@/lib/portal'
+import { CameraIcon, HistoryIcon, InfoIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
+import { haptics } from '../../../core/haptics'
+import { toast } from '../../../core/notify'
+import { DEMO, errText } from '../../../core/util'
+import { chat, readDocument } from '../../../data/assistant'
+import { newChatId, saveChat, titleOf } from '../../../data/chatLog'
+import type { SavedChat } from '../../../data/chatLog'
+import { coachContext } from '../../../data/coach'
+import type { Action, Turn } from '../../../data/assistant'
+import { GeminiError, chatKey, demoEstimate, estimateFromPhoto, photoToJpeg } from '../../../data/gemini'
+import type { FoodEstimate, Packed } from '../../../data/gemini'
+import * as R from '../../../data/records'
+import { readBodyScan } from '../../../data/bodyScanRead'
+import type { ScanReading } from '../../../data/bodyScanRead'
+import { ScanCard } from './ScanCard'
+import { KeyBox } from '../../food/KeyBox'
+import { MealEditor } from '../../food/MealEditor'
+import { aiError, keyRefused } from '../../food/aiError'
+import { ModelPick } from '../../sheets/ModelPick'
+import { ActionCard } from './ActionCard'
+import { AiStrands } from './AiStrands'
+import { ChatHistory } from './ChatHistory'
+import { ListenButton } from './ListenButton'
+import { Typing } from './Typing'
+import { MAX_FILE, aiNotice, commitAction } from './chatActions'
+import { useHealth } from '../../HealthProvider'
+import { useHealthUi } from '../../HealthUi'
+import { clearCoachRequest, useCoachRequest } from '../../../data/coachRequest'
+
+type Kind = 'meal' | 'doc' | 'scan'
+type Item =
+  | { id: number; kind: 'bubble'; who: Turn['who']; text: string; img?: string; note?: string }
+  | { id: number; kind: 'failed'; text: string; retry: () => void; refused: boolean }
+  | { id: number; kind: 'typing'; label: string; steps?: string[] }
+  | { id: number; kind: 'action'; action: Action; fromDoc: boolean }
+  | { id: number; kind: 'meal'; est: FoodEstimate; photo?: string }
+  | { id: number; kind: 'scan'; reading: ScanReading; photo: string }
+  | { id: number; kind: 'choose'; file: File; small: Packed | null; kinds: Kind[]; preparing: boolean; note: string }
+
+type NewItem = Item extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
+
+interface DocState {
+  file: File
+  summary: string
+  saved?: Promise<string>
+}
+
+/** The round buttons beside Close in the header, the same size and look as Close. */
+/** The box on the page before it is used: one round line, the + on the left and Send on the right, in place of the stacked card. */
+const PILL = '[&_[data-slot=input-group]]:!flex-row [&_[data-slot=input-group]]:!items-center [&_[data-slot=input-group]]:!rounded-full'
+const HEADER_BUTTON = 'size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]'
+const MEAL_STEPS = ['Looking at the photo…', 'Separating ingredients…', 'Breaking down macros…', 'Adding it up…']
+const HINTS: [string, string][] = [
+  ['Plan my day', 'Plan my day'],
+  ['Review my week', 'Review my week'],
+  ['Log a meal', 'I had '],
+  ['A medicine I take', 'I take '],
+  ['I took my dose', 'I took my '],
+  ['Note an injury', 'I hurt my '],
+]
+
+/**
+ * The photo added to the message, shown above the box as in the AI Elements attachments example: a square preview with a round ✕ on its
+ * corner. The example shows the ✕ only on hover, which a finger cannot do, so here it is always there and bigger.
+ */
+function AddedFiles({ onCount }: { onCount?: (n: number) => void }) {
+  const added = usePromptInputAttachments()
+  const n = added.files.length
+  useEffect(() => onCount?.(n), [n, onCount])
+  if (!n) return null
+  return (
+    <PromptInputHeader>
+      <Attachments variant="grid" className="ml-0">
+        {added.files.map((f) => (
+          <Attachment key={f.id} data={f} onRemove={() => added.remove(f.id)}>
+            <AttachmentPreview />
+            <AttachmentRemove className="top-1 right-1 size-9 opacity-100 [&>svg]:size-4" />
+          </Attachment>
+        ))}
+      </Attachments>
+    </PromptInputHeader>
+  )
+}
+
+/** Send is on once there is a message or a file, and off while an answer is on its way. */
+function SendButton({ thinking, text, round }: { thinking: boolean; text: string; round?: boolean }) {
+  const added = usePromptInputAttachments()
+  return <PromptInputSubmit className={round ? 'mr-2 size-10 shrink-0 rounded-full' : undefined} aria-label="Send" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
+}
+
+/**
+ * The camera button: a menu to take a photo or choose one. As in the AI Elements chatbot, the photo is added to the message as an attachment,
+ * shown above the box with a way to take it off, and nothing is sent until Send and the card that asks first. The two pickers are the inputs
+ * the menu opens (and that the sheet opens itself when it was asked to start with the camera or a report).
+ */
+function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElement | null>; gal: RefObject<HTMLInputElement | null>; intent: RefObject<Kind | null>; photo: RefObject<File | null> }) {
+  const added = usePromptInputAttachments()
+  const take = (input: HTMLInputElement) => {
+    const f = input.files?.[0]
+    input.value = ''
+    if (f) {
+      photo.current = f
+      added.add([f])
+    }
+  }
+  const open = (input: RefObject<HTMLInputElement | null>) => {
+    intent.current = null
+    input.current?.click()
+  }
+  return (
+    <>
+      <PromptInputActionMenu>
+        <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-10 rounded-full bg-surface-2 text-ink hover:bg-surface-2" />
+        <PromptInputActionMenuContent>
+          <PromptInputActionMenuItem onSelect={() => open(cam)}>
+            <CameraIcon aria-hidden="true" className="size-4" />
+            Take a photo
+          </PromptInputActionMenuItem>
+          <PromptInputActionMenuItem onSelect={() => open(gal)}>
+            <ImageIcon aria-hidden="true" className="size-4" />
+            Choose a photo
+          </PromptInputActionMenuItem>
+        </PromptInputActionMenuContent>
+      </PromptInputActionMenu>
+      <label className="sr-only">
+        <span>Take a photo of a meal</span>
+        <input ref={cam} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => take(e.currentTarget)} />
+      </label>
+      <label className="sr-only">
+        <span>Choose a photo</span>
+        <input ref={gal} type="file" accept="image/*" className="sr-only" onChange={(e) => take(e.currentTarget)} />
+      </label>
+    </>
+  )
+}
+
+export interface CoachChatProps {
+  layout: 'sheet' | 'page'
+  /** The sheet is opened for something (the camera, a file, a question); the page is told by a request instead (coachRequest.ts). */
+  start?: 'type' | 'meal' | 'doc' | 'scan'
+  question?: string
+  /** The page's content while there are no messages: given a way to send a question, and one to focus the box. */
+  empty?: (ask: (question: string) => void, focusBox: () => void, actions: ReactNode) => ReactNode
+  /** Where the sheet's header buttons (New chat, Earlier chats) are drawn: the sheet takes them, the page draws them itself. */
+  setActions?: (node: ReactNode) => void
+}
+
+export function CoachChat({ layout, start = 'type', question = '', empty, setActions }: CoachChatProps) {
+  const page = layout === 'page'
+  const [items, setItems] = useState<Item[]>([])
+  // Where messages go is said when the person asks (the ⓘ beside the model), not under the box all the time.
+  const [about, setAbout] = useState(false)
+  // On the page the box is one line until it is used: a pill with the + and Send. Touching it, typing, or adding a photo opens it into the card with the model choice.
+  const [focused, setFocused] = useState(false)
+  const [files, setFiles] = useState(0)
+  const { data } = useHealth()
+  const { openSheet } = useHealthUi()
+  /** "View food log" after a meal is saved: the food log takes the chat's place, and the chat stays in "Earlier chats". */
+  const viewFood = () => {
+    haptics.tap()
+    openSheet('food')
+  }
+  const [text, setText] = useState('')
+  const [thinking, setThinking] = useState(false)
+  const [hints, setHints] = useState(!page)
+  const [hasKey, setHasKey] = useState(() => !!chatKey())
+  const nextId = useRef(1)
+  const history = useRef<Turn[]>([])
+  /** Which saved conversation this is (made when the first message is sent), and how many turns of it are already saved. */
+  const chatId = useRef<string | null>(null)
+  const chatStart = useRef(0)
+  const savedTurns = useRef(0)
+  const [view, setView] = useState<'chat' | 'history'>('chat')
+  const doc = useRef<DocState | null>(null)
+  const busy = useRef(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  const cam = useRef<HTMLInputElement>(null)
+  const gal = useRef<HTMLInputElement>(null)
+  /** What the sheet was opened for (a meal photo, or a report), so that photo is not asked about again. Empty when it came from the menu. */
+  const intent = useRef<Kind | null>(null)
+  /** The photo added to the message (kept as it was picked, so Send does not have to read it back from the attachment). */
+  const photo = useRef<File | null>(null)
+
+  // Every finished exchange is kept on the phone (words only), so the conversation can be opened again from "Earlier chats".
+  useEffect(() => {
+    if (thinking) return
+    const turns = items.flatMap((i) => (i.kind === 'bubble' ? [{ who: i.who, text: i.text, ...(i.note ? { note: i.note } : {}) }] : []))
+    if (!turns.some((t) => t.who === 'you') || turns.length === savedTurns.current) return
+    chatId.current ??= newChatId()
+    if (!chatStart.current) chatStart.current = Date.now()
+    savedTurns.current = turns.length
+    void saveChat({ id: chatId.current, title: titleOf(turns), createdAt: chatStart.current, updatedAt: Date.now(), turns })
+  }, [items, thinking])
+
+  /** A saved conversation is put back on screen, and the next message carries on in it. */
+  function openChat(c: SavedChat) {
+    if (busy.current) return
+    chatId.current = c.id
+    chatStart.current = c.createdAt
+    savedTurns.current = c.turns.length
+    history.current = c.turns.map((t) => ({ who: t.who, text: t.text }))
+    nextId.current = c.turns.length + 1
+    setItems(c.turns.map((t, n) => ({ id: n + 1, kind: 'bubble' as const, who: t.who, text: t.text, note: t.note })))
+    setHints(false)
+    setView('chat')
+  }
+
+  /** The next message starts a conversation of its own; the one on screen stays in "Earlier chats". */
+  function newChat() {
+    if (busy.current) return
+    chatId.current = null
+    chatStart.current = 0
+    savedTurns.current = 0
+    history.current = []
+    setItems([])
+    setText('')
+    setHints(!page)
+    haptics.tap()
+  }
+
+  const push = (item: NewItem) => {
+    const id = nextId.current++
+    setItems((cur) => [...cur, { ...item, id } as Item])
+    return id
+  }
+  const drop = (id: number) => setItems((cur) => cur.filter((i) => i.id !== id))
+  const swap = (id: number, item: NewItem) => setItems((cur) => cur.map((i) => (i.id === id ? ({ ...item, id } as Item) : i)))
+  const change = (id: number, fn: (i: Item) => Item) => setItems((cur) => cur.map((i) => (i.id === id ? fn(i) : i)))
+
+  /** The answer and its cards. `into` is a bubble already on screen (the one the answer was streamed into), which is finished in place. */
+  function show(reply: string, actions: Action[], fromDoc = false, switched = '', into?: number) {
+    history.current.push({ who: 'assistant', text: reply })
+    const note = fromDoc && !actions.length ? 'Nothing to record from this file.' : switched || undefined
+    if (into !== undefined) change(into, (i) => (i.kind === 'bubble' ? { ...i, text: reply, note } : i))
+    else push({ kind: 'bubble', who: 'assistant', text: reply, note })
+    for (const action of actions) push({ kind: 'action', action, fromDoc })
+  }
+
+  /** Several cards from one document can be saved: they all share one stored copy of it. */
+  function keepDoc(fromDoc: boolean): Promise<string | undefined> {
+    const d = doc.current
+    if (!d || !fromDoc) return Promise.resolve(undefined)
+    d.saved ??= R.addDocument(d.file, d.summary).then((x) => x.id)
+    return d.saved
+  }
+
+  /** A line saying another model answered, when the one picked did not work. */
+  const switchedNote = (model?: string, tried?: string[]) => (model && tried?.length ? `Answered by ${model} after ${tried[0]} did not work.` : '')
+
+  /** The answer did not come: say why, with a button to send the same thing again (a different model is tried first when one just failed). */
+  function failed(id: number, e: unknown, again: () => void) {
+    swap(id, { kind: 'failed', text: aiError(e), retry: again, refused: keyRefused(e) || (e instanceof GeminiError && (e.status === 402 || e.status === 403)) })
+  }
+
+  async function ask(said: string, again = false) {
+    if (busy.current || !said.trim()) return
+    const key = chatKey()
+    if (!key && !DEMO) {
+      toast('Add your AI Gateway or Gemini key first.')
+      return
+    }
+    busy.current = true
+    setThinking(true)
+    if (!again) setText('')
+    if (!again) push({ kind: 'bubble', who: 'you', text: said })
+    const wait = push({ kind: 'typing', label: again ? 'Trying again' : 'Thinking' })
+    try {
+      // Today's numbers, as far as the person allowed on the AI page, so "tell me about my day" can be answered.
+      // The answer is written into a bubble as it arrives; "Thinking" stays until the first words.
+      let streaming = false
+      const live = (soFar: string) => {
+        if (!soFar) return
+        if (!streaming) {
+          streaming = true
+          swap(wait, { kind: 'bubble', who: 'assistant', text: soFar })
+        } else change(wait, (i) => (i.kind === 'bubble' ? { ...i, text: soFar } : i))
+      }
+      const r = await chat(key, history.current, said, data ? coachContext(data) : '', live)
+      history.current.push({ who: 'you', text: said })
+      if (!streaming) drop(wait)
+      show(r.reply, r.actions, false, switchedNote(r.model, r.tried), streaming ? wait : undefined)
+    } catch (e) {
+      failed(wait, e, () => void ask(said, true))
+    } finally {
+      busy.current = false
+      setThinking(false)
+    }
+  }
+
+  async function offer(f: File, kinds: Kind[], note = '') {
+    if (busy.current) return
+    if (f.size > MAX_FILE) {
+      toast('That file is over 10 MB. Try a smaller one or a photo of the page.')
+      return
+    }
+    const id = push({ kind: 'choose', file: f, small: null, kinds, preparing: true, note })
+    try {
+      const small = await photoToJpeg(f)
+      if (kinds.length === 1) {
+        drop(id)
+        void transmit(f, kinds[0], small, false, note)
+      } else {
+        change(id, (i) => (i.kind === 'choose' ? { ...i, small, preparing: false } : i))
+      }
+    } catch (e) {
+      drop(id)
+      toast(errText(e))
+    }
+  }
+
+  async function transmit(f: File, kind: Kind, small: Packed | null, again = false, note = '') {
+    if (busy.current) return
+    const key = chatKey()
+    if (!key && !DEMO) {
+      toast('Add your AI Gateway or Gemini key first.')
+      return
+    }
+    busy.current = true
+    setThinking(true)
+    if (!again) push({ kind: 'bubble', who: 'you', text: (kind === 'meal' ? 'Photo of a meal' : kind === 'scan' ? 'Body composition report' : f.name || 'Document') + (note ? `: ${note}` : ''), img: small?.dataUrl })
+    const wait = push(kind === 'meal' ? { kind: 'typing', label: 'Estimating the meal', steps: MEAL_STEPS } : kind === 'scan' ? { kind: 'typing', label: 'Reading your body report' } : { kind: 'typing', label: 'Reading the document' })
+    try {
+      if (kind === 'meal') {
+        const est = DEMO && !key ? await demoEstimate(false, '') : await estimateFromPhoto(key, small!.base64, note, true)
+        drop(wait)
+        history.current.push({ who: 'assistant', text: `Meal photo: ${est.name}, about ${Math.round(est.calories)} kcal.` })
+        push({ kind: 'bubble', who: 'assistant', text: `${est.name}: about ${Math.round(est.calories)} kcal (${est.confidence} confidence). Change an amount if it is off, then save.` })
+        push({ kind: 'meal', est, photo: small?.dataUrl })
+      } else if (kind === 'scan') {
+        // A report is tall, small print, so it is read from a larger picture than a meal photo.
+        const big = await photoToJpeg(f, 2400, 0.85)
+        const reading = await readBodyScan(big.base64)
+        drop(wait)
+        history.current.push({ who: 'assistant', text: `Body report read: ${Object.keys(reading.values).length} numbers, weight ${reading.values.weight ?? 'unknown'} kg.` })
+        push({ kind: 'bubble', who: 'assistant', text: 'I read these numbers from your report. Check them against it, then save.' })
+        push({ kind: 'scan', reading, photo: big.dataUrl })
+      } else {
+        let base64: string
+        let mime = f.type
+        if (f.type.startsWith('image/')) {
+          base64 = (await photoToJpeg(f, 1280, 0.8)).base64
+          mime = 'image/jpeg'
+        } else {
+          const buf = new Uint8Array(await f.arrayBuffer())
+          let bin = ''
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+          base64 = btoa(bin)
+          mime = 'application/pdf'
+        }
+        const r = await readDocument(key, base64, mime, note)
+        doc.current = { file: f, summary: r.reply }
+        drop(wait)
+        show(r.reply, r.actions, true, switchedNote(r.model, r.tried))
+      }
+    } catch (e) {
+      failed(wait, e, () => void transmit(f, kind, small, true, note))
+    } finally {
+      busy.current = false
+      setThinking(false)
+    }
+  }
+
+  // What the sheet was opened for: the camera, the file chooser, a question to send, or just the box to type in. (The page is told by requests, below.)
+  useEffect(() => {
+    if (page) return
+    const t = window.setTimeout(
+      () => {
+        if (start === 'meal') {
+          intent.current = 'meal'
+          cam.current?.click()
+        } else if (start === 'doc' || start === 'scan') {
+          intent.current = start
+          gal.current?.click()
+        }
+        else if (question) void ask(question)
+        else box.current?.focus()
+      },
+      start === 'type' && !question ? 350 : 0,
+    )
+    return () => window.clearTimeout(t)
+  }, []) // once, when the sheet opens
+
+  /**
+   * What is sent from the box. A photo added to the message goes with the words as one message: the card that asks first appears, and the
+   * words travel with the photo as a note on it ("this was lunch"). Without a photo, the words are sent as a question.
+   */
+  const sent = async (m: PromptInputMessage) => {
+    const part = m.files[0]
+    if (part) {
+      const f = photo.current ?? (await (async () => { const blob = await (await fetch(part.url)).blob(); return new File([blob], part.filename ?? 'photo', { type: part.mediaType || blob.type }) })())
+      photo.current = null
+      const kinds: Kind[] = intent.current ? [intent.current] : ['meal', 'doc', 'scan']
+      intent.current = null
+      setText('')
+      await offer(f, kinds, m.text.trim())
+      return
+    }
+    if (m.text.trim()) void ask(m.text)
+  }
+
+  const idle = items.length === 0 && view === 'chat'
+  const open = !page || focused || text.trim() !== '' || files > 0
+  const pill = page && !open
+  // On the page the box sits just above the bottom bar, as it does in Money: out of the scrolling content, which stops above it, with a soft fade
+  // behind it so the tiles and the conversation slide under rather than show through.
+  const shell = !page
+    ? 'flex min-h-0 flex-1 flex-col divide-y overflow-hidden'
+    : idle
+      ? 'flex min-h-[calc(100dvh-14rem)] flex-col gap-6 pb-[4.5rem]'
+      : 'flex h-[calc(100dvh-19rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-[20rem] flex-col overflow-hidden'
+  const composerOuter = !page
+    ? 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-4 pt-4'
+    : 'fixed inset-x-0 bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))] z-20 mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-[var(--bg)] from-70% to-transparent px-3 pt-6 md:max-w-2xl'
+
+  // The round buttons for a new chat and the earlier ones: in the sheet's header, on the page at the top right of the conversation.
+  const actionNodes =
+    view === 'chat' ? (
+      <>
+        {items.length > 0 && (
+          <Button type="button" variant="outline" size="icon" aria-label="New chat" disabled={thinking} onClick={newChat} className={HEADER_BUTTON}>
+            <SquarePenIcon className="size-5" />
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Earlier chats"
+          onClick={() => {
+            haptics.tap()
+            setView('history')
+          }}
+          className={HEADER_BUTTON}
+        >
+          <HistoryIcon className="size-5" />
+        </Button>
+      </>
+    ) : null
+  const hasItems = items.length > 0
+  useEffect(() => {
+    setActions?.(actionNodes)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasItems, thinking, view])
+
+  // The page is told what to do by a request (the camera for a meal, a report to choose, a question to send); each is carried out once.
+  const request = useCoachRequest()
+  const handled = useRef(0)
+  useEffect(() => {
+    if (!page || !request || handled.current === request.n) return
+    handled.current = request.n
+    const { start: what, question: q } = request
+    window.setTimeout(() => {
+      clearCoachRequest()
+      if (what === 'meal') {
+        intent.current = 'meal'
+        cam.current?.click()
+      } else if (what === 'doc' || what === 'scan') {
+        intent.current = what
+        gal.current?.click()
+      } else if (q) void ask(q)
+      else box.current?.focus()
+    }, 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request])
+
+  return (
+    <PortalRoot.Provider value={root}>
+      <div ref={setRoot} className={shell}>
+        {page && !idle && actionNodes && <div className="flex shrink-0 items-center justify-end gap-2">{actionNodes}</div>}
+        {!DEMO && !hasKey && (
+          <div className="px-4 py-3">
+            <KeyBox chat lead="Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
+          </div>
+        )}
+
+        {view === 'history' ? (
+          <div className={page ? 'ai-chat flex min-h-0 flex-1 flex-col px-4 py-3' : 'flex min-h-0 flex-1 flex-col px-4 py-3'}>
+            <ChatHistory onOpen={openChat} onBack={() => setView('chat')} />
+          </div>
+        ) : (
+          <>
+        {page && idle && empty ? (
+          <div className="flex flex-col gap-6">{empty(ask, () => box.current?.focus(), actionNodes)}</div>
+        ) : (
+        <Conversation aria-label="Conversation" className={page ? 'ai-chat min-h-0 flex-1' : 'min-h-0 flex-1'}>
+          <ConversationContent>
+            {items.length === 0 && (
+              <ConversationEmptyState
+                icon={<AiStrands className="h-24 w-56" />}
+                title="How can I help today?"
+                description="Ask about your day, plan the next step, or log a meal, a medicine or an injury."
+              />
+            )}
+            {items.map((it) => {
+              switch (it.kind) {
+                case 'bubble': {
+                  const mine = it.who === 'you'
+                  return (
+                    <Message key={it.id} from={mine ? 'user' : 'assistant'}>
+                      <MessageContent>
+                        {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
+                        {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
+                        {/* Reading an answer aloud is made only when this is pressed, and not while the answer is still being written. */}
+                        {!mine && it.text.length >= 12 && !(thinking && it.id === items[items.length - 1]?.id) && <ListenButton text={it.text} />}
+                        {it.note && <p className="border-t pt-2 text-xs text-muted-foreground">{it.note}</p>}
+                      </MessageContent>
+                    </Message>
+                  )
+                }
+                case 'failed':
+                  return (
+                    <Message key={it.id} from="assistant">
+                      <MessageContent>
+                        <p role="alert" className="grid gap-1">
+                          <b className="font-semibold">That did not work</b>
+                          <span>{it.text.split(/ Tried /)[0]}</span>
+                          {it.text.includes(' Tried ') && <span className="text-xs text-muted-foreground">{`Tried ${it.text.split(/ Tried /)[1]}`}</span>}
+                        </p>
+                        {it.refused ? (
+                          <p className="text-xs text-muted-foreground">Fix the key under More, then send it again.</p>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="w-fit"
+                            disabled={thinking}
+                            onClick={() => {
+                              haptics.tap()
+                              drop(it.id)
+                              it.retry()
+                            }}
+                          >
+                            <RotateCcwIcon aria-hidden="true" />
+                            Try again
+                          </Button>
+                        )}
+                      </MessageContent>
+                    </Message>
+                  )
+                case 'typing':
+                  return <Typing key={it.id} label={it.label} steps={it.steps} />
+                case 'action':
+                  return (
+                    <ActionCard
+                      key={it.id}
+                      action={it.action}
+                      onSave={async (type, values) => commitAction(type, values, { docId: await keepDoc(it.fromDoc) })}
+                      onDismiss={() => drop(it.id)}
+                      onViewFood={viewFood}
+                    />
+                  )
+                case 'meal':
+                  return <MealEditor key={it.id} estimate={it.est} photo={it.photo} onSkip={() => drop(it.id)} onViewFood={viewFood} />
+                case 'scan':
+                  return <ScanCard key={it.id} reading={it.reading} photo={it.photo} onDone={() => drop(it.id)} onOpen={() => openSheet('scan')} />
+                case 'choose':
+                  if (it.preparing) return <Typing key={it.id} label="Preparing the photo" />
+                  return (
+                    <Message key={it.id} from="assistant">
+                      <MessageContent>
+                        {it.small && <img src={it.small.dataUrl} alt="The photo you chose" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
+                        <p>What is this photo?</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {it.kinds.map((k, n) => (
+                            <Button
+                              key={k}
+                              type="button"
+                              size="sm"
+                              variant={n === 0 ? 'default' : 'outline'}
+                              onClick={() => {
+                                haptics.tap()
+                                drop(it.id)
+                                void transmit(it.file, k, it.small, false, it.note)
+                              }}
+                            >
+                              {k === 'meal' ? 'A meal' : k === 'scan' ? 'A body scan' : 'A report'}
+                            </Button>
+                          ))}
+                          <Button type="button" size="sm" variant="ghost" onClick={() => drop(it.id)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </MessageContent>
+                    </Message>
+                  )
+              }
+            })}
+          </ConversationContent>
+          <ConversationScrollButton aria-label="Jump to the latest message" />
+        </Conversation>
+        )}
+
+        <div className={composerOuter}>
+        {hints && (
+          <Suggestions role="group" aria-label="Things to try" className="px-4">
+            {HINTS.map(([label, fill]) => (
+              <Suggestion
+                key={label}
+                suggestion={fill}
+                onClick={(s) => {
+                  haptics.select()
+                  setText(s)
+                  box.current?.focus()
+                  setHints(false)
+                }}
+              >
+                {label}
+              </Suggestion>
+            ))}
+          </Suggestions>
+        )}
+
+        <div className={page ? 'ai-chat w-full' : 'w-full px-4 pb-4'}>
+        <PromptInput
+          className={pill ? PILL : undefined}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
+          }}
+          accept="image/*"
+          maxFiles={1}
+          maxFileSize={MAX_FILE}
+          onError={(e) => toast(e.code === 'max_file_size' ? 'That file is over 10 MB. Try a smaller one or a photo of the page.' : e.code === 'accept' ? 'Add a photo for now.' : 'One file at a time.')}
+          onSubmit={sent}
+        >
+          <AddedFiles onCount={setFiles} />
+          <PromptInputBody>
+            <PromptInputTextarea
+              ref={box}
+              className={pill ? '!max-h-12 !min-h-12 overflow-hidden !py-3 pl-1' : undefined}
+              maxLength={500}
+              autoComplete="off"
+              enterKeyHint="send"
+              aria-label="Message"
+              placeholder="I had two eggs and toast…"
+              value={text}
+              onChange={(e) => setText(e.currentTarget.value)}
+            />
+          </PromptInputBody>
+          <PromptInputFooter className={pill ? 'contents' : undefined}>
+            <PromptInputTools className={pill ? 'order-first pl-2' : undefined}>
+              <PhotoMenu cam={cam} gal={gal} intent={intent} photo={photo} />
+              {open && (
+                <>
+                  <ModelPick />
+                  <PromptInputButton aria-label="What is sent, and where" aria-expanded={about} onClick={() => setAbout((v) => !v)} className="size-10 rounded-full">
+                    <InfoIcon aria-hidden="true" className="size-4" />
+                  </PromptInputButton>
+                </>
+              )}
+            </PromptInputTools>
+            <SendButton thinking={thinking} text={text} round={page} />
+          </PromptInputFooter>
+        </PromptInput>
+        {about && <p role="note" className="mt-3 text-xs text-muted-foreground">{aiNotice()}</p>}
+        </div>
+        </div>
+          </>
+        )}
+      </div>
+      </PortalRoot.Provider>
+  )
+}

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Maximize2 } from 'lucide-react'
+import { Inbox, Maximize2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Button } from '../components/motion/button/base'
 import { attachLocation, FRESH_MS } from '../data/location'
@@ -235,8 +235,11 @@ export function ReviewList() {
   return <ReviewCard key={items[at].id} item={items[at]} position={at + 1} total={items.length} categories={categories} history={history} onStep={step} />
 }
 
-/** A line under the heading of Home when payments wait to be settled; touching it opens them one by one. Nothing when there are none. */
-export function ReviewBanner() {
+/**
+ * In the header of Home, next to the profile button: a round button with the number of payments waiting to be settled; touching it opens them one
+ * by one in a sheet. Nothing at all when there are none, so the header is only ever busier when there is something to do.
+ */
+export function ReviewButton() {
   const items = useReviewQueue()
   const [open, setOpen] = useState(false)
   // `?reviewdemo` in a browser fills the list with samples, to try this screen without waiting for a bank message.
@@ -251,13 +254,14 @@ export function ReviewBanner() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mb-3 flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface px-4 text-left shadow-[0_0_0_1px_var(--ring)] active:bg-surface-2"
+          aria-label={n === 1 ? '1 payment needs your review' : `${n} payments need your review`}
+          aria-haspopup="dialog"
+          className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink shadow-[inset_0_0_0_1px_var(--ring)] transition-transform active:scale-95"
         >
-          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-2">
-            <Icon name="list" size={16} />
+          <Inbox size={19} strokeWidth={1.9} aria-hidden="true" />
+          <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-critical px-1 text-[0.6875rem] font-bold leading-none text-white tabular-nums shadow-[0_0_0_2px_var(--bg)]">
+            {n}
           </span>
-          <span className="min-w-0 flex-1 font-medium">{n === 1 ? '1 payment needs your review' : `${n} payments need your review`}</span>
-          <Icon name="chevRight" size={18} />
         </button>
       )}
       <Dialog open={open && n > 0} onClose={() => setOpen(false)} labelledBy="review-title">

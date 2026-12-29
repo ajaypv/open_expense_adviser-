@@ -1,4 +1,4 @@
-import { DEMO, dayKey, startOfDay } from '../core/util';
+import { startOfDay } from '../core/util';
 import { inRange, totalsOf } from './food';
 import type { FoodEntry } from './food';
 import { matchFoods } from './foodDb';
@@ -19,12 +19,14 @@ export interface DietBalance {
   score: number | null;
   status: DietBalanceStatus;
   reason: string;
-  reviewed: boolean;
   parts: DietBalancePart[];
 }
 
-const KEY = 'h2ai.diet.complete.v1';
-let demoReviews: Record<string, string> | undefined;
+/**
+ * A finished day is scored by itself once two or more meals are in it: nobody has to mark a day complete. Two logged eating occasions is the measure of a day's
+ * food that was "kept track of" which went with weight loss in app-based studies, and it does not ask for every bite. A day with fewer is left unscored, never scored low.
+ */
+export const MIN_MEALS = 2;
 const FRUIT = new Set(['Banana', 'Apple', 'Orange', 'Mango', 'Papaya', 'Watermelon', 'Grapes', 'Berries', 'Mixed fruit', 'Dates']);
 const VEGETABLES = new Set([
   'Avocado', 'Tomato', 'Carrot', 'Broccoli', 'Cauliflower or cabbage', 'Leafy greens', 'Salad vegetables',
@@ -37,31 +39,6 @@ const validEntry = (entry: FoodEntry) =>
   typeof entry.id === 'string' && !!entry.id && typeof entry.name === 'string' && !!entry.name.trim() &&
   Number.isFinite(entry.at) && [entry.kcal, entry.protein, entry.carbs, entry.fat].every((amount) => Number.isFinite(amount) && amount >= 0);
 
-function readReviews(): { values: Record<string, string>; error: string | null } {
-  if (DEMO) {
-    if (!demoReviews) {
-      const day = yesterdayFoodDay();
-      const entries = entriesOn(day);
-      demoReviews = entries.length ? { [dayKey(day)]: signatureOf(entries) } : {};
-    }
-    return { values: demoReviews, error: null };
-  }
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return { values: {}, error: null };
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid diet review');
-    const values: Record<string, string> = {};
-    for (const [key, signature] of Object.entries(value)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || typeof signature !== 'string') throw new Error('Invalid diet review');
-      values[key] = signature;
-    }
-    return { values, error: null };
-  } catch {
-    return { values: {}, error: 'Your saved diet review could not be read. Device storage may be unavailable or the review may be damaged.' };
-  }
-}
-
 function entriesOn(day: Date) {
   const from = startOfDay(day);
   const until = new Date(from);
@@ -69,32 +46,26 @@ function entriesOn(day: Date) {
   return inRange(from.getTime(), until.getTime() - 1);
 }
 
-const signatureOf = (entries: FoodEntry[]) => JSON.stringify(
-  [...entries].sort((a, b) => a.id.localeCompare(b.id)).map((entry) =>
-    [entry.id, entry.at, entry.name, entry.kcal, entry.protein, entry.carbs, entry.fat]),
-);
-
 export function yesterdayFoodDay(now = new Date()) {
   const day = startOfDay(now);
   day.setDate(day.getDate() - 1);
   return day;
 }
 
-function assessDay(day: Date, reviews: ReturnType<typeof readReviews>): DietBalance {
+function assessDay(day: Date): DietBalance {
   const entries = entriesOn(day);
   const validAmounts = entries.every(validEntry);
   const totals = validAmounts ? totalsOf(entries) : null;
-  const reviewed = validAmounts && entries.length > 0 && reviews.values[dayKey(day)] === signatureOf(entries);
   const result: DietBalance = {
-    day: startOfDay(day), entries, totals, score: null, status: 'Limited data', reviewed, parts: [],
-    reason: 'Confirm that this day includes every meal and snack before showing a balance estimate.',
+    day: startOfDay(day), entries, totals, score: null, status: 'Limited data', parts: [],
+    reason: 'Log at least two meals for a day to see a balance estimate.',
   };
   if (startOfDay(day).getTime() >= startOfDay(new Date()).getTime()) {
     result.reason = 'Diet balance is available for finished days, not a day still in progress.';
-  } else if (reviews.error) {
-    result.reason = reviews.error;
   } else if (!entries.length) {
     result.reason = 'No meals were logged for this day. Missing logs are not a poor diet score.';
+  } else if (entries.length < MIN_MEALS) {
+    result.reason = 'Only one meal was logged for this day. A balance needs at least two, so a day that was not logged is never read as a poor diet.';
   } else if (!totals || !totals.kcal || entries.some((entry) => {
     const energy = entry.protein * 4 + entry.carbs * 4 + entry.fat * 9;
     if (!entry.kcal) return energy > 0;
@@ -112,7 +83,7 @@ function assessDay(day: Date, reviews: ReturnType<typeof readReviews>): DietBala
     const unknown = meals.filter((meal) => !meal.foods.length);
     if (unknown.length) {
       result.reason = `More specific food names are needed for: ${unknown.map((meal) => meal.entry.name).join(', ')}. Unknown food is not scored as unhealthy.`;
-    } else if (reviewed) {
+    } else {
       const foods = new Set(meals.flatMap((meal) => meal.foods.map((food) => food.label)));
       const fruit = [...foods].some((food) => FRUIT.has(food));
       const vegetables = [...foods].some((food) => VEGETABLES.has(food));
@@ -138,39 +109,15 @@ function assessDay(day: Date, reviews: ReturnType<typeof readReviews>): DietBala
 }
 
 export function dietBalanceOn(day: Date): DietBalance {
-  return assessDay(day, readReviews());
-}
-
-export function reviewDietDay(day: Date, complete: boolean) {
-  if (startOfDay(day).getTime() >= startOfDay(new Date()).getTime()) {
-    throw new Error('Only a finished day can be marked complete.');
-  }
-  const reviews = readReviews();
-  if (reviews.error) throw new Error(reviews.error);
-  const entries = entriesOn(day);
-  if (complete && !entries.length) throw new Error('Log the meals for this day before marking it complete.');
-  if (complete && !entries.every(validEntry)) throw new Error('Review missing meal names or invalid nutrition amounts before marking the log complete.');
-  const values = { ...reviews.values };
-  if (complete) values[dayKey(day)] = signatureOf(entries);
-  else delete values[dayKey(day)];
-  if (DEMO) {
-    demoReviews = values;
-  } else {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(values));
-    } catch {
-      throw new Error('Your review could not be saved. Check that device storage is available.');
-    }
-  }
+  return assessDay(day);
 }
 
 export function dietBalanceTrend(day: Date) {
-  const reviews = readReviews();
   const scores: number[] = [];
   for (let offset = 1; offset <= 7; offset++) {
     const previous = startOfDay(day);
     previous.setDate(previous.getDate() - offset);
-    const result = assessDay(previous, reviews);
+    const result = assessDay(previous);
     if (result.score !== null) scores.push(result.score);
   }
   const average = scores.length >= 3 ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;

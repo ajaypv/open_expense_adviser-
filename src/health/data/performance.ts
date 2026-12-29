@@ -4,8 +4,10 @@
  *
  * - Sleep performance (0 to 100): how much of tonight's need was slept (sufficiency), how regular the nights are (consistency) and how much of
  *   the time in bed was asleep (efficiency). The need is a personal baseline, plus a little for yesterday's strain, plus a share of the recent debt.
- * - Recovery (1 to 100): last night's heart-rate variability (RMSSD) and resting heart rate against the person's last 30 days, with sleep
- *   performance as context and breathing rate as a guard that only matters when it jumps. Green 67 and up, yellow 34 to 66, red 33 and under.
+ * - Recovery (1 to 100): last night's heart-rate variability (in logs, RMSSD) and resting heart rate against the person's last 30 days (a usual
+ *   day scores 74), with sleep performance and breathing rate, weighted 40 / 25 / 25 / 10 and re-shared when one is missing. Two safety limits
+ *   multiply on top, so good sleep cannot hide a body out of range on its vitals, nor calm vitals a very short night. Green 67 and up,
+ *   yellow 34 to 66, red 33 and under.
  * - Strain (0 to 21): the day's heart-rate load, measured against the person's heart-rate reserve and squeezed onto a scale that gets harder to climb.
  *   Without heart rate, steps and active calories stand in.
  */
@@ -48,26 +50,63 @@ function spans(n: NightLike): [number, number][] {
   const len = Math.min(1440, Math.round((new Date(n.end).getTime() - s.getTime()) / 60_000));
   return from + len <= 1440 ? [[from, from + len]] : [[from, 1440], [0, from + len - 1440]];
 }
-const overlap = (a: [number, number][], b: [number, number][]) => a.reduce((t, [x0, x1]) => t + b.reduce((u, [y0, y1]) => u + Math.max(0, Math.min(x1, y1) - Math.max(x0, y0)), 0), 0);
 
-/** How like the earlier nights this one is, 0 to 100: the share of the clock where this night and each of the four before it agree on asleep. */
+/** Minutes of the day (0 to 1440) a night covers, as 1440 flags: 1 where asleep. A night that runs past midnight wraps. */
+function maskOf(n: NightLike): Uint8Array {
+  const m = new Uint8Array(1440);
+  for (const [a, b] of spans(n)) m.fill(1, a, Math.min(1440, b));
+  return m;
+}
+
+/** The nights woke on consecutive calendar days, so comparing their clock times is comparing day to day (whatever time each one ended at). */
+const nextDay = (newer: NightLike, older: NightLike) => {
+  const midnight = (iso: string) => { const d = new Date(iso); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  return Math.round((midnight(newer.end) - midnight(older.end)) / DAY) === 1;
+};
+
+export interface Regularity {
+  /** The Sleep Regularity Index: -100 (opposite every day) through 0 (no pattern) to 100 (the same minute every day). Adults typically score about 81. */
+  index: number;
+  /** How many day-to-day comparisons it rests on. */
+  pairs: number;
+}
+
+/** The typical adult's index (UK Biobank median), for the person to compare against. */
+export const TYPICAL_REGULARITY = 81;
+
+/**
+ * The Sleep Regularity Index (Phillips et al., 2017): for each pair of consecutive days, the share of the clock where the person was in the same
+ * state (asleep or awake) 24 hours apart, averaged over the last week and mapped to -100..100. Unlike a bedtime spread it counts naps and a late
+ * waking, and a night missing from the record is skipped, not counted as awake. It predicts health at least as well as how long you sleep.
+ * `nights` newest first; needs three nights in a row to say anything.
+ */
+export function regularityOf(nights: NightLike[]): Regularity | null {
+  const week = nights.slice(0, 7);
+  const masks = week.map(maskOf);
+  let agree = 0;
+  let pairs = 0;
+  for (let i = 0; i + 1 < week.length; i++) {
+    if (!nextDay(week[i], week[i + 1])) continue;
+    let same = 0;
+    for (let k = 0; k < 1440; k++) if (masks[i][k] === masks[i + 1][k]) same++;
+    agree += same / 1440;
+    pairs++;
+  }
+  if (pairs < 2) return null;
+  return { index: Math.round(-100 + 200 * (agree / pairs)), pairs };
+}
+
+/** How like the earlier nights this one is, 0 to 100: the Sleep Regularity Index of the last week, with anything below 0 counted as 0. */
 export function consistencyOf(last: NightLike, before: NightLike[]): number | null {
-  const prev = before.slice(0, 4);
-  if (prev.length < 2) return null;
-  const a = spans(last);
-  const sizeA = a.reduce((t, [x, y]) => t + y - x, 0);
-  const each = prev.map((p) => {
-    const b = spans(p);
-    const sizeB = b.reduce((t, [x, y]) => t + y - x, 0);
-    const both = overlap(a, b);
-    return both / Math.max(1, sizeA + sizeB - both);
-  });
-  return Math.round(mean(each) * 100);
+  const r = regularityOf([last, ...before]);
+  return r ? clamp(r.index, 0, 100) : null;
 }
 
 export interface SleepPerformance {
   score: number;
   need: SleepNeedParts;
+  /** How regular the last week of sleep was (the Sleep Regularity Index), when there are three nights in a row to say. */
+  regularity: Regularity | null;
   parts: { name: string; text: string; points: number; of: number }[];
 }
 
@@ -80,15 +119,16 @@ export function sleepPerformance(nights: NightLike[], yesterdayStrain: number | 
   const need = sleepNeedOf(nights, yesterdayStrain);
   const sufficiency = clamp(last.asleepMinutes / need.total, 0, 1) * 100;
   const efficiency = last.totalMinutes > 0 ? clamp(last.asleepMinutes / last.totalMinutes, 0, 1) * 100 : null;
-  const consistency = consistencyOf(last, nights.slice(1));
+  const regularity = regularityOf(nights);
+  const consistency = regularity ? clamp(regularity.index, 0, 100) : null;
   const pillars = [
     { name: 'Sufficiency', text: `${hm(last.asleepMinutes)} of the ${hm(need.total)} you needed`, value: sufficiency, w: 50 },
-    ...(consistency === null ? [] : [{ name: 'Consistency', text: `${consistency}% like the nights before`, value: consistency, w: 25 }]),
+    ...(consistency === null ? [] : [{ name: 'Consistency', text: `regularity ${regularity!.index} (adults typically ${TYPICAL_REGULARITY})`, value: consistency, w: 25 }]),
     ...(efficiency === null ? [] : [{ name: 'Efficiency', text: `${Math.round(efficiency)}% of your time in bed was asleep`, value: efficiency, w: 25 }]),
   ];
   const total = pillars.reduce((a, p) => a + p.w, 0);
   const score = Math.round(pillars.reduce((a, p) => a + (p.value * p.w) / total, 0));
-  return { score, need, parts: pillars.map((p) => ({ name: p.name, text: p.text, points: (p.value / 100) * p.w, of: p.w })) };
+  return { score, need, regularity, parts: pillars.map((p) => ({ name: p.name, text: p.text, points: (p.value / 100) * p.w, of: p.w })) };
 }
 
 export const sleepZone = (score: number): 'good' | 'fair' | 'poor' => (score >= 85 ? 'good' : score >= 70 ? 'fair' : 'poor');
@@ -104,6 +144,8 @@ export interface RecoveryInput {
   breathing: (number | null)[];
   /** Sleep performance of the latest night, when known. */
   sleepPerformance: number | null;
+  /** Minutes actually asleep last night, when known: a very short night caps the score however good the rest looks. */
+  sleepMinutes?: number | null;
 }
 
 export interface Contributor {
@@ -118,6 +160,24 @@ export interface Contributor {
   text: string;
 }
 
+/** Why the score was held below what the weighted average gave: a safety limit that a good sleep cannot buy back. */
+export interface RecoveryCap {
+  kind: 'vitals' | 'sleep';
+  /** What the score was multiplied by, 0 to 1. */
+  factor: number;
+  /** In plain words, for the person. */
+  reason: string;
+}
+
+/** The last seven nights of heart-rate variability against the person's usual band (in ms): a trend, so one noisy night is not the story. */
+export interface HrvTrend {
+  average: number;
+  usual: number;
+  low: number;
+  high: number;
+  position: 'below' | 'within' | 'above';
+}
+
 export interface RecoveryResult {
   score: number;
   zone: RecoveryZone;
@@ -125,49 +185,109 @@ export interface RecoveryResult {
   /** Readings of the longest baseline behind it, and whether it is still short of a full one. */
   baselineDays: number;
   calibrating: boolean;
+  /** Set when a safety limit held the score down. */
+  capped: RecoveryCap | null;
+  hrvTrend: HrvTrend | null;
 }
 
-/** A reading against the ones before it: how many usual spreads away, with a floor so a very steady person is not scored on noise. */
-function zOf(series: (number | null)[], floorShare: number): { z: number; value: number; usual: number; n: number } | null {
-  const vals = series.filter(isNum);
-  if (vals.length < BASELINE_MIN + 1) return null;
+/** The weights, before any signal that is missing is left out and the rest share its weight. */
+const W = { hrv: 0.4, resting: 0.25, sleep: 0.25, breathing: 0.1 } as const;
+/** Under this share of the weights present (the watch was not worn), no score is made rather than a made-up one. */
+const MIN_WEIGHT = 0.5;
+
+/** Readings beyond this many spreads from the rest are a bad night's sensor, not the person: they are pulled in before the baseline is worked out. */
+const WINSOR = 3;
+
+function winsorized(vals: number[]): number[] {
+  const m = mean(vals);
+  const s = sd(vals);
+  if (s === 0) return vals;
+  return vals.map((v) => clamp(v, m - WINSOR * s, m + WINSOR * s));
+}
+
+/**
+ * A reading against the ones before it: how many usual spreads away, with a floor so a very steady person is not scored on noise. The earlier
+ * readings are pulled in at three spreads first. `log` works in logs (heart-rate variability is lopsided: a few high nights drag a plain mean up).
+ */
+function zOf(series: (number | null)[], floorShare: number, log = false): { z: number; value: number; usual: number; n: number; earlier: number[] } | null {
+  const raw = series.filter(isNum).filter((v) => !log || v > 0);
+  if (raw.length < BASELINE_MIN + 1) return null;
   // The newest reading must be from the last two days, or "latest night" is a stale number.
-  const tail = series.slice(-2).filter(isNum);
+  const tail = series.slice(-2).filter(isNum).filter((v) => !log || v > 0);
   if (!tail.length) return null;
   const value = tail[tail.length - 1];
-  const earlier = vals.slice(0, -1).slice(-30);
+  const earlierRaw = raw.slice(0, -1).slice(-30);
+  const earlier = winsorized(log ? earlierRaw.map(Math.log) : earlierRaw);
+  const x = log ? Math.log(value) : value;
   const usual = mean(earlier);
-  const spread = Math.max(sd(earlier), usual * floorShare);
-  return { z: (value - usual) / spread, value, usual, n: earlier.length };
+  const spread = Math.max(sd(earlier), Math.abs(usual) * (log ? floorShare / 4 : floorShare));
+  return { z: (x - usual) / spread, value, usual: log ? Math.exp(usual) : usual, n: earlier.length, earlier };
 }
 
-const squash = (x: number) => 1 / (1 + Math.exp(-x));
+/**
+ * A signed score, 0 to 1, from how far a reading is from usual (positive is better). The curve is shifted so a perfectly usual day lands at 74
+ * ("good"), not 50: an ordinary morning should not read as a warning. A day 1.5 spreads better is 93; 1.5 worse is 39.
+ */
+export const shiftedLogistic = (z: number) => 1 / (1 + Math.exp(-(z + 1.05)));
+
+/** Breathing costs nothing up to half a breath above usual, then falls off smoothly; only a rise is a problem. */
+const breathingScore = (diff: number) => Math.exp(-(((Math.max(0, diff - 0.5)) / 1.6) ** 2));
 
 export function recoveryOf(input: RecoveryInput): RecoveryResult | null {
-  const hrv = zOf(input.hrv, 0.08);
+  const hrv = zOf(input.hrv, 0.08, true);
   const rhr = zOf(input.resting, 0.03);
   const breath = zOf(input.breathing, 0.04);
   if (!hrv && !rhr) return null;
-  const sleepZ = input.sleepPerformance === null ? null : (input.sleepPerformance - 80) / 15;
-  const parts = [
-    ...(hrv ? [{ z: clamp(hrv.z, -3, 3), w: 0.55 }] : []),
-    ...(rhr ? [{ z: clamp(-rhr.z, -3, 3), w: 0.2 }] : []),
-    ...(sleepZ === null ? [] : [{ z: clamp(sleepZ, -3, 3), w: 0.25 }]),
+
+  const sub: { id: keyof typeof W; s: number }[] = [
+    ...(hrv ? [{ id: 'hrv' as const, s: shiftedLogistic(clamp(hrv.z, -3, 3)) }] : []),
+    ...(rhr ? [{ id: 'resting' as const, s: shiftedLogistic(clamp(-rhr.z, -3, 3)) }] : []),
+    ...(input.sleepPerformance === null ? [] : [{ id: 'sleep' as const, s: clamp(input.sleepPerformance / 100, 0, 1) }]),
+    ...(breath ? [{ id: 'breathing' as const, s: breathingScore(breath.value - breath.usual) }] : []),
   ];
-  const w = parts.reduce((a, p) => a + p.w, 0);
-  const raw = parts.reduce((a, p) => a + p.z * (p.w / w), 0);
-  // Breathing hardly moves from day to day, so it counts only as a guard: a big jump pulls recovery down.
-  const guard = breath && Math.abs(breath.z) > 2 ? Math.min(15, (Math.abs(breath.z) - 2) * 7.5) : 0;
-  const score = Math.round(clamp(squash(raw * 0.9 + 0.35) * 100 - guard, 1, 99));
+  // A signal that is missing does not count against the person: the rest share its weight. Too little left and there is no score at all.
+  const present = sub.reduce((a, p) => a + W[p.id], 0);
+  if (present < MIN_WEIGHT) return null;
+  const linear = (100 * sub.reduce((a, p) => a + W[p.id] * p.s, 0)) / present;
+
+  // Safety limits that multiply, not average: a good night's sleep must not hide a body that is out of range on its vital signs, nor the
+  // other way round. A plain weighted average scored the start of a fever as "moderate".
+  const outliers = [hrv && hrv.z < -2, rhr && rhr.z > 2, breath && breath.z > 2].filter(Boolean).length;
+  const gVitals = outliers >= 3 ? 0.6 : 1;
+  const hours = input.sleepMinutes == null ? null : input.sleepMinutes / 60;
+  const gSleep = hours !== null && hours < 5.5 ? clamp(0.35 + 0.65 * (hours / 5.5) ** 2, 0.25, 1) : 1;
+  const factor = Math.min(gVitals, gSleep);
+  const score = Math.round(clamp(linear * factor, 1, 99));
+  const capped: RecoveryCap | null =
+    factor >= 1
+      ? null
+      : gVitals <= gSleep
+        ? { kind: 'vitals', factor, reason: 'Your heart rate variability, resting heart rate and breathing are all off from your usual at once. That can be the start of an illness or heavy strain, so the score is held down. Rest, and watch how you feel.' }
+        : { kind: 'sleep', factor, reason: `You slept under 5½ hours, which holds recovery down however steady the rest looks. One short night is not made up in a single night.` };
+
   const lean = (z: number) => Math.round(clamp(z / 2, -1, 1) * 100) / 100;
+  const sleepLean = input.sleepPerformance === null ? 0 : lean((input.sleepPerformance - 80) / 15);
   const contributors: Contributor[] = [
     ...(hrv ? [{ id: 'hrv' as const, name: 'Heart rate variability', value: hrv.value, usual: hrv.usual, unit: 'ms', lean: lean(hrv.z), text: `${Math.round(hrv.value)} ms, usual ${Math.round(hrv.usual)}` }] : []),
     ...(rhr ? [{ id: 'resting' as const, name: 'Resting heart rate', value: rhr.value, usual: rhr.usual, unit: 'bpm', lean: lean(-rhr.z), text: `${Math.round(rhr.value)} bpm, usual ${Math.round(rhr.usual)}` }] : []),
-    ...(sleepZ === null ? [] : [{ id: 'sleep' as const, name: 'Sleep performance', value: input.sleepPerformance, usual: null, unit: '%', lean: lean(sleepZ), text: `${input.sleepPerformance}%` }]),
-    ...(breath ? [{ id: 'breathing' as const, name: 'Breathing rate', value: breath.value, usual: breath.usual, unit: 'per min', lean: guard ? -lean(Math.abs(breath.z) - 1) : 0, text: `${breath.value.toFixed(1)} per min, usual ${breath.usual.toFixed(1)}` }] : []),
+    ...(input.sleepPerformance === null ? [] : [{ id: 'sleep' as const, name: 'Sleep performance', value: input.sleepPerformance, usual: null, unit: '%', lean: sleepLean, text: `${input.sleepPerformance}%` }]),
+    ...(breath ? [{ id: 'breathing' as const, name: 'Breathing rate', value: breath.value, usual: breath.usual, unit: 'per min', lean: Math.round((breathingScore(breath.value - breath.usual) - 1) * 100) / 100, text: `${breath.value.toFixed(1)} per min, usual ${breath.usual.toFixed(1)}` }] : []),
   ];
+
+  // Seven nights of variability against the usual band (usual plus or minus half a spread, in logs): a trend, so one night is not the story.
+  let hrvTrend: HrvTrend | null = null;
+  const recentHrv = input.hrv.filter(isNum).filter((v) => v > 0).slice(-7);
+  if (hrv && recentHrv.length >= 3) {
+    const logs = hrv.earlier;
+    const mu = mean(logs);
+    const s = sd(logs);
+    const average = Math.exp(mean(recentHrv.map(Math.log)));
+    const low = Math.exp(mu - 0.5 * s);
+    const high = Math.exp(mu + 0.5 * s);
+    hrvTrend = { average, usual: Math.exp(mu), low, high, position: average < low ? 'below' : average > high ? 'above' : 'within' };
+  }
   const baselineDays = Math.max(hrv?.n ?? 0, rhr?.n ?? 0);
-  return { score, zone: recoveryZone(score), contributors, baselineDays, calibrating: baselineDays < BASELINE_FULL };
+  return { score, zone: recoveryZone(score), contributors, baselineDays, calibrating: baselineDays < BASELINE_FULL, capped, hrvTrend };
 }
 
 export const recoveryWords = (zone: RecoveryZone) => (zone === 'green' ? 'Well recovered' : zone === 'yellow' ? 'Holding steady' : 'Run down');

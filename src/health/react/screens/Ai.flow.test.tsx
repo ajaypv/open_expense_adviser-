@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../../../test/dom'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { dayKey } from '../../core/util'
@@ -8,8 +8,8 @@ import { addMemory, clearMemory, coachMemory, memoryOn, setMemoryOn } from '../.
 import { logWeight, removeWeight, setWeightGoal, weightEntries } from '../../data/weight'
 import { ctxHidden } from '../../data/aiContext'
 import type { AppData } from '../../data/health'
-import { Probe } from '../food/testing'
-import { HealthUiProvider } from '../HealthUi'
+import { Probe, fakeGemini } from '../food/testing'
+import { HealthUiProvider, useHealthUi } from '../HealthUi'
 import AiScreen from './Ai'
 import MoreScreen from './More'
 
@@ -36,9 +36,13 @@ describe('The Coach page', () => {
 
   it('says what the assistant does and whether a key is saved', () => {
     mount()
-    expect(screen.getByRole('heading', { name: 'A coach that knows your day.' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'A coach that knows your day.' })).not.toBeInTheDocument()
     expect(screen.getByText(/Add your AI key in Profile/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Talk to your coach' })).toBeInTheDocument()
+    // The page is the conversation: no button to "talk to the coach", the box is there, with the person's details above it.
+    expect(screen.queryByRole('button', { name: 'Talk to your coach' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Message')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Age: / })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Steps so far: / })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Photo of a meal/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: /Remember things about me/ })).not.toBeInTheDocument()
   })
@@ -56,14 +60,40 @@ describe('The Coach page', () => {
     expect(screen.queryByText(/this summary needs a Gemini key/)).not.toBeInTheDocument()
   })
 
-  it('opens chat and suggested questions, and routes secondary tools to Profile', async () => {
+  it('sends a suggested question on the page, where the tiles give way to the conversation, and routes secondary tools to Profile', async () => {
+    localStorage.setItem('h2ai.gemini.key', 'k-123')
+    fakeGemini([JSON.stringify({ reply: 'A plan for your day.', actions: [] })])
     const user = mount()
-    await user.click(screen.getByRole('button', { name: 'Talk to your coach' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('sheet:chat start:type')
-    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('question:Plan my day')
     await user.click(screen.getByRole('button', { name: 'Coach settings in Profile' }))
     expect(screen.getByTestId('where')).toHaveTextContent('tab:profile')
+    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
+    expect(await screen.findByText('A plan for your day.')).toBeInTheDocument()
+    expect(screen.getByRole('log', { name: 'Conversation' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Age: / })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument()
+    // A new chat brings the tiles back.
+    await user.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(await screen.findByRole('button', { name: /^Age: / })).toBeInTheDocument()
+  })
+
+  it('takes what another screen asks of the coach: a question from Food or Home is answered here', async () => {
+    localStorage.setItem('h2ai.gemini.key', 'k-123')
+    fakeGemini([JSON.stringify({ reply: 'Here is how your week looked.', actions: [] })])
+    function AskFromElsewhere() {
+      const { openSheet } = useHealthUi()
+      return <button onClick={() => openSheet('chat', { start: 'type', question: 'Review my week' })}>ask from elsewhere</button>
+    }
+    render(
+      <HealthUiProvider chatInCoachTab>
+        <AiScreen />
+        <AskFromElsewhere />
+        <Probe />
+      </HealthUiProvider>,
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'ask from elsewhere' }))
+    expect(await screen.findByText('Here is how your week looked.')).toBeInTheDocument()
+    // It is the page that answers: no sheet is opened for the chat.
+    expect(screen.getByTestId('where')).toHaveTextContent('tab:ai sheet:none')
   })
 
   it('keeps photo and report entry points in Health settings', async () => {
@@ -98,14 +128,12 @@ describe('The Coach page', () => {
     expect(screen.queryByText('Your plan to goal')).not.toBeInTheDocument()
   })
 
-  it('asks for a goal until the coach has one, then just talks', async () => {
+  it('offers to set a goal until the coach has one', async () => {
     localStorage.setItem('h2ai.gemini.key', 'k')
-    const user = mount()
-    await user.click(screen.getByRole('button', { name: 'Set a goal with your coach' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('question:Help me set a goal')
+    mount()
+    expect(screen.getByRole('button', { name: 'Help me set a goal' })).toBeInTheDocument()
     addMemory('goal', 'Wants to reach 70 kg slowly')
-    expect(await screen.findByRole('button', { name: 'Talk to your coach' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Set a goal with your coach' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Help me set a goal' })).not.toBeInTheDocument())
   })
 
   it('lets the person add, change and delete what the coach remembers, and switch it off', async () => {

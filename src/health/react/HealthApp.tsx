@@ -46,7 +46,7 @@ interface Props {
 export default function HealthApp({ onReady }: Props) {
   return (
     <HealthProvider>
-      <HealthUiProvider>
+      <HealthUiProvider chatInCoachTab>
         <HealthShell onReady={onReady} />
       </HealthUiProvider>
     </HealthProvider>

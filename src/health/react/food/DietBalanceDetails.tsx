@@ -1,10 +1,7 @@
 import { Button } from '@/components/motion/button/base'
 import { BouncyAccordion } from '@/components/motion/bouncy-accordion'
-import { requestRefresh } from '../../core/events'
-import { haptics } from '../../core/haptics'
-import { toast } from '../../core/notify'
-import { errText, r0 } from '../../core/util'
-import { dietBalanceOn, dietBalanceTrend, reviewDietDay, yesterdayFoodDay } from '../../data/dietBalance'
+import { r0 } from '../../core/util'
+import { dietBalanceOn, dietBalanceTrend, yesterdayFoodDay } from '../../data/dietBalance'
 import { useToday } from '../../../data/useToday'
 import { useVersion } from '../kit/useVersion'
 import { ReferenceGauge } from '../kit/ReferenceGauge'
@@ -17,16 +14,6 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
   const balance = dietBalanceOn(day)
   const trend = dietBalanceTrend(day)
   const change = balance.score !== null && trend.average !== null ? balance.score - trend.average : null
-  const review = () => {
-    try {
-      reviewDietDay(day, !balance.reviewed)
-      requestRefresh()
-      haptics.success()
-    } catch (error) {
-      toast(errText(error))
-    }
-  }
-
   return (
     <section aria-label="Yesterday's diet balance" className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
@@ -41,7 +28,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-3-semibold text-text-primary">{balance.status}</h3>
           <p className="text-caption-1-regular text-text-secondary">{day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</p>
-          <p className="text-caption-1-regular text-text-secondary">{balance.score === null ? balance.reason : 'From your completed food log.'}</p>
+          <p className="text-caption-1-regular text-text-secondary">{balance.score === null ? balance.reason : 'Worked out from your food log, by itself.'}</p>
         </div>
       </div>
       <BouncyAccordion classNames={{
@@ -69,7 +56,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
             ))}
           </dl>}
           {balance.entries.length > 0 && <>
-            <p className="text-caption-1-regular text-text-secondary">Include every meal, snack and drink. Add ingredient names where possible. Any edit requires confirmation again.</p>
+            <p className="text-caption-1-regular text-text-secondary">Add ingredient names where possible. The balance updates by itself when you add or change a meal: there is nothing to confirm.</p>
             <ul className="flex flex-col">
               {balance.entries.map((entry) => (
                 <li key={entry.id}>
@@ -81,10 +68,6 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
                 </li>
               ))}
             </ul>
-            <Button variant={balance.reviewed ? 'secondary' : 'primary'} onClick={review}
-              className="min-h-11 w-full rounded-xl px-3 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-              {balance.reviewed ? 'Mark as incomplete' : 'My log is complete'}
-            </Button>
           </>}
           {balance.parts.length > 0 && <div className="flex flex-col gap-3 border-t border-separator-border pt-3">
             <h3 className="text-body-2-semibold text-text-primary">How this score works</h3>
@@ -102,7 +85,7 @@ export function DietBalanceDetails({ onEdit }: { onEdit: (id: string) => void })
           <div className="flex flex-col gap-1 border-t border-separator-border pt-3">
             <h3 className="text-body-2-semibold text-text-primary">Recent trend</h3>
             <p className="text-caption-1-regular text-text-secondary">{change === null
-              ? `Available after three earlier days have complete, assessable logs (${trend.days}/3 so far).`
+              ? `Available after three earlier days have two or more meals logged and can be scored (${trend.days}/3 so far).`
               : `${change > 0 ? '+' : ''}${change} points versus ${trend.days} assessed days in the previous week. Missing days are excluded.`}</p>
           </div>
           <p className="text-caption-1-regular text-text-secondary">This app-defined estimate gives each of the four parts 25 points. Balanced requires 75/100 overall and at least half credit in every part, so a gap cannot be hidden by other parts. Fiber and produce use rough food-table matches and typical servings, not measured portions. Protein and fiber are compared per calorie, not against your calorie goal. Sugar, sodium and food processing are not scored because reliable amounts are not stored. Your personal history affects the trend only. This is not a validated nutrition or medical rating.</p>

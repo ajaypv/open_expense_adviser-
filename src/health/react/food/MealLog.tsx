@@ -11,10 +11,26 @@ import { DAY, dayKey, r0, startOfDay } from '../../core/util'
 import * as Food from '../../data/food'
 import { HealthIcon } from '../../ui/HealthIcon'
 import { useHealth } from '../HealthProvider'
-import { MealThumb } from './MealThumb'
+import { MEAL_TINT, MealThumb } from './MealThumb'
 
 const DAYS_AT_A_TIME = 7
-const ROW = 72
+const ROW = 88
+
+/** Where the day's calories came from, as a thin bar of three colours: protein and carbs at 4 kcal a gram, fat at 9. */
+function DaySplit({ totals }: { totals: { protein: number; carbs: number; fat: number } }) {
+  const parts = [
+    { name: 'protein', kcal: totals.protein * 4, tone: 'var(--h-activity)' },
+    { name: 'carbs', kcal: totals.carbs * 4, tone: 'var(--h-nutrition)' },
+    { name: 'fat', kcal: totals.fat * 9, tone: 'var(--h-water)' },
+  ]
+  const all = parts.reduce((a, p) => a + p.kcal, 0)
+  if (all <= 0) return null
+  return (
+    <div className="mb-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`Calories from ${parts.map((p) => `${Math.round((p.kcal / all) * 100)} percent ${p.name}`).join(', ')}`}>
+      {parts.map((p) => (p.kcal > 0 ? <span key={p.name} className="h-full rounded-full" style={{ width: `${(p.kcal / all) * 100}%`, background: p.tone }} /> : null))}
+    </div>
+  )
+}
 const GAP = 8
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -74,8 +90,12 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
             <section key={key} aria-label={title}>
               <div className="mb-2 flex items-baseline justify-between gap-3">
                 <h3 className="text-body-2-semibold text-text-primary">{title}</h3>
-                <span className="text-caption-1-regular tabular-nums text-text-secondary">{`${r0(t.kcal)} kcal`}</span>
+                <span className="flex items-baseline gap-2">
+                  <span className="text-caption-2-regular text-text-secondary">{`${meals.length} ${meals.length === 1 ? 'meal' : 'meals'}`}</span>
+                  <span className="text-caption-1-regular tabular-nums text-text-secondary">{`${r0(t.kcal)} kcal`}</span>
+                </span>
               </div>
+              <DaySplit totals={t} />
               <div data-no-pager>
                 {meals.map((e) => {
                   const change = () => {
@@ -127,7 +147,15 @@ export function MealLog({ onEdit, onChange }: { onEdit: (id: string) => void; on
                         <MealThumb meal={e} />
                         <span className="min-w-0 flex-1">
                           <b className="block truncate text-body-2-medium text-text-primary"><bdi>{e.name}</bdi></b>
-                          <small className="mt-0.5 block truncate text-caption-2-regular text-text-secondary">{`${clock(e.at)} · P ${r0(e.protein)} · C ${r0(e.carbs)} · F ${r0(e.fat)} g`}</small>
+                          <small className="mt-0.5 flex items-center gap-1.5 text-caption-2-regular text-text-secondary">
+                            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: MEAL_TINT[Food.mealOf(e.at)] }} />
+                            <span className="truncate">{`${Food.mealOf(e.at)} · ${clock(e.at)}`}</span>
+                          </small>
+                          <small className="mt-1 flex gap-1.5 text-caption-2-regular tabular-nums text-text-secondary">
+                            <span className="rounded-md px-1.5 py-0.5" style={{ background: 'color-mix(in oklab, var(--h-activity) 14%, transparent)' }}>{`P ${r0(e.protein)}`}</span>
+                            <span className="rounded-md px-1.5 py-0.5" style={{ background: 'color-mix(in oklab, var(--h-nutrition) 14%, transparent)' }}>{`C ${r0(e.carbs)}`}</span>
+                            <span className="rounded-md px-1.5 py-0.5" style={{ background: 'color-mix(in oklab, var(--h-water) 14%, transparent)' }}>{`F ${r0(e.fat)}`}</span>
+                          </small>
                         </span>
                         <span className="shrink-0 text-end">
                           <b className="block text-body-semibold text-text-primary tabular-nums">{r0(e.kcal)}</b>

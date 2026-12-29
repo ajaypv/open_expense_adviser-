@@ -365,7 +365,7 @@ export function readNotification(input: NotificationInput): Reading {
   const ref = refIn(text)
   const method = methodOf(text, sender.kind, withdrawal, ref)
 
-  const merchant = named || (withdrawal ? 'ATM withdrawal' : kind === 'income' ? 'Money received' : method === 'Card' ? 'Card payment' : method === 'Online' ? 'UPI payment' : 'Payment')
+  const merchant = named || (withdrawal ? 'ATM withdrawal' : kind === 'income' ? 'Money received' : method === 'Card' ? cardLabel(last4) : method === 'Online' ? 'UPI payment' : 'Payment')
   const category: DefaultCategoryName =
     kind === 'income' ? (isSalaryName(text) ? SALARY_CATEGORY : INCOME_CATEGORY) : named ? guessCategoryName(named) : 'Other'
 
@@ -386,6 +386,9 @@ export function readNotification(input: NotificationInput): Reading {
     },
   }
 }
+
+/** What an unnamed spend on a card is called. Never "Card payment": that reads as paying the card's bill, which is a different thing. */
+export const cardLabel = (last4?: string) => (last4 ? `Card ••${last4}` : 'Card purchase')
 
 /** The transaction, or null. For callers that do not care why. */
 export function parseNotification(input: NotificationInput): AutoTransaction | null {

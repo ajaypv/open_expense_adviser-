@@ -3,7 +3,7 @@ import { db, type Place, type Transaction } from '../db/schema'
 import { localDateString } from '../db/money'
 import { enrichment, matchExisting } from './dedupe'
 import type { QueuedNotification } from './native'
-import { readNotification, type AutoTransaction, type ReviewCandidate } from './parser'
+import { cardLabel, readNotification, type AutoTransaction, type ReviewCandidate } from './parser'
 import { addToReviewQueue } from './reviewQueue'
 import { addToReadingLog, type ReadingLogEntry } from './readingLog'
 import { senderName } from './senders'
@@ -27,6 +27,20 @@ export interface IngestOptions {
   learned: (merchant: string) => number | null
   /** Keep a log of each notification and what was made of it (readingLog.ts). */
   keepLog?: boolean
+}
+
+/**
+ * Once: entries logged before as "Card payment" (an unnamed spend on a card) are renamed, since that reads as paying the card's bill. Only the
+ * ones still as the reader made them; anything the person looked at or renamed is left alone.
+ */
+export async function relabelCardPayments(): Promise<void> {
+  if ((await db.settings.get('cardLabelFixed'))?.value === true) return
+  await db.transactions
+    .filter((t) => t.source === 'auto' && t.merchant === 'Card payment' && t.auto?.checked !== true)
+    .modify((t) => {
+      t.merchant = cardLabel(t.auto?.last4)
+    })
+  await db.settings.put({ key: 'cardLabelFixed', value: true })
 }
 
 /** Where the phone was when the alert arrived, if the phone took it and it is a real position. */

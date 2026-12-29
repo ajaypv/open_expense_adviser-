@@ -204,3 +204,14 @@ describe('card spends over UPI and promos (from a real reading log)', () => {
     expect(r.candidate).toMatchObject({ amountMinor: 50000, last4: '0157' })
   })
 })
+
+describe('a spend on a card is not a card bill payment', () => {
+  it('is labelled as a purchase on the card, never "Card payment"', () => {
+    const t = sms('AD-HDFCBK-S', 'Txn Rs.170.00 On HDFC Bank Card 0157 At NA by UPI 672413154724 On 24-12 Not You? Call 18002586161/SMS BLOCK CC 0157 to 7308080808')
+    expect(t).toMatchObject({ kind: 'expense', category: 'Other', merchant: 'Card ••0157' })
+    expect(t?.merchant).not.toMatch(/payment/i)
+  })
+  it('keeps a named shop and its own category', () => {
+    expect(sms('AD-HDFCBK-S', 'Rs.450.00 spent on HDFC Bank Card x0157 at SWIGGY on 24-12-26')).toMatchObject({ merchant: 'Swiggy', category: 'Food & Dining', paymentMethod: 'Card' })
+  })
+})

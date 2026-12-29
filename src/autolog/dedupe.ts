@@ -65,7 +65,7 @@ export function enrichment(existing: Transaction, incoming: AutoTransaction): Pa
   if (!auto.last4 && incoming.last4) nextAuto.last4 = incoming.last4
   if (nextAuto.ref !== auto.ref || nextAuto.last4 !== auto.last4) patch.auto = nextAuto
   // A real name beats a label ("UPI payment") but never replaces a name already there or one the person typed over.
-  const genericNow = ['UPI payment', 'Card payment', 'Payment', 'Money received', 'ATM withdrawal'].includes(existing.merchant)
+  const genericNow = ['UPI payment', 'Card payment', 'Card purchase', 'Payment', 'Money received', 'ATM withdrawal'].includes(existing.merchant) || /^Card ••\d{4}$/.test(existing.merchant)
   if (incoming.merchantKnown && genericNow && !auto.checked) patch.merchant = incoming.merchant
   if (!existing.paymentMethod && incoming.paymentMethod) patch.paymentMethod = incoming.paymentMethod
   return Object.keys(patch).length > 0 ? patch : null

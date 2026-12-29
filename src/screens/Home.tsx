@@ -33,7 +33,6 @@ import { WalletPanel } from '../ui/WalletPanel'
 import { HomePager } from '../ui/HomePager'
 import { Icon, type IconName } from '../ui/Icon'
 import { Timeline } from '../ui/Timeline'
-import { ReviewBanner } from '../autolog/ReviewList'
 
 type Ledger = ReturnType<typeof useLedger>
 
@@ -162,7 +161,6 @@ export const Home = memo(function Home({
     return (
       <div>
         <HomeHeader today={today} />
-        <ReviewBanner />
         <div className="pt-10">
         <h2 className="type-headline text-balance">Let’s add your first one.</h2>
         <p className="mt-3 max-w-sm text-lg text-ink-2">
@@ -195,7 +193,6 @@ export const Home = memo(function Home({
   return (
     <div className="font-text pb-4">
       <HomeHeader today={today} />
-      <ReviewBanner />
       <HomePager
         overview={
           <>
@@ -272,7 +269,6 @@ export const Home = memo(function Home({
                     <CategoryBars totals={categoryTotals} categoryById={categoryById} currency={currency} limit={5} pin="Food & Dining" onPick={onPickCategory} />
                   </div>
                 </section>
-                <CategoryFolders txs={monthTxs} totals={categoryTotals} categoryById={categoryById} currency={currency} />
               </>
             )}
 
@@ -313,6 +309,9 @@ export const Home = memo(function Home({
             {budgetMinor === null && <BudgetPrompt onSetBudget={onOpenSettings} />}
 
             <GoalsSummary goals={ledger.goals} currency={currency} today={today} onOpen={onOpenGoals} />
+
+            {/* The folders of what was spent, by category: below the goals, since the bars above already say where the money went. */}
+            {total > 0 && <CategoryFolders txs={monthTxs} totals={categoryTotals} categoryById={categoryById} currency={currency} />}
 
             {/* The list of what was spent is Activity, and where the money flows is in Insights. One tap to each, not a copy here. */}
             {total > 0 && (

@@ -1,0 +1,194 @@
+[
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_widget_spending.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\widget_spending.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/drawable_widget_background.xml.flat",
+        "source": "com.expensetracker.app-main-30:/drawable/widget_background.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/anim_widget_out.xml.flat",
+        "source": "com.expensetracker.app-main-30:/anim/widget_out.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_widget_timeline_preview.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\widget_timeline_preview.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-mdpi_ic_launcher_round.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-mdpi\\ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-anydpi-v26\\ic_launcher_round.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\xml_spending_widget_info.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\xml\\spending_widget_info.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/layout_widget_spending_preview.xml.flat",
+        "source": "com.expensetracker.app-main-30:/layout/widget_spending_preview.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/layout_widget_spending.xml.flat",
+        "source": "com.expensetracker.app-main-30:/layout/widget_spending.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_widget_spending_preview.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\widget_spending_preview.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-hdpi_ic_launcher_round.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-hdpi\\ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_widget_background.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\widget_background.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xhdpi_ic_launcher_foreground.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xhdpi\\ic_launcher_foreground.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-hdpi_ic_launcher_foreground.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-hdpi\\ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/anim_widget_in.xml.flat",
+        "source": "com.expensetracker.app-main-30:/anim/widget_in.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\xml_timeline_widget_info.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\xml\\timeline_widget_info.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxhdpi\\ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xhdpi\\ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_ic_stat_notify.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\ic_stat_notify.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxxhdpi_ic_launcher_foreground.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxxhdpi\\ic_launcher_foreground.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxxhdpi\\ic_launcher.png"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/layout_widget_timeline_preview.xml.flat",
+        "source": "com.expensetracker.app-main-30:/layout/widget_timeline_preview.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/xml_timeline_widget_info.xml.flat",
+        "source": "com.expensetracker.app-main-30:/xml/timeline_widget_info.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxhdpi\\ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_widget_chip.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\widget_chip.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/layout_widget_empty.xml.flat",
+        "source": "com.expensetracker.app-main-30:/layout/widget_empty.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_activity_main.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\activity_main.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_widget_pill.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\widget_pill.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\anim_widget_in.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\anim\\widget_in.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-anydpi-v26\\ic_launcher.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\xml_file_paths.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\xml\\file_paths.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-mdpi_ic_launcher.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-mdpi\\ic_launcher.png"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/layout_widget_timeline.xml.flat",
+        "source": "com.expensetracker.app-main-30:/layout/widget_timeline.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_widget_timeline.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\widget_timeline.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_ic_launcher_background.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\ic_launcher_background.xml"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/drawable_widget_pill.xml.flat",
+        "source": "com.expensetracker.app-main-30:/drawable/widget_pill.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\anim_widget_out.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\anim\\widget_out.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xhdpi_ic_launcher_round.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xhdpi\\ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\xml_config.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\xml\\config.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-mdpi_ic_launcher_foreground.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-mdpi\\ic_launcher_foreground.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxxhdpi_ic_launcher_round.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxxhdpi\\ic_launcher_round.png"
+    },
+    {
+        "merged": "com.expensetracker.app-debug-28:/drawable_widget_chip.xml.flat",
+        "source": "com.expensetracker.app-main-30:/drawable/widget_chip.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable-xxhdpi_splash_icon.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable-xxhdpi\\splash_icon.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-hdpi_ic_launcher.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-hdpi\\ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\layout_widget_empty.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\layout\\widget_empty.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable-v24_ic_launcher_foreground.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable-v24\\ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\drawable_splash.xml.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\drawable\\splash.xml"
+    },
+    {
+        "merged": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-debug-28:\\mipmap-xxhdpi_ic_launcher_foreground.png.flat",
+        "source": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-main-30:\\mipmap-xxhdpi\\ic_launcher_foreground.png"
+    }
+]

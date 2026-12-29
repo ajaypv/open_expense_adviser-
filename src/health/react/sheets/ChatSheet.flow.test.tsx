@@ -64,19 +64,16 @@ describe('Coach: earlier chats', () => {
   })
 })
 
-describe('Coach: first-run note and the photo menu', () => {
+describe('Coach: the note about where messages go and the photo menu', () => {
   const NOTE = /is sent to Google Gemini/
 
-  it('shows where messages go the first few times, then stops', async () => {
+  it('says where messages go only when asked: nothing under the box until the info button is pressed', async () => {
     key()
-    localStorage.removeItem('h2ai.chat.noticeOpens')
-    for (let n = 0; n < 3; n++) {
-      const { unmount } = render(<Shell open="chat" props={{}} />)
-      expect(await screen.findByText(NOTE)).toBeInTheDocument()
-      unmount()
-    }
-    render(<Shell open="chat" props={{}} />)
-    await screen.findByLabelText('Message')
+    const user = await open()
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'What is sent, and where' }))
+    expect(await screen.findByText(NOTE)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'What is sent, and where' }))
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
   })
 

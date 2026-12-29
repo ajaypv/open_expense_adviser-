@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "health-poc",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ajpv/Downloads/pwa/health-activity-poc", "run", "dev", "--", "--port", "5180", "--strictPort"],
+      "port": 5180
+    },
+    {
+      "name": "safarmitra-api",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--directory", "C:/Users/ajpv/Downloads/pwa/hackton/backend", "uvicorn", "app.main:app", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "safarmitra-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ajpv/Downloads/pwa/hackton/frontend", "run", "dev", "--", "--port", "5190", "--strictPort"],
+      "port": 5190
+    },
+    {
+      "name": "aangan-web-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ajpv/Downloads/pwa/hackton/frontend", "run", "preview", "--", "--port", "5191", "--strictPort"],
+      "port": 5191
+    },
+    {
+      "name": "agora-baseline",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ajpv/Downloads/pwa/hackton/agora-baseline", "run", "dev"],
+      "port": 3000
+    }
+  ]
+}

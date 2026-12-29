@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react'
-import { RiAddLine, RiArrowRightSLine } from '@remixicon/react'
+import { RiAddLine, RiCameraLine } from '@remixicon/react'
 import { Button } from '@/components/motion/button/base'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -10,12 +10,12 @@ import { r0, startOfDay } from '../../core/util'
 import * as Food from '../../data/food'
 import { scanPhotoIds } from '../../data/bodyScan'
 import { prunePhotos } from '../../data/foodPhotos'
-import { calorieGoal } from '../../data/goals'
+import { calorieGoal, macroTargets } from '../../data/goals'
 import { HealthIcon } from '../../ui/HealthIcon'
 import { DietBalanceDetails } from '../food/DietBalanceDetails'
 import { MealLog } from '../food/MealLog'
+import { LogAgain, WeekKept } from '../food/QuickLog'
 import { PhotoDiary } from '../food/PhotoDiary'
-import { WaterControl } from '../food/WaterControl'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
 import { HSheet } from '../ui'
@@ -37,6 +37,7 @@ function TodayCard() {
   const list = Food.inRange(from, Date.now())
   const t = Food.totalsOf(list)
   const left = goal - t.kcal
+  const targets = macroTargets(goal)
   return (
     <Card className={PANEL} aria-label="Today's nutrition">
       <CardContent className="flex flex-col gap-3 p-4">
@@ -71,7 +72,13 @@ function TodayCard() {
                   <span aria-hidden="true" className="size-2 rounded-full" style={{ background: m.tone }} />
                   {m.name}
                 </dt>
-                <dd className="order-1 text-body-2-semibold text-text-primary tabular-nums">{`${r0(t[m.key])} g`}</dd>
+                <dd className="order-1 text-body-2-semibold text-text-primary tabular-nums">
+                  {r0(t[m.key])}
+                  <span className="text-caption-2-regular text-text-secondary">{` / ${targets[m.key]} g`}</span>
+                </dd>
+                <div aria-hidden="true" className="order-3 mx-3 h-1 overflow-hidden rounded-full bg-separator-border">
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (t[m.key] / targets[m.key]) * 100)}%`, background: m.tone }} />
+                </div>
               </div>
             ))}
           </dl>
@@ -84,7 +91,6 @@ function TodayCard() {
 export default function FoodSheet({ onClose, props }: SheetViewProps) {
   const fade = useScrollFade()
   const { openSheet } = useHealthUi()
-  const today = useToday()
   useHealth()
   const [, redraw] = useReducer((n: number) => n + 1, 0)
 
@@ -101,27 +107,22 @@ export default function FoodSheet({ onClose, props }: SheetViewProps) {
         <div onScroll={fade.onScroll} role="region" aria-label="Food content" tabIndex={0}
           className="h-full overflow-y-auto overscroll-contain pb-8 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
           <div className="flex flex-col gap-6">
+            <WeekKept />
             {props.dietBalance === true && <DietBalanceDetails onEdit={(id) => reopen({ id })} />}
             <TodayCard />
-            <Button type="button" onClick={() => openSheet('chat', { start: 'type' })}
-              className="min-h-11 self-end rounded-xl px-4 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-              <RiAddLine aria-hidden="true" className="size-4" />
-              Add
-            </Button>
-
-            <section aria-label="Water" className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-body-semibold text-text-primary">Water</h2>
-                <Button type="button" variant="ghost" onClick={() => openSheet('water')} className="min-h-11 rounded-xl px-2 text-caption-1-medium text-text-secondary">
-                  See the last 7 days<RiArrowRightSLine aria-hidden="true" className="size-4 rtl:rotate-180" />
-                </Button>
-              </div>
-              <Card className={PANEL}>
-                <CardContent className="p-4">
-                  <WaterControl day={today} onChange={redraw} />
-                </CardContent>
-              </Card>
-            </section>
+            <div className="flex gap-2">
+              <Button type="button" onClick={() => openSheet('chat', { start: 'type' })}
+                className="min-h-12 flex-1 rounded-xl px-4 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                <RiAddLine aria-hidden="true" className="size-4" />
+                Add
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => openSheet('chat', { start: 'meal' })}
+                className="min-h-12 flex-1 rounded-xl px-4 text-body-2-medium focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                <RiCameraLine aria-hidden="true" className="size-4" />
+                Photo
+              </Button>
+            </div>
+            <LogAgain onChange={redraw} />
 
             {Food.photoIds().size > 0 && (
               <section aria-label="Photos" className="flex flex-col gap-3">

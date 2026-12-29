@@ -1,0 +1,115 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.expensetracker.app-mergeDebugResources-26:/values-night-v8/values-night-v8.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\ajpv\\.gradle\\caches\\8.14.3\\transforms\\4f5eb2e1ae45a07736e2f6ed862ea36a\\transformed\\core-splashscreen-1.2.0\\res\\values-night-v8\\values-night-v8.xml",
+                    "from": {
+                        "startLines": "-1",
+                        "startColumns": "-1",
+                        "startOffsets": "-1"
+                    },
+                    "to": {
+                        "startLines": "11",
+                        "startColumns": "4",
+                        "startOffsets": "518",
+                        "endLines": "13",
+                        "endColumns": "12",
+                        "endOffsets": "658"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\ajpv\\.gradle\\caches\\8.14.3\\transforms\\c3f09e8abd8bb01c9314454bd06bb337\\transformed\\appcompat-1.7.1\\res\\values-night-v8\\values-night-v8.xml",
+                    "from": {
+                        "startLines": "-1,-1,-1,-1,-1,-1,-1,-1",
+                        "startColumns": "-1,-1,-1,-1,-1,-1,-1,-1",
+                        "startOffsets": "-1,-1,-1,-1,-1,-1,-1,-1"
+                    },
+                    "to": {
+                        "startLines": "14,15,16,17,18,19,20,21",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "663,733,817,901,997,1099,1201,1295",
+                        "endColumns": "69,83,83,95,101,101,93,88",
+                        "endOffsets": "728,812,896,992,1094,1196,1290,1379"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\ajpv\\Downloads\\pwa\\expense-tracker\\android\\app\\src\\main\\res\\values-night\\widget.xml",
+                    "from": {
+                        "startLines": "-1,-1,4,3,5,-1,-1,-1,-1",
+                        "startColumns": "-1,-1,4,4,4,-1,-1,-1,-1",
+                        "startOffsets": "-1,-1,167,110,227,-1,-1,-1,-1",
+                        "endColumns": "-1,-1,58,55,47,-1,-1,-1,-1",
+                        "endOffsets": "-1,-1,221,161,270,-1,-1,-1,-1"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7,8,9,10",
+                        "startColumns": "4,4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,106,158,217,273,321,367,413,469",
+                        "endColumns": "50,51,58,55,47,45,45,55,48",
+                        "endOffsets": "101,153,212,268,316,362,408,464,513"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "C:\\Users\\ajpv\\.gradle\\daemon\\8.14.3\\com.expensetracker.app-mergeDebugResources-26:\\values-night-v8\\values-night-v8.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\ajpv\\.gradle\\caches\\8.14.3\\transforms\\4f5eb2e1ae45a07736e2f6ed862ea36a\\transformed\\core-splashscreen-1.2.0\\res\\values-night-v8\\values-night-v8.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "4",
+                        "endColumns": "12",
+                        "endOffsets": "195"
+                    },
+                    "to": {
+                        "startLines": "8",
+                        "startColumns": "4",
+                        "startOffsets": "355",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "495"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\ajpv\\.gradle\\caches\\8.14.3\\transforms\\c3f09e8abd8bb01c9314454bd06bb337\\transformed\\appcompat-1.7.1\\res\\values-night-v8\\values-night-v8.xml",
+                    "from": {
+                        "startLines": "2,3,4,5,6,7,8,9",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,125,209,293,389,491,593,687",
+                        "endColumns": "69,83,83,95,101,101,93,88",
+                        "endOffsets": "120,204,288,384,486,588,682,771"
+                    },
+                    "to": {
+                        "startLines": "11,12,13,14,15,16,17,18",
+                        "startColumns": "4,4,4,4,4,4,4,4",
+                        "startOffsets": "500,570,654,738,834,936,1038,1132",
+                        "endColumns": "69,83,83,95,101,101,93,88",
+                        "endOffsets": "565,649,733,829,931,1033,1127,1216"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\ajpv\\Downloads\\pwa\\expense-tracker\\android\\app\\src\\main\\res\\values-night\\widget.xml",
+                    "from": {
+                        "startLines": "7,2,5,3,4,6",
+                        "startColumns": "4,4,4,4,4,4",
+                        "startOffsets": "304,55,209,107,153,255",
+                        "endColumns": "50,51,45,45,55,48",
+                        "endOffsets": "350,102,250,148,204,299"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7",
+                        "startColumns": "4,4,4,4,4,4",
+                        "startOffsets": "55,106,158,204,250,306",
+                        "endColumns": "50,51,45,45,55,48",
+                        "endOffsets": "101,153,199,245,301,350"
+                    }
+                }
+            ]
+        }
+    ]
+}

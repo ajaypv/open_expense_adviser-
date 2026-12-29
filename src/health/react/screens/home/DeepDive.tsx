@@ -15,7 +15,7 @@ import type { TabId } from '../../../core/store'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, recoveryAdvice, recoveryLabel, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
-import { STRAIN_WORDS } from '../../../data/performance'
+import { STRAIN_WORDS, TYPICAL_REGULARITY, type HrvTrend } from '../../../data/performance'
 import { vitals } from '../../../data/vitals'
 import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
@@ -63,6 +63,19 @@ const qualityColors = [SLEEP_SCORE_COLORS.poor, SLEEP_SCORE_COLORS.fair, SLEEP_S
 const dateLabel = (day: string) => {
   const date = new Date(`${day}T12:00:00`)
   return `${date.toLocaleDateString([], { weekday: 'short' })}\n${date.getDate()}`
+}
+
+/** Seven nights of heart-rate variability: the dot is the week's average, the shaded stretch the person's usual range. */
+function HrvBand({ trend: t }: { trend: HrvTrend }) {
+  const lo = Math.min(t.low * 0.75, t.average * 0.95)
+  const hi = Math.max(t.high * 1.25, t.average * 1.05)
+  const at = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`
+  return (
+    <div className="relative h-2 rounded-full bg-separator-border" aria-hidden="true">
+      <span className="absolute inset-y-0 rounded-full bg-text-secondary/30" style={{ left: at(t.low), width: `${((t.high - t.low) / (hi - lo)) * 100}%` }} />
+      <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary" style={{ left: at(t.average) }} />
+    </div>
+  )
 }
 
 function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: () => void }) {
@@ -135,7 +148,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const max = kind === 'sleep' ? sleep ? 100 : SLEEP_TARGET : kind === 'recovery' ? 100 : strain ? 21 : goal
   const format = kind === 'sleep' && !sleep ? fmtMinutes : kind === 'activity' && !strain ? integer : kind === 'activity' ? decimal : (n: number) => `${Math.round(n)}%`
   const label = kind === 'sleep' ? sleep ? sleepLabel(sleep.score) : night ? nightIndex > 0 ? 'Recorded time asleep' : 'Asleep last night' : 'No sleep yet' : kind === 'recovery' ? recovery ? recoveryLabel(recovery.score) : 'Calibrating' : strain ? `${STRAIN_WORDS[strain.zone]} strain, out of 21` : steps !== null ? `${Math.round(steps / goal * 100)}% of your step goal` : 'No steps yet today'
-  const note = kind === 'sleep' ? 'An estimate from your sleep sessions, not a score supplied by your watch.' : kind === 'recovery' ? 'Estimated from your available sleep, heart and stress readings. Not a medical assessment.' : strain ? `A local estimate from ${strain.source === 'heart' ? 'heart-rate load' : 'steps and active calories'}, not a WHOOP device score. Steps are shown separately.` : 'Steps from your watch or phone through Health Connect.'
+  const note = kind === 'sleep' ? 'An estimate from your sleep sessions, not a score supplied by your watch.' : kind === 'recovery' ? 'An estimate from your sleep, heart rate variability, resting heart rate and breathing, against your own usual. Not a medical assessment: if you feel worse than the number says, or have symptoms, go by that.' : strain ? `A local estimate from ${strain.source === 'heart' ? 'heart-rate load' : 'steps and active calories'}, not a WHOOP device score. Steps are shown separately.` : 'Steps from your watch or phone through Health Connect.'
   const sectionTab: TabId = kind === 'sleep' ? 'sleep' : kind === 'recovery' ? 'heart' : 'activity'
   const days = Array.from({ length: 14 }, (_, index) => {
     const date = new Date(data.now)
@@ -262,6 +275,25 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                       <p className="text-center text-body-2-medium text-text-primary">{label}</p>
                       {kind === 'recovery' && recovery && <p className="max-w-sm text-center text-caption-1-regular text-text-secondary">{recoveryAdvice(recovery.score)}</p>}
                     </section>
+                    {kind === 'recovery' && recovery?.capped && (
+                      <Card className={CARD}>
+                        <section aria-label="Why the score is held down" className="flex flex-col gap-1.5">
+                          <h2 className="text-body-semibold text-text-primary">Held down</h2>
+                          <p className="text-body-2-regular text-text-secondary">{recovery.capped.reason}</p>
+                        </section>
+                      </Card>
+                    )}
+                    {kind === 'recovery' && recovery?.hrvTrend && (
+                      <Card className={CARD}>
+                        <section aria-label="Heart rate variability, last seven nights" className="flex flex-col gap-3">
+                          <h2 className="text-body-semibold text-text-primary">Your last 7 nights</h2>
+                          <p className="text-body-2-regular text-text-secondary">
+                            {`Heart rate variability averaged ${Math.round(recovery.hrvTrend.average)} ms. Your normal band (the middle of your recent nights) is ${Math.round(recovery.hrvTrend.low)} to ${Math.round(recovery.hrvTrend.high)} ms: ${recovery.hrvTrend.position === 'within' ? 'inside it, so nothing has changed' : recovery.hrvTrend.position === 'above' ? 'above it, which usually means you are well rested' : 'below it, which usually means a body under strain'}.`}
+                          </p>
+                          <HrvBand trend={recovery.hrvTrend} />
+                        </section>
+                      </Card>
+                    )}
                     {kind === 'sleep' ? (
                       <>
                         {night && <Card className={CARD}>
@@ -292,6 +324,22 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                                 </div>,
                               }]} />
                             </>}
+                          </section>
+                        </Card>}
+                        {nightIndex === 0 && sleep?.regularity && <Card className={CARD}>
+                          <section aria-label="Sleep regularity" className="flex flex-col gap-3">
+                            <h2 className="text-body-semibold text-text-primary">Sleep regularity</h2>
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="text-title-1-semibold text-text-primary tabular-nums">{sleep.regularity.index}</span>
+                              <span className="text-caption-1-regular text-text-secondary">adults typically score {TYPICAL_REGULARITY}</span>
+                            </div>
+                            <HMeter label="Sleep regularity against the typical adult" fraction={Math.max(0, sleep.regularity.index) / 100} tone={color} />
+                            <p className="text-caption-1-regular text-text-secondary">
+                              {sleep.regularity.index >= TYPICAL_REGULARITY
+                                ? 'You sleep and wake at steady times. That matters for your health about as much as how long you sleep.'
+                                : 'Your sleep and wake times move around from day to day. Keeping them steady helps about as much as sleeping longer.'}
+                            </p>
+                            <p className="text-caption-2-regular text-text-secondary">{`The last ${sleep.regularity.pairs + 1} nights compared day to day. 100 is the same minute every day, 0 is no pattern.`}</p>
                           </section>
                         </Card>}
                         {nightIndex === 0 && <Card className={CARD}>

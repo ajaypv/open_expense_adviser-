@@ -3,7 +3,7 @@ import { addTransaction, categoryIdByName } from '../db/repo'
 import { db } from '../db/schema'
 import { INCOME_CATEGORY } from '../db/defaultCategories'
 import { guessCategoryName } from '../ingest/localParser'
-import type { ReviewCandidate } from './parser'
+import { cardLabel, type ReviewCandidate } from './parser'
 import { senderName } from './senders'
 
 /**
@@ -63,7 +63,7 @@ export async function resolveReview(item: ReviewItem, kind: 'expense' | 'income'
     amountMinor: item.amountMinor,
     currency: item.currency,
     categoryId: categoryId ?? (await categoryIdByName(guess)),
-    merchant: kind === 'income' && !item.merchantKnown ? 'Money received' : item.merchant,
+    merchant: item.merchantKnown ? item.merchant : kind === 'income' ? 'Money received' : item.paymentMethod === 'Card' ? cardLabel(item.last4) : item.paymentMethod === 'Online' ? 'UPI payment' : 'Payment',
     note: `via ${senderName(item.sender)}`,
     date: item.date,
     paymentMethod: item.paymentMethod,

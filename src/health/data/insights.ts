@@ -5,8 +5,9 @@
 import type { HealthDataType, Workout } from '@capgo/capacitor-health';
 import { DAY, dayKey, num, pool } from '../core/util';
 import { Health } from './health';
+import { myAge } from './profile';
 import type { StressData } from './stress';
-import { recoveryHint, recoveryOf, recoveryWords, recoveryZone, sleepPerformance, strainOf, type Contributor, type RecoveryZone, type SleepNeedParts, type StrainResult } from './performance';
+import { recoveryHint, recoveryOf, recoveryWords, recoveryZone, sleepPerformance, strainOf, type Contributor, type HrvTrend, type RecoveryCap, type RecoveryZone, type Regularity, type SleepNeedParts, type StrainResult } from './performance';
 import type { InsightsExport, MetricResult, SleepSession } from './types';
 
 export const SLEEP_TARGET = 450; // 7h 30m, in minutes
@@ -31,6 +32,8 @@ export interface SleepInsight {
   bedtime: { avg: string; spread: number; nights: number } | null;
   /** Heart rate during the latest sleep. */
   heart: { min: number; avg: number; belowDay: number | null } | null;
+  /** How regular the last week of sleep was, when there are three nights in a row to say. */
+  regularity: Regularity | null;
 }
 
 /** Minutes after 18:00, so a bedtime just after midnight sorts after one at 23:00. */
@@ -88,6 +91,7 @@ export async function readSleepInsight(sleep30: SleepSession[], stress: StressDa
     debt7: week.reduce((a, s) => a + Math.max(0, SLEEP_TARGET - s.asleepMinutes), 0),
     bedtime: nights.length >= 3 ? { avg: clockOf(mean(nights)), spread: spread ?? 0, nights: nights.length } : null,
     heart,
+    regularity: perf?.regularity ?? null,
   };
 }
 
@@ -202,13 +206,17 @@ export interface Recovery {
   /** Still learning what is usual: fewer readings than a full baseline, or the older estimate from sleep, resting rate and stress. */
   calibrating: boolean;
   baselineDays: number;
+  /** Set when a safety limit held the score down (very short sleep, or all the vital signs off at once). */
+  capped?: RecoveryCap | null;
+  /** Seven nights of heart-rate variability against the person's usual band. */
+  hrvTrend?: HrvTrend | null;
 }
 export const recoveryLabel = (s: number) => recoveryWords(recoveryZone(s));
 export const recoveryAdvice = (s: number) => recoveryHint(recoveryZone(s));
 
 export function recovery(sleep: SleepInsight | null, trends: Trends, stress: StressData | null, now: Date): Recovery | null {
   // Against the person's own last 30 days, when there are enough nights of heart-rate variability or resting heart rate.
-  const own = recoveryOf({ hrv: trends.hrv, resting: trends.resting, breathing: trends.breathing, sleepPerformance: sleep ? sleep.score : null });
+  const own = recoveryOf({ hrv: trends.hrv, resting: trends.resting, breathing: trends.breathing, sleepPerformance: sleep ? sleep.score : null, sleepMinutes: sleep ? sleep.asleep : null });
   if (own) {
     return {
       score: own.score,
@@ -216,6 +224,8 @@ export function recovery(sleep: SleepInsight | null, trends: Trends, stress: Str
       calibrating: own.calibrating,
       baselineDays: own.baselineDays,
       contributors: own.contributors,
+      capped: own.capped,
+      hrvTrend: own.hrvTrend,
       parts: own.contributors.map((c) => ({ name: c.name, text: c.text, score: Math.round((0.5 + c.lean / 2) * 100) })),
     };
   }
@@ -253,7 +263,10 @@ export async function readInsights(args: { allowed: Set<HealthDataType>; now: Da
   ]);
   // Strain is the day's heart-rate load against the person's reserve, so it needs the resting rate and the highest rate seen.
   const rest = trends.restingLatest ?? stress?.baseline ?? 60;
-  const maxHr = Math.max(185, ...[...details.values()].map((w) => w.maxHr), ...(stress?.hours.map((h) => h.hr) ?? []));
+  // The highest rate to measure effort against: from age (Tanaka: 208 - 0.7 x age) when it is known, else 185; a higher rate actually seen wins.
+  // A maximum set too high shrinks every reading's share of the reserve, so the day's strain would read low.
+  const age = myAge();
+  const maxHr = Math.max(age !== null ? Math.round(208 - 0.7 * age) : 185, ...[...details.values()].map((w) => w.maxHr), ...(stress?.hours.map((h) => h.hr) ?? []));
   const today = (id: HealthDataType) => results.find((r) => r.id === id)?.today ?? null;
   const strainOn = (date: Date) => {
     const key = dayKey(date);

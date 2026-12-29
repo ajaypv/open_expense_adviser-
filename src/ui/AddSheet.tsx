@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { LedgerTx } from '../data/buildLedger'
 import { useDisplay } from '../data/display'
-import { attachLocation, clearLocation } from '../data/location'
+import { attachLocation, clearLocation, getPlace } from '../data/location'
 import { CURRENCIES, currencyOptions } from '../db/currencies'
 import { INCOME_CATEGORY, SALARY_CATEGORY, isIncomeCategory, isSalaryName } from '../db/defaultCategories'
 import { localDateString, parseLocalDate, toMinor, formatMoney } from '../db/money'
@@ -148,6 +148,7 @@ export const AddSheet = memo(function AddSheet({
   const [note, setNote] = useState('')
   const [repeat, setRepeat] = useState<Repeat>('never')
   const [place, setPlace] = useState<Place | null>(null)
+  const [placeNote, setPlaceNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   // Money sent to a person: who, and whether they have it yet.
@@ -748,6 +749,30 @@ export const AddSheet = memo(function AddSheet({
               className="min-h-11 px-1 text-sm font-medium text-critical"
             >
               Remove
+            </button>
+          </div>
+        )}
+
+        {editing && !place && editing.kind === 'expense' && (
+          <div className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-2.5">
+            <Icon name="pin" size={20} />
+            <p className="min-w-0 flex-1 text-sm text-ink-2">{placeNote ?? 'No place recorded for this one.'}</p>
+            <button
+              type="button"
+              onClick={async () => {
+                setPlaceNote('Finding where you are…')
+                const result = await getPlace()
+                if (result.ok) {
+                  await db.transactions.update(editing.id, { location: result.place })
+                  setPlace(result.place)
+                  setPlaceNote(null)
+                } else {
+                  setPlaceNote(result.reason === 'denied' ? 'Location is blocked for the app. Allow it in your phone’s settings.' : 'Could not find where you are. Try again.')
+                }
+              }}
+              className="min-h-11 px-1 text-sm font-medium underline underline-offset-2"
+            >
+              Use my location now
             </button>
           </div>
         )}

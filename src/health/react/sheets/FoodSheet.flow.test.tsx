@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setNotifier } from '../../core/notify'
 import * as Food from '../../data/food'
 import { Shell, clearFood } from '../food/testing'
-import { waterOn } from '../../data/water'
 
 vi.mock('../HealthProvider', () => ({ useHealth: () => ({ version: 0, data: null, days: 1, setDays: () => {}, status: 'ready' }) }))
 vi.mock('../../data/gemini', async (orig) => ({
@@ -108,24 +107,5 @@ describe('Food: the log', () => {
     await user.click(screen.getByRole('button', { name: 'Remove photo' }))
     expect(Food.foodEntries()[0].photo).toBeUndefined()
     expect(screen.queryByAltText('Photo of this meal')).not.toBeInTheDocument()
-  })
-})
-
-describe('Food: water', () => {
-  it('adds and takes away a glass of water for today', async () => {
-    const user = userEvent.setup()
-    render(<Shell open="food" />)
-    await screen.findByRole('heading', { name: 'Food' })
-    const before = waterOn(new Date())
-    expect(screen.queryByRole('button', { name: 'Remove 250 ml of water' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Add 250 ml of water' }))
-    await user.click(screen.getByRole('button', { name: 'Add 250 ml of water' }))
-    expect(waterOn(new Date())).toBe(before + 500)
-    expect(screen.getByText('500')).toBeInTheDocument()
-    expect(screen.getByText(/ml of 2,000/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Remove 250 ml of water' }))
-    expect(screen.getByText('250')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'See the last 7 days' }))
-    expect(await screen.findByRole('heading', { name: 'Water' })).toBeInTheDocument()
   })
 })

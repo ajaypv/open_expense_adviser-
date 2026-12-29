@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import { useSeen } from '../../../../ui/motion'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, sleepLabel } from '../../../data/insights'
-import { BASELINE_FULL, STRAIN_WORDS, recoveryHint, recoveryWords, recoveryZone, sleepZone, strainTarget, strainZone, type Contributor, type RecoveryZone } from '../../../data/performance'
+import { BASELINE_FULL, STRAIN_WORDS, recoveryHint, recoveryWords, recoveryZone, sleepZone, strainTarget, strainZone, type Contributor, type HrvTrend, type RecoveryZone } from '../../../data/performance'
 import { fmtMinutes } from '../../../data/metrics'
 import { DetailBlock } from '../../kit/detail'
 import { InfoButton } from '../../kit/InfoButton'
@@ -129,6 +129,24 @@ export function SleepHero({ data: d }: { data: AppData }) {
 
 // ---------- recovery ----------
 
+/** Seven nights of heart-rate variability against the normal band, so one noisy night is not mistaken for a change. */
+function HrvWeek({ t }: { t: HrvTrend }) {
+  const lo = Math.min(t.low * 0.75, t.average * 0.95)
+  const hi = Math.max(t.high * 1.25, t.average * 1.05)
+  const at = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`
+  const words = t.position === 'within' ? 'inside it, so nothing has changed' : t.position === 'above' ? 'above it, which usually means you are well rested' : 'below it, which usually means a body under strain'
+  return (
+    <div className="mt-8 rounded-2xl bg-surface-2 p-4">
+      <p className="text-[1.0625rem] font-medium text-ink">Your last 7 nights</p>
+      <p className="mt-1 text-[0.9375rem] text-ink-2">{`Heart rate variability averaged ${Math.round(t.average)} ms. Your normal band (the middle of your recent nights) is ${Math.round(t.low)} to ${Math.round(t.high)} ms: ${words}.`}</p>
+      <div className="relative mt-4 h-2 rounded-full bg-surface" aria-hidden="true">
+        <span className="absolute inset-y-0 rounded-full bg-ink/20" style={{ left: at(t.low), width: `${((t.high - t.low) / (hi - lo)) * 100}%` }} />
+        <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink" style={{ left: at(t.average) }} />
+      </div>
+    </div>
+  )
+}
+
 export function RecoveryHero({ data: d }: { data: AppData }) {
   const r = d.insights?.recovery
   if (!r) {
@@ -152,6 +170,12 @@ export function RecoveryHero({ data: d }: { data: AppData }) {
           <Ring value={r.score / 100} color={color} big={String(r.score)} unit="%" word={recoveryWords(zone)} label={`Recovery ${r.score} percent, ${recoveryWords(zone)}`} />
         </div>
         <p className="text-center text-[1.0625rem] text-ink">{recoveryHint(zone)}</p>
+        {r.capped && (
+          <div role="note" className="mt-5 rounded-2xl bg-surface-2 p-4">
+            <p className="text-[1.0625rem] font-medium text-ink">Held down</p>
+            <p className="mt-1 text-[0.9375rem] text-ink-2">{r.capped.reason}</p>
+          </div>
+        )}
         <div className="mx-auto mt-5 flex max-w-xs justify-between text-[0.8125rem] text-ink-2" aria-hidden="true">
           <span style={{ color: RED }}>Red 1–33</span>
           <span style={{ color: YELLOW }}>Yellow 34–66</span>
@@ -162,6 +186,7 @@ export function RecoveryHero({ data: d }: { data: AppData }) {
             {r.contributors.map((c) => <Lean key={c.id} c={c} />)}
           </ul>
         )}
+        {r.hrvTrend && <HrvWeek t={r.hrvTrend} />}
         {r.calibrating && (
           <Note>
             {r.contributors
@@ -169,7 +194,7 @@ export function RecoveryHero({ data: d }: { data: AppData }) {
               : 'A first guess from last night\'s sleep, your resting heart rate and stress. It gets better once there are a few days of heart-rate variability.'}
           </Note>
         )}
-        <Note>Heart-rate variability counts most, then resting heart rate and sleep. Breathing only matters when it jumps. An estimate from Health Connect data, not a medical measure.</Note>
+        <Note>Heart-rate variability counts most (40%), then resting heart rate and sleep (25% each); breathing counts a little (10%) and only when it rises. A piece that is missing is left out and the rest share its weight. A usual day for you scores about 74. An estimate from Health Connect data, not a medical measure: if you feel worse than the number says, or you have symptoms, go by that and speak to a doctor.</Note>
       </DetailBlock>
     </MotionConfig>
   )
