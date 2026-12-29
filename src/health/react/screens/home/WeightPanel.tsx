@@ -9,6 +9,7 @@ import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
+import { myHeight, setMyHeight, validHeight } from '../../../data/profile'
 import { logWeight, removeWeight, setWeightGoal, validKg, weightEntries, weightGoal, weightPoints, type WeightPoint } from '../../../data/weight'
 import { useVersion } from '../../kit/useVersion'
 
@@ -168,6 +169,9 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
   const [goalDraft, setGoalDraft] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [goalError, setGoalError] = useState('')
+  const [heightDraft, setHeightDraft] = useState<string | null>(null)
+  const [heightError, setHeightError] = useState('')
+  const heightId = useId()
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const goalId = useId()
@@ -231,6 +235,20 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
     setGoalError('')
   }
 
+  const savedHeight = myHeight()
+  const saveHeight = () => {
+    const cm = Number(heightDraft)
+    if (heightDraft !== null && heightDraft.trim() === '') setMyHeight(null)
+    else if (validHeight(cm)) setMyHeight(cm)
+    else {
+      setHeightError('Enter a height between 100 and 250 cm.')
+      return
+    }
+    haptics.success()
+    requestRefresh()
+    setHeightDraft(null)
+    setHeightError('')
+  }
   const recent = [...logged].reverse().slice(0, 5)
   const inputCls = 'h-12 min-w-0 flex-1 rounded-xl border-border-button-default bg-transparent px-3 text-center text-headline-regular tabular-nums text-text-primary shadow-none outline-none select-text focus-visible:ring-2 focus-visible:ring-border-focus-ring'
   const round = 'size-12 shrink-0 rounded-xl border-border-button-default bg-transparent p-0 text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring'
@@ -296,6 +314,31 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
         {error && <p id={`${inputId}-error`} role="alert" className="text-caption-1-regular text-text-error-primary">{error}</p>}
         <Button type="submit" className={cx(ACTION, 'w-full text-primary-foreground')}><span className="text-body-2-medium">{logged.some((entry) => entry.day === day) ? 'Update weight' : 'Log weight'}</span></Button>
       </form>
+
+      <section aria-label="Height" className={cx(PANEL, 'flex flex-col gap-3')}>
+        {heightDraft === null ? (
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-body-semibold text-text-primary">Height</h2>
+              <p className="text-caption-1-regular text-text-secondary">{savedHeight ? `${savedHeight} cm · used for BMI and your coach` : 'Add it for BMI and better coaching.'}</p>
+            </div>
+            <Button variant="outline" onClick={() => { setHeightError(''); setHeightDraft(savedHeight ? String(savedHeight) : '') }}
+              className="min-h-11 rounded-full border-border-button-default bg-transparent px-4 text-caption-1-semibold text-text-primary">{savedHeight ? 'Change' : 'Add height'}</Button>
+          </div>
+        ) : (
+          <form onSubmit={(event) => { event.preventDefault(); saveHeight() }} className="flex flex-col gap-3">
+            <label htmlFor={heightId} className="text-body-semibold text-text-primary">Height, cm</label>
+            <Input id={heightId} inputMode="decimal" autoFocus value={heightDraft} placeholder="e.g. 172"
+              onChange={(event) => { setHeightDraft(event.target.value.replace(',', '.')); setHeightError('') }} className={inputCls} aria-invalid={Boolean(heightError)} />
+            <p className="text-caption-1-regular text-text-secondary">In centimetres (5 ft 8 in is about 173 cm). Leave empty and save to remove it.</p>
+            {heightError && <p role="alert" className="text-caption-1-regular text-text-error-primary">{heightError}</p>}
+            <div className="flex gap-2">
+              <Button type="submit" className={cx(ACTION, 'flex-1 text-primary-foreground')}><span className="text-body-2-medium">Save height</span></Button>
+              <Button variant="ghost" onClick={() => { setHeightDraft(null); setHeightError('') }} className={cx(ACTION, 'px-4 text-text-primary')}>Cancel</Button>
+            </div>
+          </form>
+        )}
+      </section>
 
       {view === 'full' && now && (
         <section aria-label="Weight trend" className="flex flex-col gap-3">

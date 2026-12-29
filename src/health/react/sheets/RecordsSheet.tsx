@@ -154,6 +154,58 @@ function NoteRow({ n, i, edit }: { n: Note; i: number; edit: (n: Note) => void }
   )
 }
 
+/** A saved document as the record the coach reads: its title, date and summary, and the results copied from it. The original file can be opened or deleted here. */
+function RecordRow({ d, onChange }: { d: R.Doc; onChange: () => void }) {
+  const when = d.date ? new Date(`${d.date}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : new Date(d.addedAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+  return (
+    <li className="border-t border-line px-4 py-3 first:border-t-0">
+      <details>
+        <summary className="flex min-h-11 cursor-pointer list-none flex-col justify-center">
+          <b className="text-base font-medium text-ink">{d.title ?? d.name}</b>
+          <small className="text-sm text-ink-2">{`${R.RECORD_KINDS.find(([k]) => k === d.kind)?.[1] ?? 'Document'} · ${when}${d.findings?.length ? ` · ${d.findings.length} results` : ''}`}</small>
+        </summary>
+        {d.summary && <p className="mt-2 text-base text-ink">{d.summary}</p>}
+        {!!d.findings?.length && (
+          <ul aria-label="Results" className="mt-2 grid gap-1 text-sm text-ink">
+            {d.findings.map((f, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span>{f.name}</span>
+                <span className="tabular-nums text-ink-2">{`${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (${f.range})` : ''}${f.flag ? ` · ${f.flag}` : ''}`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 flex gap-2">
+          <Button
+            variant="secondary"
+            className={cn(BTN, 'min-h-11')}
+            onClick={async () => {
+              const blob = await R.documentFile(d.id)
+              if (blob) window.open(URL.createObjectURL(blob), '_blank')
+              else toast('The original file is not on this phone.')
+            }}
+          >
+            Open original
+          </Button>
+          <Button
+            variant="secondary"
+            className={cn(BTN, 'min-h-11')}
+            onClick={() => {
+              haptics.tap()
+              void R.removeDocument(d.id).then(() => {
+                onChange()
+                toast('Record deleted. The coach no longer sees it.')
+              })
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      </details>
+    </li>
+  )
+}
+
 /** A card with a title, how many it holds, and the list or the words that say what to do when it is empty. */
 function Section({ icon, title, count, empty, children }: { icon: IconName; title: string; count: number; empty: string; children: React.ReactNode }) {
   return (
@@ -267,6 +319,15 @@ export default function RecordsSheet({ onClose, props }: SheetViewProps) {
             <HealthIcon name="plus" size={18} />
             Add injury or condition
           </Button>
+
+          <div className="mt-3" />
+          <Section icon="shield" title="Saved records" count={R.documents().length} empty="No documents saved yet. Send a prescription or lab report to your coach and save it: the coach keeps what it says here.">
+            <ul aria-label="Saved records">
+              {[...R.documents()].reverse().map((d) => (
+                <RecordRow key={d.id} d={d} onChange={bump} />
+              ))}
+            </ul>
+          </Section>
 
           <div className="mt-3" />
           <RemindersCard />

@@ -60,12 +60,12 @@ describe('what the coach may ask to remember', () => {
     answering('A slow pace suits that.\n', `${ACTIONS_MARK}\n`, '[{"type":"remember","kind":"goal","text":"Wants to reach 70 kg slowly"}]')
     const r = await chat('vck_test', [], 'I want to reach 70 kg')
     expect(r.reply).toBe('A slow pace suits that.')
-    expect(r.actions).toEqual([{ type: 'remember', kind: 'goal', text: 'Wants to reach 70 kg slowly' }])
+    expect(r.actions).toEqual([{ type: 'remember', kind: 'goal', text: 'Wants to reach 70 kg slowly', date: '' }])
   })
 
   it('drops it when memory is off, and mends an unknown kind', async () => {
     answering(`Ok.\n${ACTIONS_MARK}\n[{"type":"remember","kind":"mood","text":"Likes walks"}]`)
-    expect((await chat('vck_test', [], 'I like walks')).actions).toEqual([{ type: 'remember', kind: 'lifestyle', text: 'Likes walks' }])
+    expect((await chat('vck_test', [], 'I like walks')).actions).toEqual([{ type: 'remember', kind: 'lifestyle', text: 'Likes walks', date: '' }])
     setMemoryOn(false)
     answering(`Ok.\n${ACTIONS_MARK}\n[{"type":"remember","kind":"goal","text":"Likes walks"}]`)
     expect((await chat('vck_test', [], 'I like walks')).actions).toEqual([])

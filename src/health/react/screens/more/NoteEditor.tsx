@@ -17,6 +17,7 @@ export function NoteEditor({ note, onClose, onSaved }: { note?: Partial<Note> & 
   const [title, setTitle] = useState(note?.title ?? '')
   const [region, setRegion] = useState<RegionId | ''>(note?.region ?? '')
   const [since, setSince] = useState(() => dateInput(note?.date ?? new Date().getTime()))
+  const [until, setUntil] = useState(() => (note?.until ? dateInput(note.until) : ''))
   const [extra, setExtra] = useState(note?.notes ?? '')
   const titleBox = useRef<HTMLInputElement>(null)
 
@@ -33,7 +34,7 @@ export function NoteEditor({ note, onClose, onSaved }: { note?: Partial<Note> & 
       titleBox.current?.focus()
       return
     }
-    const base = { kind, title: t, region: (region || null) as RegionId | null, date: since ? new Date(`${since}T12:00`).getTime() : Date.now(), notes: extra.trim() || undefined }
+    const base = { kind, title: t, region: (region || null) as RegionId | null, date: since ? new Date(`${since}T12:00`).getTime() : Date.now(), until: until ? new Date(`${until}T12:00`).getTime() : undefined, ...(until ? { status: 'resolved' as const } : {}), notes: extra.trim() || undefined }
     if (note?.id) R.updateNote(note.id, base)
     else R.addNote({ ...base, status: 'active', source: note?.source ?? 'manual', docId: note?.docId })
     haptics.tap()
@@ -53,7 +54,8 @@ export function NoteEditor({ note, onClose, onSaved }: { note?: Partial<Note> & 
           label="Kind"
           options={[
             ['injury', 'Injury'],
-            ['condition', 'Condition'],
+            ['condition', 'Illness'],
+            ['hospital', 'Hospital'],
           ]}
           value={kind}
           onChange={setKind}
@@ -73,6 +75,9 @@ export function NoteEditor({ note, onClose, onSaved }: { note?: Partial<Note> & 
         </Field>
         <Field id="note-since" label="Since">
           <input id="note-since" type="date" value={since} onChange={(e) => setSince(e.target.value)} className={inputClass} />
+        </Field>
+        <Field id="note-until" label="Until (leave empty if it goes on)">
+          <input id="note-until" type="date" min={since} value={until} onChange={(e) => setUntil(e.target.value)} className={inputClass} />
         </Field>
         <Field id="note-details" label="Details">
           <input id="note-details" type="text" maxLength={200} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Optional details" className={inputClass} />

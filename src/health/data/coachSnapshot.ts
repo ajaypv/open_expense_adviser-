@@ -6,7 +6,7 @@ import { calorieGoal } from './goals';
 import type { AppData } from './health';
 import { recoveryLabel } from './insights';
 import { fmtMinutes } from './metrics';
-import { myAge } from './profile';
+import { myAge, myHeight } from './profile';
 import { STRAIN_WORDS } from './performance';
 import { LEVELS, levelOf } from './stress';
 import { stepGoal } from './walking';
@@ -38,11 +38,11 @@ export function coachSnapshot(d: AppData | null, now = new Date()): { you: Snaps
   const today = startOfDay(now);
   const yesterday = new Date(today.getTime() - DAY);
   const age = myAge();
-  const heightCm = d?.byId.get('height')?.latest?.value;
+  const heightCm = myHeight() ?? d?.byId.get('height')?.latest?.value;
 
   const you: SnapshotTile[] = [
     { id: 'age', label: 'Age', value: age === null ? NONE : String(age), unit: age === null ? undefined : 'years', note: age === null ? 'Add it in Profile' : 'Used for your body age', ask: 'How does my age change what I should aim for?' },
-    { id: 'height', label: 'Height', value: heightCm ? n0(heightCm) : NONE, unit: heightCm ? 'cm' : undefined, note: heightCm ? 'From Health Connect' : 'Not recorded yet', ask: 'What is a healthy weight range for my height?' },
+    { id: 'height', label: 'Height', value: heightCm ? n0(heightCm) : NONE, unit: heightCm ? 'cm' : undefined, note: myHeight() ? 'You added it' : heightCm ? 'From Health Connect' : 'Add it in the Weight page', ask: 'What is a healthy weight range for my height?' },
   ];
 
   const meals = Food.inRange(yesterday.getTime(), today.getTime() - 1);

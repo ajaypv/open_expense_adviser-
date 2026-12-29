@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { BTN, FIELD, INPUT, SOFT_CARD } from '@/lib/look'
 import { cn } from '@/lib/utils'
@@ -100,6 +101,8 @@ function FormCard({
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
+                ) : f.kind === 'area' ? (
+                  <Textarea value={values[f.key]} rows={f.key === 'findingsText' ? 6 : 3} onChange={(e) => set(e.target.value)} className={cn(INPUT, 'h-auto py-2')} />
                 ) : (
                   <Input
                     type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'}

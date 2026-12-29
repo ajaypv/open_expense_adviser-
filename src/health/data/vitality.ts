@@ -1,6 +1,7 @@
 import { dayKey, num } from '../core/util';
 import type { AppData } from './health';
 import { stepGoal } from './walking';
+import { myHeight } from './profile';
 
 /**
  * Two figures for the ball on Home, both worked out on the phone from what Health Connect returns. Neither is a device score or a medical
@@ -82,7 +83,7 @@ export function bodyAge(d: AppData, age: number): BodyAge | null {
   }
 
   const kg = d.byId.get('weight')?.latest?.value;
-  const h = d.byId.get('height')?.latest?.value;
+  const h = myHeight() ?? d.byId.get('height')?.latest?.value;
   if (typeof kg === 'number' && typeof h === 'number' && h > 0) {
     const m = h > 3 ? h / 100 : h;
     const bmi = kg / (m * m);

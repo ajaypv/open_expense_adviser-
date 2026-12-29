@@ -43,3 +43,37 @@ export function setMyAge(years: number | null) {
     /* storage full or blocked */
   }
 }
+
+/** Height in cm, as the person gave it. It takes the place of Health Connect's height, which many phones do not have. */
+const HKEY = 'h2ai.height.v1';
+let height: number | null = null;
+let heightReady = false;
+export const validHeight = (n: number) => Number.isFinite(n) && n >= 100 && n <= 250;
+
+export function myHeight(): number | null {
+  if (!heightReady) {
+    heightReady = true;
+    if (DEMO) height = null;
+    else {
+      try {
+        const n = Number(localStorage.getItem(HKEY));
+        height = validHeight(n) ? n : null;
+      } catch {
+        height = null;
+      }
+    }
+  }
+  return height;
+}
+
+export function setMyHeight(cm: number | null) {
+  myHeight();
+  height = cm !== null && validHeight(cm) ? Math.round(cm * 10) / 10 : null;
+  if (DEMO) return;
+  try {
+    if (height === null) localStorage.removeItem(HKEY);
+    else localStorage.setItem(HKEY, String(height));
+  } catch {
+    /* storage full or blocked */
+  }
+}

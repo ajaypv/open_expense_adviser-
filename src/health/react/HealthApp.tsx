@@ -21,6 +21,7 @@ import { PlaceChip } from '../../ui/PlaceChip'
 import { useHealthSky } from '../../ui/skyPref'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
+import { useKeyboardOpen } from './useKeyboardOpen'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
 // import { TodayButton } from '../../ui/TodaySheet' // switched off for now
@@ -56,6 +57,7 @@ export default function HealthApp({ onReady }: Props) {
 function HealthShell({ onReady }: Props) {
   const health = useHealth()
   const { tab, setTab, openSheet } = useHealthUi()
+  const typing = useKeyboardOpen()
   const main = useRef<HTMLElement>(null)
   const scrollAt = useRef<Partial<Record<TabId, number>>>({})
   const lastTab = useRef<TabId>(tab)
@@ -107,7 +109,7 @@ function HealthShell({ onReady }: Props) {
           {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
           {home ? (
             <div ref={setHomeTabsSlot} className="hidden" />
-          ) : (
+          ) : tab === 'ai' ? null : (
             <div className="mt-3 min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
@@ -153,7 +155,7 @@ function HealthShell({ onReady }: Props) {
 
       {/* No floating "Add or ask" button over the content any more: Scan is beside the bar, the AI tab is where to ask or log, and water, food and
           the check-in are on Home and Next. */}
-      <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />
+      {!typing && <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />}
       <HealthSheetHost />
     </div>
     </ProfileProvider>

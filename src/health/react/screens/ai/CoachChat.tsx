@@ -14,7 +14,7 @@ import { PromptInput, PromptInputActionMenu, PromptInputActionMenuContent, Promp
 import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { PortalRoot } from '@/lib/portal'
-import { CameraIcon, HistoryIcon, InfoIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
+import { CameraIcon, FileTextIcon, HistoryIcon, InfoIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { DEMO, errText } from '../../../core/util'
@@ -39,6 +39,7 @@ import { ChatHistory } from './ChatHistory'
 import { ListenButton } from './ListenButton'
 import { Typing } from './Typing'
 import { MAX_FILE, aiNotice, commitAction } from './chatActions'
+import { useKeyboardOpen } from '../../useKeyboardOpen'
 import { useHealth } from '../../HealthProvider'
 import { useHealthUi } from '../../HealthUi'
 import { clearCoachRequest, useCoachRequest } from '../../../data/coachRequest'
@@ -119,6 +120,7 @@ function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElemen
       added.add([f])
     }
   }
+  const pdf = useRef<HTMLInputElement>(null)
   const open = (input: RefObject<HTMLInputElement | null>) => {
     intent.current = null
     input.current?.click()
@@ -127,7 +129,7 @@ function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElemen
     <>
       <PromptInputActionMenu>
         <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-10 rounded-full bg-surface-2 text-ink hover:bg-surface-2" />
-        <PromptInputActionMenuContent>
+        <PromptInputActionMenuContent side="top" align="start" sideOffset={10} avoidCollisions={false} className="z-[120]">
           <PromptInputActionMenuItem onSelect={() => open(cam)}>
             <CameraIcon aria-hidden="true" className="size-4" />
             Take a photo
@@ -136,11 +138,19 @@ function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElemen
             <ImageIcon aria-hidden="true" className="size-4" />
             Choose a photo
           </PromptInputActionMenuItem>
+          <PromptInputActionMenuItem onSelect={() => open(pdf)}>
+            <FileTextIcon aria-hidden="true" className="size-4" />
+            Choose a PDF
+          </PromptInputActionMenuItem>
         </PromptInputActionMenuContent>
       </PromptInputActionMenu>
       <label className="sr-only">
         <span>Take a photo of a meal</span>
         <input ref={cam} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => take(e.currentTarget)} />
+      </label>
+      <label className="sr-only">
+        <span>Choose a PDF</span>
+        <input ref={pdf} type="file" accept="application/pdf" className="sr-only" onChange={(e) => take(e.currentTarget)} />
       </label>
       <label className="sr-only">
         <span>Choose a photo</span>
@@ -310,6 +320,11 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
       toast('That file is over 10 MB. Try a smaller one or a photo of the page.')
       return
     }
+    if (f.type === 'application/pdf') {
+      // a PDF is read as it is (there is no picture to shrink)
+      void transmit(f, 'doc', null, false, note)
+      return
+    }
     const id = push({ kind: 'choose', file: f, small: null, kinds, preparing: true, note })
     try {
       const small = await photoToJpeg(f)
@@ -406,7 +421,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     if (part) {
       const f = photo.current ?? (await (async () => { const blob = await (await fetch(part.url)).blob(); return new File([blob], part.filename ?? 'photo', { type: part.mediaType || blob.type }) })())
       photo.current = null
-      const kinds: Kind[] = intent.current ? [intent.current] : ['meal', 'doc', 'scan']
+      const kinds: Kind[] = intent.current ? [intent.current] : f.type === 'application/pdf' ? ['doc'] : ['meal', 'doc', 'scan']
       intent.current = null
       setText('')
       await offer(f, kinds, m.text.trim())
@@ -425,9 +440,10 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     : idle
       ? 'flex min-h-[calc(100dvh-14rem)] flex-col gap-6 pb-[4.5rem]'
       : 'flex h-[calc(100dvh-19rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-[20rem] flex-col overflow-hidden'
+  const typing = useKeyboardOpen()
   const composerOuter = !page
     ? 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-4 pt-4'
-    : 'fixed inset-x-0 bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))] z-20 mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-[var(--bg)] from-70% to-transparent px-3 pt-6 md:max-w-2xl'
+    : `fixed inset-x-0 ${typing ? 'bottom-0 pb-2' : 'bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))]'} z-20 mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-[var(--bg)] from-70% to-transparent px-3 pt-6 md:max-w-2xl`
 
   // The round buttons for a new chat and the earlier ones: in the sheet's header, on the page at the top right of the conversation.
   const actionNodes =
@@ -634,10 +650,10 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
           }}
-          accept="image/*"
+          accept="image/*,application/pdf"
           maxFiles={1}
           maxFileSize={MAX_FILE}
-          onError={(e) => toast(e.code === 'max_file_size' ? 'That file is over 10 MB. Try a smaller one or a photo of the page.' : e.code === 'accept' ? 'Add a photo for now.' : 'One file at a time.')}
+          onError={(e) => toast(e.code === 'max_file_size' ? 'That file is over 10 MB. Try a smaller one or a photo of the page.' : e.code === 'accept' ? 'Add a photo or a PDF.' : 'One file at a time.')}
           onSubmit={sent}
         >
           <AddedFiles onCount={setFiles} />

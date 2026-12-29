@@ -16,7 +16,7 @@ import type { AppData } from './health';
 import { computeScores } from './layers';
 import { REGIONS } from './nutrients';
 import type { RegionId } from './nutrients';
-import { activeMedications, activeNotes, dosesOn, intakeFor } from './records';
+import { activeMedications, documents, dosesOn, healthNotes, intakeFor } from './records';
 import { currentWalking, stepGoal } from './walking';
 import { myAge } from './profile';
 import { calorieGoal, macroTargets } from './goals';
@@ -138,8 +138,18 @@ export function summaryContext(d: AppData, exportData: ExportData | null = app.e
     const missed = doses.filter((x) => !intakeFor(x.med.id, x.at) && x.at < now - 3_600_000).length;
     out.push('', '## Medicines and supplements (names only)', `- Tracked: ${activeMedications().map((m) => m.name).join(', ')}. Doses due today ${doses.length}, taken ${taken}, past due and not marked ${missed}.`);
   }
-  const notes = records ? activeNotes() : [];
-  if (notes.length) out.push('', '## Health notes the user added', ...notes.map((n) => `- ${n.kind}: ${n.title}${n.region ? ` (body part: ${n.region})` : ''}${n.date ? `, since ${new Date(n.date).toISOString().slice(0, 10)}` : ''}${n.notes ? `, ${n.notes}` : ''}`));
+  // an ended illness or hospital stay still belongs in the history for two years
+  const notes = records ? healthNotes().filter((n) => n.status === 'active' || Date.now() - (n.until ?? n.date) < 730 * 86_400_000) : [];
+  if (notes.length) out.push('', '## Health notes the user added', ...notes.map((n) => `- ${n.kind}: ${n.title}${n.region ? ` (body part: ${n.region})` : ''}${n.date ? `, since ${new Date(n.date).toISOString().slice(0, 10)}` : ''}${n.until ? `, until ${new Date(n.until).toISOString().slice(0, 10)}` : n.status === 'resolved' ? ', resolved' : ', ongoing'}${n.notes ? `, ${n.notes}` : ''}`));
+
+  const saved = records ? documents().filter((x) => x.title || x.findings?.length).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.addedAt - a.addedAt).slice(0, 8) : [];
+  if (saved.length) {
+    out.push('', '## Medical records the user saved (copied from their documents; do not interpret beyond what they say)');
+    for (const x of saved) {
+      out.push(`- ${x.date ?? new Date(x.addedAt).toISOString().slice(0, 10)} ${x.kind ?? 'record'}: ${x.title ?? x.name}${x.summary ? `. ${x.summary}` : ''}`);
+      if (x.findings?.length) out.push(`  Results: ${x.findings.slice(0, 40).map((f) => `${f.name} ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (range ${f.range})` : ''}${f.flag ? ` ${f.flag}` : ''}`).join('; ')}`);
+    }
+  }
 
   out.push(...aboutMe(d));
 

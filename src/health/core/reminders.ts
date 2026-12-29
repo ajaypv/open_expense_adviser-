@@ -10,6 +10,7 @@ import type { LocalNotificationSchema } from '@capacitor/local-notifications';
 import { reminderMoments } from '../data/dayPlan';
 import * as Food from '../data/food';
 import type { AppData } from '../data/health';
+import { coachMemory, memoryOn } from '../data/coachMemory';
 import { activeMedications, logIntake } from '../data/records';
 import { SOUND_FIELDS, ensureChannel, expandable } from '../../reminders/channel';
 import { requestRefresh } from './events';
@@ -53,6 +54,8 @@ const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.char
 const MEAL_BASE = 2_000_000;
 /** The timed nudges, from the usual day. Below SNOOZE_BASE, so a re-sync replaces them like the others. */
 const COACH_BASE = 2_100_000;
+/** Things the person asked to be reminded of, one notification at 9 am on the day. Below SNOOZE_BASE, so a re-sync replaces them. */
+const MEMORY_BASE = 2_200_000;
 const SNOOZE_BASE = 3_000_000;
 /** The most timed nudges scheduled at once: two days of them is about this many. */
 const COACH_MAX = 24;
@@ -102,6 +105,7 @@ function moreFor(n: LocalNotificationSchema): string | undefined {
   if (kind === 'dose') return 'Taken logs it now. Snooze 15 min asks again in a quarter of an hour. Skip leaves it unlogged for today.';
   if (kind === 'meal') return 'Open the app and take a photo of the plate, or type what you ate. A few words are enough.';
   if (kind === 'water') return 'A glass now keeps the day on track. Log it from Home in one tap.';
+  if (kind === 'reminder') return 'You asked your coach to remind you of this.';
   return 'Tap to open the app.';
 }
 
@@ -174,6 +178,17 @@ export async function syncReminders(data?: AppData | null): Promise<void> {
           });
         });
       }
+    }
+    if (memoryOn()) {
+      const now = Date.now();
+      coachMemory()
+        .filter((m) => m.kind === 'reminder' && m.date)
+        .slice(0, 30)
+        .forEach((m, i) => {
+          const [y, mo, d] = (m.date as string).split('-').map(Number);
+          const when = new Date(y, mo - 1, d, 9, 0).getTime();
+          if (when > now + 60_000) list.push({ id: MEMORY_BASE + i, title: 'Reminder', body: m.text, extra: { kind: 'reminder' }, schedule: { at: new Date(when), allowWhileIdle: true } });
+        });
     }
     if (list.length) {
       await ensureChannel();

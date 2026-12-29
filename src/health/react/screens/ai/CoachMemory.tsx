@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { askPermission, syncReminders } from '../../../core/reminders'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -25,6 +26,7 @@ export function CoachMemory() {
   const [draft, setDraft] = useState('')
   const [kind, setKind] = useState<MemoryKind>('goal')
   const [text, setText] = useState('')
+  const [when, setWhen] = useState('')
 
   return (
     <Card className={CARD}>
@@ -80,6 +82,7 @@ export function CoachMemory() {
                         <p className="text-base text-ink">
                           <span className="mb-0.5 block text-xs font-semibold uppercase tracking-[0.08em] text-ink-2">{kindLabel(m.kind)}</span>
                           {m.text}
+                          {m.date && <span className="mt-0.5 block text-sm text-ink-2">{new Date(`${m.date}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
                         </p>
                         <div className="flex gap-2">
                           <Button
@@ -119,9 +122,12 @@ export function CoachMemory() {
               className="grid gap-2 border-t border-line pt-3"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (addMemory(kind, text)) {
+                if (kind === 'reminder' && !when) return
+                if (addMemory(kind, text, when || undefined)) {
                   haptics.success()
                   setText('')
+                  setWhen('')
+                  if (kind === 'reminder') void askPermission().then(() => syncReminders())
                 }
               }}
             >
@@ -139,8 +145,12 @@ export function CoachMemory() {
                 Something to remember
                 <Input value={text} maxLength={MEMORY_TEXT} onChange={(e) => setText(e.target.value)} placeholder={MEMORY_KINDS.find((k) => k.id === kind)?.hint} className={INPUT} />
               </Label>
+              <Label className="grid gap-1 text-sm text-ink-2">
+                {kind === 'reminder' ? 'Remind me on' : 'Day (optional)'}
+                <Input type="date" value={when} onChange={(e) => setWhen(e.target.value)} className={INPUT} />
+              </Label>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className={BTN} disabled={!text.trim()}>
+                <Button type="submit" className={BTN} disabled={!text.trim() || (kind === 'reminder' && !when)}>
                   Add
                 </Button>
                 {items.length > 0 && (

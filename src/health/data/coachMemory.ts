@@ -6,7 +6,7 @@
  */
 import { DEMO, EMPTY } from '../core/util';
 
-export type MemoryKind = 'goal' | 'lifestyle' | 'preference' | 'health' | 'event';
+export type MemoryKind = 'goal' | 'lifestyle' | 'preference' | 'health' | 'event' | 'reminder';
 
 export const MEMORY_KINDS: { id: MemoryKind; label: string; hint: string }[] = [
   { id: 'goal', label: 'Goal', hint: 'What you want to change' },
@@ -14,6 +14,7 @@ export const MEMORY_KINDS: { id: MemoryKind; label: string; hint: string }[] = [
   { id: 'preference', label: 'Preference', hint: 'Foods you like or avoid, how you like to be coached' },
   { id: 'health', label: 'Health background', hint: 'Injuries, conditions, allergies' },
   { id: 'event', label: 'Coming up', hint: 'A trip, an event, a deadline' },
+  { id: 'reminder', label: 'Reminder', hint: 'Something to remind you of, on a day' },
 ];
 
 export interface MemoryItem {
@@ -21,6 +22,8 @@ export interface MemoryItem {
   kind: MemoryKind;
   text: string;
   at: number;
+  /** "YYYY-MM-DD": when it happened or is due (a fever last week, a check-up on the 3rd). A reminder with a day is notified at 9 am that day. */
+  date?: string;
 }
 
 const KEY = 'h2ai.coach.memory.v1';
@@ -108,23 +111,31 @@ export const hasGoal = () => coachMemory().some((m) => m.kind === 'goal');
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, MEMORY_TEXT);
 
 /** Keeps one line. The same words twice are kept once; past 30 lines the oldest goes. Returns null when there is nothing to keep. */
-export function addMemory(kind: MemoryKind, text: string): MemoryItem | null {
+export const validDay = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+export function addMemory(kind: MemoryKind, text: string, date?: string): MemoryItem | null {
   ensure();
   const t = clean(text);
   if (!t || !isKind(kind)) return null;
   const same = items.find((m) => m.text.toLowerCase() === t.toLowerCase());
-  if (same) return same;
-  const item: MemoryItem = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, text: t, at: Date.now() };
+  if (same) {
+    if (validDay(date) && same.date !== date) {
+      items = items.map((m) => (m.id === same.id ? { ...m, date } : m));
+      save();
+    }
+    return same;
+  }
+  const item: MemoryItem = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, text: t, at: Date.now(), ...(validDay(date) ? { date } : {}) };
   items = [...items, item].slice(-MEMORY_MAX);
   save();
   return item;
 }
 
-export function updateMemory(id: string, text: string) {
+export function updateMemory(id: string, text: string, date?: string) {
   ensure();
   const t = clean(text);
   if (!t) return;
-  items = items.map((m) => (m.id === id ? { ...m, text: t } : m));
+  items = items.map((m) => (m.id === id ? { ...m, text: t, date: validDay(date) ? date : undefined } : m));
   save();
 }
 
@@ -148,7 +159,7 @@ export function memoryLines(): string[] {
   if (!list.length) return [...out, '- Nothing yet. I have not told the coach my goal.'];
   for (const k of MEMORY_KINDS) {
     const mine = list.filter((m) => m.kind === k.id);
-    if (mine.length) out.push(`- ${k.label}: ${mine.map((m) => m.text).join('; ')}.`);
+    if (mine.length) out.push(`- ${k.label}: ${mine.map((m) => (m.date ? `${m.text} (${m.date})` : m.text)).join('; ')}.`);
   }
   return out;
 }

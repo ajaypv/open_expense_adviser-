@@ -35,16 +35,31 @@ export interface Intake {
 
 export interface Note {
   id: string;
-  kind: 'injury' | 'condition';
+  kind: 'injury' | 'condition' | 'hospital';
   region: RegionId | null;
   title: string;
   /** When it started, in ms. */
   date: number;
+  /** When it ended (a hospital stay, a fever that passed), in ms. */
+  until?: number;
   status: 'active' | 'resolved';
   notes?: string;
   source: Source;
   docId?: string;
 }
+
+/** One result copied from a lab report, as printed: the name, the value and unit, the reference range, and a flag only when the report printed one. */
+export interface Finding {
+  name: string;
+  value: string;
+  unit?: string;
+  range?: string;
+  /** "marked" is a result the report singles out (an asterisk, bold) without saying low or high. */
+  flag?: 'low' | 'high' | 'marked';
+}
+
+export type RecordKind = 'lab' | 'prescription' | 'visit' | 'discharge' | 'other';
+export const RECORD_KINDS: [RecordKind, string][] = [['lab', 'Lab report'], ['prescription', 'Prescription'], ['visit', 'Doctor visit'], ['discharge', 'Hospital discharge'], ['other', 'Other']];
 
 export interface Doc {
   id: string;
@@ -53,6 +68,24 @@ export interface Doc {
   addedAt: number;
   /** One or two sentences, written by the AI and checked by the user. */
   summary: string;
+  /** What the document is called, what kind it is, and its own date ("YYYY-MM-DD"): the record the coach keeps in place of the file. */
+  title?: string;
+  kind?: RecordKind;
+  date?: string;
+  /** Lab results and other numbers the document printed, as the user checked them. */
+  findings?: Finding[];
+}
+
+/** The findings as lines the person can read and fix: "Hemoglobin: 13.2 g/dL (13.0-17.0) low". */
+export const findingsToText = (list: Finding[] = []) => list.map((f) => `${f.name}: ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (${f.range})` : ''}${f.flag ? ` ${f.flag}` : ''}`).join('\n');
+export function parseFindings(text: string): Finding[] {
+  const out: Finding[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*([^:]+?)\s*:\s*(\S+)\s*([^()]*?)\s*(?:\(([^)]*)\))?\s*(low|high|marked)?\s*$/i.exec(line);
+    if (!m) continue;
+    out.push({ name: m[1].slice(0, 60), value: m[2].slice(0, 20), ...(m[3].trim() ? { unit: m[3].trim().slice(0, 20) } : {}), ...(m[4]?.trim() ? { range: m[4].trim().slice(0, 30) } : {}), ...(m[5] ? { flag: m[5].toLowerCase() as 'low' | 'high' | 'marked' } : {}) });
+  }
+  return out.slice(0, 80);
 }
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -130,6 +163,19 @@ const open = () =>
     r.onsuccess = () => ok(r.result);
     r.onerror = () => bad(r.error);
   });
+
+export function updateDocument(id: string, patch: Partial<Doc>) {
+  docs = docs.map((d) => (d.id === id ? { ...d, ...patch } : d));
+  save(K.docs, docs);
+}
+export async function removeDocument(id: string) {
+  docs = docs.filter((d) => d.id !== id);
+  save(K.docs, docs);
+  try {
+    const db = await open();
+    db.transaction('files', 'readwrite').objectStore('files').delete(id);
+  } catch { /* the details are gone; a stray file is harmless */ }
+}
 
 export async function addDocument(file: File, summary: string): Promise<Doc> {
   const doc: Doc = { id: uid(), name: file.name || 'Document', mime: file.type, addedAt: Date.now(), summary };

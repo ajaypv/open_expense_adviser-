@@ -16,14 +16,18 @@ import { MEMORY_KINDS, memoryOn } from './coachMemory';
 import { SAFE_REPLY, lowCalorieReply, screenMessage, tooLow } from './coachSafety';
 import { calorieGoal } from './goals';
 import type { MemoryKind } from './coachMemory';
+import { RECORD_KINDS } from './records';
+import type { Finding, RecordKind } from './records';
 
 export type Action =
   | { type: 'log_meal'; name: string; calories: number; protein: number; carbs: number; fat: number; when: string }
   | { type: 'add_medication'; name: string; kind: 'medicine' | 'supplement'; dose: string; times: string[]; notes: string }
   | { type: 'mark_dose_taken'; name: string }
-  | { type: 'add_note'; kind: 'injury' | 'condition'; title: string; region: RegionId | null; since: string; notes: string }
+  | { type: 'add_note'; kind: 'injury' | 'condition' | 'hospital'; title: string; region: RegionId | null; since: string; until: string; notes: string }
   /** Something lasting the person told the coach (a goal, a routine, a preference): kept in the coach's memory once they tap Save. */
-  | { type: 'remember'; kind: MemoryKind; text: string };
+  | { type: 'remember'; kind: MemoryKind; text: string; date: string }
+  /** What a medical document says, kept as a record (the file itself is kept too): its title, kind, date, a summary and the results it printed. */
+  | { type: 'add_record'; title: string; kind: RecordKind; date: string; summary: string; findings: Finding[] };
 
 export interface Reply {
   reply: string;
@@ -49,7 +53,7 @@ const ACTION_TYPES = `Action is one of:
 {"type":"log_meal","name":string,"calories":number,"protein_g":number,"carbs_g":number,"fat_g":number,"when":"HH:MM or empty"}  (estimate for the portion described)
 {"type":"add_medication","name":string,"kind":"medicine"|"supplement","dose":string,"times":["HH:MM"],"notes":string}  (times only if the user gave them)
 {"type":"mark_dose_taken","name":string}  (the user says they took a medicine or supplement they already have)
-{"type":"add_note","kind":"injury"|"condition","title":string,"region":one of [${REGION_IDS.join(', ')}] or "","since":"YYYY-MM-DD or empty","notes":string}  (region: the closest body part group, for example an ankle sprain is "bones")`;
+{"type":"add_note","kind":"injury"|"condition"|"hospital","title":string,"region":one of [${REGION_IDS.join(', ')}] or "","since":"YYYY-MM-DD or empty","until":"YYYY-MM-DD or empty","notes":string}  (region: the closest body part group, for example an ankle sprain is "bones"; "hospital" is a stay in hospital or a procedure, with "since" the day they were admitted and "until" the day they left; "until" is also the day a fever or illness ended, empty while it goes on; work dates out from today's date when the user says "last week" or "on Monday")`;
 
 const COACH_INTRO = 'You are the personal health coach inside this app: direct, calm and honest, like a real coach who wants the person to reach their goal, not like a customer-service assistant. You are a coach, not a doctor. You know the person through their own logs, below.';
 
@@ -88,9 +92,9 @@ const coachStyle = (memory: boolean) => `How you coach (these come first when th
 /** The chat's answer is written as markdown for the person, so it can be shown while it is still being written; what to record follows after this line. */
 export const ACTIONS_MARK = '@@ACTIONS@@';
 
-const REMEMBER_TYPE = '{"type":"remember","kind":"goal"|"lifestyle"|"preference"|"health"|"event","text":string}  (a lasting fact the user told you, about them, under 15 words)';
+const REMEMBER_TYPE = '{"type":"remember","kind":"goal"|"lifestyle"|"preference"|"health"|"event"|"reminder","text":string,"date":"YYYY-MM-DD or empty"}  (a lasting fact the user told you, about them, under 15 words; "date" is when it happened or is due, worked out from today\'s date; when they say "remember this" or "remind me", use kind "reminder" with the day they gave, and ask for the day if they gave none)';
 
-const chatFormat = (memory: boolean) => `Write the reply as markdown text for the user, with nothing before it. Only when there is something to record, finish with a line containing exactly ${ACTIONS_MARK} and, after it, a JSON array of actions, even for one action (for example [{"type":"log_meal",...}]), with no code fence and nothing after the array. With nothing to record, do not write that line at all. Nothing is saved until the user checks it, so never say a meal or medicine "has been logged"; say it is an estimate (or ready) for them to check and save.
+const chatFormat = (memory: boolean) => `Today is ${new Date().toISOString().slice(0, 10)}. Write the reply as markdown text for the user, with nothing before it. Only when there is something to record, finish with a line containing exactly ${ACTIONS_MARK} and, after it, a JSON array of actions, even for one action (for example [{"type":"log_meal",...}]), with no code fence and nothing after the array. With nothing to record, do not write that line at all. Nothing is saved until the user checks it, so never say a meal or medicine "has been logged"; say it is an estimate (or ready) for them to check and save.
 ${ACTION_TYPES}${memory ? `\n${REMEMBER_TYPE}` : ''}
 Questions and coaching have no actions${memory ? ', except remember' : ''}, except a meal the user says they ate (log_meal): answer from the user's data when it is given, or else from general knowledge, as the coach.`;
 
@@ -99,7 +103,7 @@ ${ACTION_TYPES}
 Use an empty actions array for questions, and answer them briefly in "reply" from the user's data when it is given, or else from general knowledge, without advice.`;
 
 const DOC_RULES = `The attached file is a medical document (a prescription, a lab or doctor's report, or a medicine label). Read it and record only what it clearly states.
-Return the same JSON shape: "reply" is a one or two sentence plain summary of what the document is, and "actions" lists every medicine or supplement (add_medication, with dose and times as written) and every condition or injury (add_note) it mentions. Do not interpret results or add advice.`;
+Return the same JSON shape: "reply" is a one or two sentence plain summary of what the document is, and "actions" lists every medicine or supplement (add_medication, with dose and times as written) and every condition or injury (add_note) it mentions, then ONE add_record action for the document itself: {"type":"add_record","title":string,"kind":"lab"|"prescription"|"visit"|"discharge"|"other","date":"YYYY-MM-DD of the document or empty","summary":"two or three plain sentences of what it says","findings":[{"name":string,"value":string,"unit":string,"range":"the reference range as printed or empty","flag":"low"|"high"|"marked"|""}]}. In "findings" copy every result printed (every test in a lab report, with its value, unit and printed range); set "flag" to "low" or "high" only when the report itself says so (L, H, low, high), and to "marked" when it singles the result out (an asterisk or bold value) without saying which; never decide it yourself from the range. Never calculate, interpret or add advice.`;
 
 const num = (v: unknown) => { const x = typeof v === 'string' ? parseFloat(v) : (v as number); return Number.isFinite(x) ? Math.max(0, Math.round(x * 10) / 10) : 0; };
 const str = (v: unknown, max = 120) => String(v ?? '').trim().slice(0, max);
@@ -124,10 +128,13 @@ function cleanActions(list: unknown): Action[] {
         if (str(x.name)) actions.push({ type: 'mark_dose_taken', name: str(x.name, 80) });
         break;
       case 'add_note':
-        if (str(x.title)) actions.push({ type: 'add_note', kind: x.kind === 'condition' ? 'condition' : 'injury', title: str(x.title, 80), region: REGION_IDS.includes(x.region) ? x.region : null, since: /^\d{4}-\d{2}-\d{2}$/.test(String(x.since)) ? String(x.since) : '', notes: str(x.notes, 200) });
+        if (str(x.title)) actions.push({ type: 'add_note', kind: x.kind === 'condition' ? 'condition' : x.kind === 'hospital' ? 'hospital' : 'injury', title: str(x.title, 80), region: REGION_IDS.includes(x.region) ? x.region : null, since: /^\d{4}-\d{2}-\d{2}$/.test(String(x.since)) ? String(x.since) : '', until: /^\d{4}-\d{2}-\d{2}$/.test(String(x.until)) ? String(x.until) : '', notes: str(x.notes, 200) });
+        break;
+      case 'add_record':
+        if (str(x.title)) actions.push({ type: 'add_record', title: str(x.title, 80), kind: RECORD_KINDS.some(([k]) => k === x.kind) ? x.kind : 'other', date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', summary: str(x.summary, 400), findings: (Array.isArray(x.findings) ? x.findings : []).slice(0, 80).flatMap((f: any) => (str(f?.name, 60) && str(f?.value, 20) ? [{ name: str(f.name, 60), value: str(f.value, 20), ...(str(f.unit, 20) ? { unit: str(f.unit, 20) } : {}), ...(str(f.range, 30) ? { range: str(f.range, 30) } : {}), ...(f.flag === 'low' || f.flag === 'high' || f.flag === 'marked' ? { flag: f.flag } : {}) }] : [])) });
         break;
       case 'remember':
-        if (memoryOn() && str(x.text)) actions.push({ type: 'remember', kind: MEMORY_KINDS.some((k) => k.id === x.kind) ? x.kind : 'lifestyle', text: str(x.text, 160) });
+        if (memoryOn() && str(x.text)) actions.push({ type: 'remember', kind: MEMORY_KINDS.some((k) => k.id === x.kind) ? x.kind : 'lifestyle', text: str(x.text, 160), date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '' });
         break;
     }
   }
@@ -166,7 +173,7 @@ export function liveReply(soFar: string): string {
   return out.trimEnd();
 }
 
-const ACTION_WORDS = 'log_meal|add_medication|mark_dose_taken|add_note|remember';
+const ACTION_WORDS = 'log_meal|add_medication|mark_dose_taken|add_note|remember|add_record';
 const STRAY_TYPED = new RegExp(`(?:\`\`\`(?:json)?\\s*)?\\[?\\s*\\{\\s*"type"\\s*:\\s*"(?:${ACTION_WORDS})"`);
 const STRAY_NAMED = new RegExp(`\\b(?:${ACTION_WORDS})\\s*\\{`);
 const NAMED_FIELDS = new RegExp(`^(${ACTION_WORDS})\\s*(\\{[\\s\\S]*\\})`);
@@ -277,7 +284,7 @@ function demoAnswer(text: string): Reply {
     return { reply: 'I would be glad to help with that.\n\nWhat would you most like to change about your health right now, and why does it matter to you?', actions: [] };
   }
   if (/\b(want to|trying to|my goal is)\b.*\b(lose|gain|reach|get to|sleep|run|walk)\b/.test(t)) {
-    return { reply: 'That is a clear goal, and a slow pace suits it. Your weight is already drifting down in your log.\n\nWould a small step for this week help, like a 20 minute walk after dinner?', actions: [{ type: 'remember', kind: 'goal', text: text.replace(/^i\s+/i, '').replace(/^want to/i, 'Wants to').slice(0, 100) }] };
+    return { reply: 'That is a clear goal, and a slow pace suits it. Your weight is already drifting down in your log.\n\nWould a small step for this week help, like a 20 minute walk after dinner?', actions: [{ type: 'remember', kind: 'goal', date: '', text: text.replace(/^i\s+/i, '').replace(/^want to/i, 'Wants to').slice(0, 100) }] };
   }
   if (/\b(plan my day|next today|do next)\b/.test(t)) {
     return { reply: 'Here is a simple rest of the day, built from your plan:\n\n- **Now:** a glass of water, you are behind on it\n- **Lunch:** add a protein food, like eggs or dal\n- **Evening:** a 20 minute walk takes you to your step goal\n\nWhich of these feels easiest to start with?', actions: [] };
@@ -289,7 +296,7 @@ function demoAnswer(text: string): Reply {
     return { reply: 'A quiet day so far, with good sleep behind it.\n\n- **Movement:** about 1,300 steps, around 15% of your 8,000 goal\n- **Sleep:** 7 h 13 min last night, score 94 out of 100\n- **Food:** two meals logged, about 780 kcal\n\nThis is sample data. With your key, the answer comes from your real data.', actions: [] };
   }
   if (/sprain|injur|hurt|pain|knee|ankle|shoulder|back/.test(t)) {
-    return { reply: 'I can note that on your body.', actions: [{ type: 'add_note', kind: 'injury', title: text.slice(0, 60), region: 'bones', since: new Date().toISOString().slice(0, 10), notes: '' }] };
+    return { reply: 'I can note that on your body.', actions: [{ type: 'add_note', kind: 'injury', title: text.slice(0, 60), region: 'bones', since: new Date().toISOString().slice(0, 10), until: '', notes: '' }] };
   }
   if (/took|taken|had my/.test(t) && activeMedications().length) return { reply: 'Marked as taken.', actions: [{ type: 'mark_dose_taken', name: activeMedications()[0].name }] };
   if (/mg|vitamin|tablet|take|supplement|medicine/.test(t)) {
@@ -308,7 +315,8 @@ async function demoDocument(): Promise<Reply> {
     actions: [
       { type: 'add_medication', name: 'Metformin', kind: 'medicine', dose: '500 mg', times: ['08:00', '20:00'], notes: 'After meals' },
       { type: 'add_medication', name: 'Vitamin D3', kind: 'supplement', dose: '1000 IU', times: ['09:00'], notes: '' },
-      { type: 'add_note', kind: 'condition', title: 'Type 2 diabetes', region: 'glands', since: '', notes: '' },
+      { type: 'add_note', kind: 'condition', title: 'Type 2 diabetes', region: 'glands', since: '', until: '', notes: '' },
+      { type: 'add_record', title: 'Prescription', kind: 'prescription', date: new Date().toISOString().slice(0, 10), summary: 'A prescription with Metformin and Vitamin D3 for type 2 diabetes.', findings: [] },
     ],
   };
 }
