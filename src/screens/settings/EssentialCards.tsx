@@ -5,6 +5,7 @@ import { backUpNow } from '../../data/backupNow'
 import { describeAge, getLastBackup } from '../../data/backupState'
 import { readStatus } from '../../autolog/native'
 import { isNativeApp } from '../../native/platform'
+import { PlayUpdate, updateType, type PlayUpdateInfo, type PlayUpdateState } from '../../native/playUpdate'
 import type { Backup, ImportSummary } from '../../data/importBackup'
 import type { UpdateCheck } from '../../pwa/checkForUpdate'
 import { APP_VERSION } from '../../pwa/version'
@@ -173,6 +174,72 @@ function useInstalledBuild(): string | null {
   return text
 }
 
+/**
+ * Google Play updates inside the app. It asks Play whether a newer version is out; a normal one downloads in the background and finishes when the
+ * person restarts, one marked high priority in Play takes the screen until it is done. An install that did not come from Play cannot do this, and says so.
+ */
+function PlayUpdateSection() {
+  const [info, setInfo] = useState<PlayUpdateInfo | 'checking' | null>(null)
+  const [state, setState] = useState<PlayUpdateState | null>(null)
+  const [asked, setAsked] = useState(false)
+
+  const check = async () => {
+    setInfo('checking')
+    try {
+      setInfo(await PlayUpdate.check())
+    } catch {
+      setInfo({ available: false, error: 'Play could not check.' })
+    }
+  }
+  useEffect(() => {
+    void check()
+    let handle: { remove: () => Promise<void> } | undefined
+    void PlayUpdate.addListener('state', setState).then((h) => { handle = h })
+    return () => { void handle?.remove() }
+  }, [])
+
+  const ready = state?.status === 'downloaded' || (typeof info === 'object' && info?.status === 'downloaded')
+  const downloading = state?.status === 'downloading' || state?.status === 'pending'
+  const pct = state?.total ? Math.floor(((state.downloaded ?? 0) / state.total) * 100) : 0
+
+  const start = async (i: PlayUpdateInfo) => {
+    setAsked(true)
+    try {
+      const r = await PlayUpdate.start({ type: updateType(i) })
+      if (r.result === 'cancelled') setAsked(false)
+      if (r.result === 'failed' || r.result === 'unavailable') { setAsked(false); void check() }
+    } catch {
+      setAsked(false)
+    }
+  }
+
+  let text = 'Checking Google Play…'
+  let action: React.ReactNode = null
+  if (info !== 'checking' && info) {
+    if (ready) {
+      text = 'The update has downloaded. Restart the app to finish it.'
+      action = <button type="button" onClick={() => void PlayUpdate.complete()} className="mt-3 min-h-12 w-full rounded-full bg-btn font-semibold text-btn-ink">Restart to update</button>
+    } else if (downloading) {
+      text = `Downloading the update… ${pct}%. You can keep using the app.`
+    } else if (info.error) {
+      text = 'Updates from Google Play are available when the app is installed from Google Play. This copy was installed another way, so install a newer download over it.'
+    } else if (info.available) {
+      text = `A new version is on Google Play${asked ? '. Follow the steps on the screen.' : '. It downloads in the background and your data stays on this phone.'}`
+      action = <button type="button" disabled={asked} onClick={() => void start(info)} className="mt-3 min-h-12 w-full rounded-full bg-btn font-semibold text-btn-ink disabled:opacity-50">Update now</button>
+    } else {
+      text = 'You’re on the latest version.'
+      action = <button type="button" onClick={() => void check()} className="mt-3 min-h-12 w-full rounded-full bg-surface-2 font-medium">Check for updates</button>
+    }
+  }
+  return (
+    <>
+      <p role="status" aria-live="polite" className="mt-3 text-sm text-ink-2">{text}</p>
+      {downloading && <div role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-btn" style={{ width: `${Math.max(2, pct)}%` }} /></div>}
+      {action}
+    </>
+  )
+}
+
 /** The running version, whether there is a newer one, and the button that gets it. What's new is one small link away. */
 export function UpdateCard({ updateReady, onApplyUpdate, onCheckUpdate, onShowWhatsNew }: UpdateProps) {
   const [update, setUpdate] = useState<UpdateCheck | 'idle' | 'checking'>('idle')
@@ -184,12 +251,12 @@ export function UpdateCard({ updateReady, onApplyUpdate, onCheckUpdate, onShowWh
     setUpdate(await onCheckUpdate())
   }
 
-  // The Android app is updated by installing a newer app, not from inside the page, so there is nothing to check here.
+  // The Android app is updated through Google Play from inside the app (an install from elsewhere is told to install a newer download).
   if (isNativeApp()) {
     return (
       <section aria-label="App update" className={`${card} p-4`}>
         <CardHead icon="arrowUp" title="App update" detail={installed ? `Installed: ${installed}` : `Version ${APP_VERSION}`} />
-        <p className="mt-3 text-sm text-ink-2">A new version of this app arrives as a new download. Install it over this one and your data stays on this phone.</p>
+        <PlayUpdateSection />
         <button type="button" onClick={onShowWhatsNew} className="mt-1 min-h-11 w-full rounded-full text-sm font-medium underline underline-offset-2">
           What’s new in this version
         </button>

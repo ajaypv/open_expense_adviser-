@@ -36,6 +36,8 @@ import { handleNativeBack } from './native/back'
 import { useWidgetLaunch } from './widget/useWidgetLaunch'
 import { useWidgetSnapshot } from './widget/useWidgetSnapshot'
 import { usePwa } from './pwa/usePwa'
+import { isNativeApp } from './native/platform'
+import { PlayUpdate, updateType } from './native/playUpdate'
 import { APP_VERSION } from './pwa/version'
 import { useReminders } from './reminders/useReminders'
 import { Activity } from './screens/Activity'
@@ -149,6 +151,17 @@ function Shell({ onReady }: StartupProps) {
   useWidgetSnapshot(ledger)
   const theme = useTheme()
   const toast = useToast()
+  // In the Android app from Google Play: once a day, say quietly when a newer version is out, with a button that starts it.
+  useEffect(() => {
+    if (!isNativeApp()) return
+    const day = new Date().toDateString()
+    if (localStorage.getItem('app.updateNudge') === day) return
+    void PlayUpdate.check().then((i) => {
+      if (!i.available) return
+      localStorage.setItem('app.updateNudge', day)
+      toast({ message: 'A new version is on Google Play.', actionLabel: 'Update', onAction: () => void PlayUpdate.start({ type: updateType(i) }), holdMs: 8000, icon: 'arrowUp' })
+    }).catch(() => {})
+  }, [toast])
   useDisplay() // the suggestion row shows amounts, so redraw when display settings change
 
   const today = useToday()
