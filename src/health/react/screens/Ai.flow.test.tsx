@@ -151,6 +151,21 @@ describe('The Coach page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('sheet:records')
   })
 
+  it('previews a report from Records without sending it or clearing the draft', async () => {
+    const user = userEvent.setup()
+    render(<HealthUiProvider chatInCoachTab><AiScreen /><Probe open="chat" props={{ start: 'doc' }} /></HealthUiProvider>)
+    const picker = screen.getByLabelText('Choose a report')
+    const choose = vi.spyOn(picker, 'click')
+    await waitFor(() => expect(choose).toHaveBeenCalledOnce())
+    expect(picker).toHaveAttribute('accept', 'image/*,application/pdf')
+    const box = screen.getByRole('textbox', { name: 'Message' })
+    await user.type(box, 'My draft')
+    await user.upload(picker, new File(['sample'], 'report.pdf', { type: 'application/pdf' }))
+    expect(screen.getByRole('button', { name: 'Earlier chats' })).toBeDisabled()
+    expect(screen.queryByRole('log')).toBeNull()
+    expect(box).toHaveValue('My draft')
+  })
+
   it('says a key is in use once one is saved', () => {
     localStorage.setItem('h2ai.gemini.key', 'k')
     mount()

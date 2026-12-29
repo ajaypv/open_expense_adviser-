@@ -112,7 +112,7 @@ function SendButton({ thinking, text, round }: { thinking: boolean; text: string
  */
 type Picker = RefObject<HTMLInputElement | null>
 
-function PhotoMenu({ cam, gal, pdf, open, onFile }: { cam: Picker; gal: Picker; pdf: Picker; open: (input: Picker) => void; onFile: (file: File) => void }) {
+function PhotoMenu({ cam, gal, pdf, report, open, onFile }: { cam: Picker; gal: Picker; pdf: Picker; report: Picker; open: (input: Picker) => void; onFile: (file: File) => void }) {
   const added = usePromptInputAttachments()
   const take = (input: HTMLInputElement) => {
     const f = input.files?.[0]
@@ -149,6 +149,7 @@ function PhotoMenu({ cam, gal, pdf, open, onFile }: { cam: Picker; gal: Picker; 
         <span>Choose a PDF</span>
         <input ref={pdf} type="file" accept="application/pdf" className="sr-only" onChange={(e) => take(e.currentTarget)} />
       </label>
+      <input ref={report} type="file" hidden aria-label="Choose a report" accept="image/*,application/pdf" onChange={(e) => take(e.currentTarget)} />
       <label className="sr-only">
         <span>Choose a photo</span>
         <input ref={gal} type="file" accept="image/*" className="sr-only" onChange={(e) => take(e.currentTarget)} />
@@ -207,6 +208,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   const cam = useRef<HTMLInputElement>(null)
   const gal = useRef<HTMLInputElement>(null)
   const pdf = useRef<HTMLInputElement>(null)
+  const report = useRef<HTMLInputElement>(null)
   /** What the sheet was opened for (a meal photo, or a report), so that photo is not asked about again. Empty when it came from the menu. */
   const intent = useRef<Kind | null>(null)
   /** The photo added to the message (kept as it was picked, so Send does not have to read it back from the attachment). */
@@ -402,21 +404,21 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     }
   }
 
-  const askOnOpen = useEffectEvent((prompt: string) => { void ask(prompt) })
+  const startRequest = useEffectEvent((what: NonNullable<CoachChatProps['start']>, prompt: string) => {
+    if (what === 'type') {
+      if (prompt) void ask(prompt)
+      else box.current?.focus()
+      return
+    }
+    if (files) return toast('Remove the attachment before adding another file.')
+    intent.current = what
+    const picker = what === 'meal' ? cam : what === 'doc' ? report : gal
+    picker.current?.click()
+  })
   useEffect(() => {
     if (page) return
     const t = window.setTimeout(
-      () => {
-        if (start === 'meal') {
-          intent.current = 'meal'
-          cam.current?.click()
-        } else if (start === 'doc' || start === 'scan') {
-          intent.current = start
-          gal.current?.click()
-        }
-        else if (question) askOnOpen(question)
-        else box.current?.focus()
-      },
+      () => startRequest(start, question),
       start === 'type' && !question ? 350 : 0,
     )
     return () => window.clearTimeout(t)
@@ -509,17 +511,9 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     const { start: what, question: q } = request
     window.setTimeout(() => {
       clearCoachRequest()
-      if (what === 'meal') {
-        intent.current = 'meal'
-        cam.current?.click()
-      } else if (what === 'doc' || what === 'scan') {
-        intent.current = what
-        gal.current?.click()
-      } else if (q) void ask(q)
-      else box.current?.focus()
+      startRequest(what, q)
     }, 0)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request])
+  }, [page, request])
 
   return (
     <PortalRoot.Provider value={root}>
@@ -708,7 +702,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           </PromptInputBody>
           <PromptInputFooter className={pill ? 'contents' : undefined}>
             <PromptInputTools className={pill ? 'order-first ps-2' : undefined}>
-              <PhotoMenu cam={cam} gal={gal} pdf={pdf} open={pickFile} onFile={(file) => { photo.current = file }} />
+              <PhotoMenu cam={cam} gal={gal} pdf={pdf} report={report} open={pickFile} onFile={(file) => { photo.current = file }} />
               {open && (
                 <>
                   <ModelPick />

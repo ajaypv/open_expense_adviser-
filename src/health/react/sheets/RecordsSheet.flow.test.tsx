@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setNotifier } from '../../core/notify'
 import * as R from '../../data/records'
+import { HealthUiProvider } from '../HealthUi'
+import { Probe } from '../food/testing'
 import RecordsSheet from './RecordsSheet'
 
 vi.mock('../HealthProvider', () => ({ useHealth: () => ({ data: null, version: 0, days: 1 }) }))
@@ -23,14 +25,14 @@ afterEach(() => {
 
 function mount(props: Record<string, unknown> = {}) {
   const onClose = vi.fn()
-  render(<RecordsSheet onClose={onClose} props={props} />)
+  render(<HealthUiProvider><RecordsSheet onClose={onClose} props={props} /><Probe /></HealthUiProvider>)
   return onClose
 }
 
 const addMed = (over: Partial<Omit<R.Medication, 'id' | 'addedAt'>> = {}) =>
   R.addMedication({ name: 'Vitamin D', kind: 'supplement', dose: '1000 IU', times: [], source: 'manual', ...over })
 
-describe('Medicines and notes', () => {
+describe('Health records', () => {
   it('shows a lab trend when saved reports contain matching dated results', () => {
     vi.stubGlobal('IntersectionObserver', class {
       observe() {}
@@ -46,16 +48,44 @@ describe('Medicines and notes', () => {
     expect(trend).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(trend)
     expect(trend).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('For tracking only, not a medical interpretation. Discuss results with your clinician.')).toBeInTheDocument()
+    expect(screen.getByText('Discuss results with your clinician.')).toBeInTheDocument()
   })
 
-  it('says what to do when nothing is added yet', () => {
+  it('leads with useful actions instead of empty lists and sends report selection to Coach', () => {
     mount()
-    expect(screen.getByRole('heading', { name: 'Medicines and notes' })).toBeInTheDocument()
-    expect(screen.getByText('Nothing added yet. Add what you take to track doses and get reminders.')).toBeInTheDocument()
-    expect(screen.getByText('Nothing noted. Notes mark the affected part on your body.')).toBeInTheDocument()
-    // Reminders only work in the Android app: the card says so in a browser.
-    expect(screen.getByText('Reminders work in the Android app. In a browser they are not available.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Health records' })).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete all records' })).toBeNull()
+    expect(screen.getByText(/reminders are available in the Android app/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Add a report/ }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:chat start:doc')
+  })
+
+  it('finds an older report by test name and confirms deletion of just that report', async () => {
+    const user = userEvent.setup()
+    for (const name of ['First', 'Second', 'Third', 'Fourth']) {
+      const doc = await R.addDocument(new File(['sample'], `${name}.pdf`), 'Annual review')
+      if (name === 'First') R.updateDocument(doc.id, { findings: [{ name: 'Ferritin', value: '18', unit: 'ng/mL', range: '20-150' }] })
+    }
+    mount()
+    expect(screen.queryByText('First.pdf')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Show all 4 reports' }))
+    expect(screen.getByText('First.pdf')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show fewer reports' }))
+    const search = screen.getByRole('searchbox', { name: 'Search reports' })
+    await user.type(search, 'ferritin')
+    expect(screen.queryByText('Fourth.pdf')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /First.pdf/ }))
+    expect(screen.getByRole('list', { name: 'Results' })).toHaveTextContent(/18 ng\/mL.*below the range/)
+    await user.click(screen.getByRole('button', { name: 'Delete report' }))
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(R.documents()).toHaveLength(4)
+    await user.click(screen.getByRole('button', { name: 'Delete report' }))
+    await user.click(screen.getByRole('button', { name: 'Delete report' }))
+    expect(await screen.findByText('No matching reports.')).toBeInTheDocument()
+    await user.clear(search)
+    expect(R.documents().map((doc) => doc.name)).toEqual(['Second.pdf', 'Third.pdf', 'Fourth.pdf'])
+    expect(screen.getByText('Fourth.pdf')).toBeInTheDocument()
   })
 
   it('adds a medicine with a reminder time, and lists it with its dose and time', async () => {
@@ -112,7 +142,7 @@ describe('Medicines and notes', () => {
   it('adds an injury to a part of the body, and marks it resolved', async () => {
     const user = userEvent.setup()
     mount()
-    await user.click(screen.getByRole('button', { name: 'Add injury or condition' }))
+    await user.click(screen.getByRole('button', { name: /Add health note/ }))
     await user.type(screen.getByLabelText('Title'), 'Sprained ankle')
     await user.selectOptions(screen.getByLabelText('Body part'), 'Bones')
     await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -130,21 +160,15 @@ describe('Medicines and notes', () => {
 
   it('asks before deleting everything, and then deletes it', async () => {
     const user = userEvent.setup()
-    mount()
-    await user.click(screen.getByRole('button', { name: 'Delete all medicines, notes and documents' }))
-    expect(toasts).toContain('Nothing to delete.')
-
     addMed()
     R.addNote({ kind: 'condition', title: 'Asthma', region: 'lungs', date: 0, status: 'active', source: 'manual' })
-    // Seen again from the top: a fresh page, since the lists were read when it opened.
-    document.body.replaceChildren()
     mount()
-    await user.click(screen.getByRole('button', { name: 'Delete all medicines, notes and documents' }))
+    await user.click(screen.getByRole('button', { name: 'Delete all records' }))
     expect(screen.getByText(/This cannot be undone/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Keep' }))
     expect(R.medications()).toHaveLength(1)
-    await user.click(screen.getByRole('button', { name: 'Delete all medicines, notes and documents' }))
-    await user.click(screen.getByRole('button', { name: 'Delete everything' }))
+    await user.click(screen.getByRole('button', { name: 'Delete all records' }))
+    await user.click(screen.getByRole('button', { name: 'Delete all records' }))
     expect(R.medications()).toHaveLength(0)
     expect(R.healthNotes()).toHaveLength(0)
     expect(toasts).toContain('Deleted.')

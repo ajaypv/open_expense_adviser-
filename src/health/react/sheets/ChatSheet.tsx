@@ -1,7 +1,7 @@
 /**
  * The coach as a sheet. The conversation itself is CoachChat (screens/ai/CoachChat.tsx), which also fills the Coach page; in the app every "talk to the
  * coach" goes to that page (see HealthUi.tsx), so this is the same conversation drawn in a sheet, kept for anything that still opens it that way.
- * Opened with `openSheet('chat', { start, question })`, where `start` is 'type' (the default), 'meal' (open the camera) or 'doc' (choose a photo), and
+ * Opened with `openSheet('chat', { start, question })`, where `start` is 'type' (the default), 'meal' (open the camera) or 'doc' (choose a photo or PDF), and
  * `question` is sent straight away.
  */
 import { useState, type ReactNode } from 'react'
