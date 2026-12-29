@@ -84,6 +84,26 @@ class JournalBuilderTest {
         assertEquals(100 * minute, sleep.end)
     }
 
+    @Test fun aNightBrokenByWakingForAnHourIsOneNight() {
+        val entries = JournalBuilder.build(listOf(
+            record("first", "sleep", 0, 244),
+            record("second", "sleep", 300, 360),
+        ))
+        val sleep = entries.single()
+        assertEquals(0L, sleep.start)
+        assertEquals(360 * minute, sleep.end)
+        // the hour awake in between is not sleep
+        assertEquals(304.0, sleep.value!!, 0.001)
+    }
+
+    @Test fun aSleepMoreThanTwoHoursLaterIsNotPartOfTheNight() {
+        val entries = JournalBuilder.build(listOf(
+            record("night", "sleep", 0, 420),
+            record("nap", "sleep", 600, 660),
+        ))
+        assertEquals(2, entries.size)
+    }
+
     @Test fun sameTimeWeightUsesLatestWriteAndRetainsBothSources() {
         val entries = JournalBuilder.build(listOf(
             record("old", "weight", 0, 0, 70.0),

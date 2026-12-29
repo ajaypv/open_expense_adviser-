@@ -7,6 +7,7 @@ import { AccessNote, Note, Section } from '../kit'
 import { useHealth } from '../HealthProvider'
 import { ScreenFrame } from './sections/ScreenFrame'
 import { NightDetail } from './sleep/NightDetail'
+import { EveningCard } from '../kit/EveningCard'
 import { SleepHero } from './performance/Heroes'
 
 export default function SleepScreen() {
@@ -36,6 +37,7 @@ export default function SleepScreen() {
         <div className="col-span-2">
           <NightDetail sessions={d.sleep} />
         </div>
+        <EveningCard data={d} />
       </Section>
     </ScreenFrame>
   )

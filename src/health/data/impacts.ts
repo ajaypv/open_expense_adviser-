@@ -4,7 +4,7 @@
  * three days on each side and a difference big enough to matter before it is shown.
  */
 import { dayKey } from '../core/util';
-import { HABITS, readLog } from './checkin';
+import { GOOD_HABITS, HABITS, readLog } from './checkin';
 import type { AppData } from './health';
 import { currentWalking, stepGoal } from './walking';
 import { WATER_GOAL, waterOn } from './water';
@@ -51,7 +51,7 @@ export function impacts(d: AppData): Impact[] {
   const goal = stepGoal();
 
   const habits: { key: string; label: string; did: (boolean | null)[] }[] = [
-    ...HABITS.map((h) => ({ key: h.key, label: h.label, did: days.map((k) => log[k]?.[h.key] ?? null) })),
+    ...[...HABITS, ...GOOD_HABITS].map((h) => ({ key: h.key, label: h.label, did: days.map((k) => log[k]?.[h.key] ?? null) })),
     { key: 'steps', label: 'Reaching your step goal', did: days.map((k) => { const s = steps.get(k); return s === null || s === undefined ? null : s >= goal; }) },
     { key: 'water', label: 'Reaching your water goal', did: days.map((k) => { const ml = waterOn(parse(k)); return ml > 0 ? ml >= WATER_GOAL : null; }) },
   ];

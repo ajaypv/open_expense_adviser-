@@ -11,6 +11,7 @@ import type { Spo2Data } from './spo2';
 import { readStress } from './stress';
 import type { StressData } from './stress';
 import type { MetricResult, SleepSession } from './types';
+import { mergeNights } from './sleepMerge';
 
 export const Health = (DEMO ? demoHealth : NativeHealth) as typeof NativeHealth;
 export const READ_TYPES: HealthDataType[] = [...METRICS.map((m) => m.id), 'sleep', 'workouts'];
@@ -92,7 +93,8 @@ export const isNap = (s: Pick<SleepSession, 'start' | 'asleepMinutes'>) => {
 
 async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
   const { samples } = await Health.readSamples({ dataType: 'sleep', startDate: iso(from), endDate: iso(to), limit: 100, ascending: false });
-  return [...samples].sort(newest).map((s) => {
+  // Pieces of one night (woken in the middle) are put together first, so a night is one session everywhere, and only then is a nap told apart.
+  const sessions: SleepSession[] = [...samples].sort(newest).map((s) => {
     const stages: Record<string, number> = {};
     for (const st of (s.stages ?? []) as SleepStage[]) stages[st.stage] = (stages[st.stage] ?? 0) + st.durationMinutes;
     const asleep = s.hasStageData
@@ -103,7 +105,8 @@ async function readSleep(from: Date, to: Date): Promise<SleepSession[]> {
       .filter((x) => Number.isFinite(x.start) && Number.isFinite(x.end) && x.end > x.start)
       .sort((a, b) => a.start - b.start);
     return { start: s.startDate, end: s.endDate, totalMinutes: s.value, asleepMinutes: asleep, stages, ...(segments.length ? { segments } : {}), source: s.sourceName };
-  }).filter((s) => !isNap(s));
+  });
+  return mergeNights(sessions).sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).filter((s) => !isNap(s));
 }
 
 async function readWorkouts(from: Date, to: Date): Promise<Workout[]> {

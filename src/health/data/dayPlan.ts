@@ -7,6 +7,7 @@
  * The same moments, for the day ahead, are what the timed reminders are set to (`reminderMoments`), so what the page says and what the phone
  * says are one thing. Plain suggestions from the figures, not advice.
  */
+import { WIND_DOWN_MIN } from './bedtime';
 import { DAY, startOfDay } from '../core/util';
 import { HABITS, answersOn } from './checkin';
 import * as Food from './food';
@@ -248,7 +249,7 @@ export function reminderMoments(d: AppData | null, now = Date.now()): Moment[] {
   const need = d ? sleepNeed(d) : null;
   const bed = need && need.bedtime !== null ? at(need.bedtime) + (need.bedtime < 12 * 60 ? DAY : 0) : null;
   out.push({ id: 'next-checkin', kind: 'checkin', at: bed !== null ? Math.min(at(21 * 60), bed - 90 * 60_000) : at(21 * 60), title: 'Daily check-in', body: BODY.checkin });
-  if (bed !== null && need) out.push({ id: 'next-bed', kind: 'bed', at: bed - 30 * 60_000, title: `Wind down, bed by ${clock(need.bedtime!)}`, body: BODY.bed });
+  if (bed !== null && need) out.push({ id: 'next-bed', kind: 'bed', at: bed - WIND_DOWN_MIN * 60_000, title: `Wind down, bed by ${clock(need.bedtime!)}`, body: BODY.bed });
   return out.sort((a, b) => a.at - b.at);
 }
 

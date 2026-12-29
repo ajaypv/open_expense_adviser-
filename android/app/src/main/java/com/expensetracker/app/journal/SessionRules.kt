@@ -8,7 +8,10 @@ object SessionRules {
     const val RUN_CADENCE = 130
     // The live StepTracker rejects cadence above this too.
     const val MAX_CADENCE = 220
-    const val SLEEP_GAP = 30 * MINUTE
+    /** Waking in the night (a drink of water, the toilet, a child) splits one night into several records: stretches up to this far apart are one night. */
+    const val SLEEP_GAP = 2 * 60 * MINUTE
+    /** A night is never longer than this, so a nap that follows a short morning is not pulled into it. */
+    const val MAX_NIGHT = 14 * 60 * MINUTE
 }
 
 data class Stage(val stage: String, val start: Long, val end: Long)
@@ -138,7 +141,7 @@ object JournalBuilder {
         val groups = mutableListOf<MutableList<SourceRecord>>()
         for (sleep in sleeps) {
             val last = groups.lastOrNull()
-            if (last != null && sleep.start <= last.maxOf { it.end } + SessionRules.SLEEP_GAP) last += sleep
+            if (last != null && sleep.start <= last.maxOf { it.end } + SessionRules.SLEEP_GAP && maxOf(sleep.end, last.maxOf { it.end }) - last.minOf { it.start } <= SessionRules.MAX_NIGHT) last += sleep
             else groups += mutableListOf(sleep)
         }
         for (group in groups) {
@@ -150,7 +153,8 @@ object JournalBuilder {
             val boundaries = group.flatMap { listOf(it.start, it.end) + it.segments.flatMap { s -> listOf(s.start, s.end) } }
                 .distinct().sorted()
             val segments = boundaries.zipWithNext().mapNotNull { (a, b) ->
-                val owner = preferred.firstOrNull { it.start <= a && it.end >= b } ?: return@mapNotNull null
+                // Between two records of one night the person was awake: drawn as awake, never counted as sleep.
+                val owner = preferred.firstOrNull { it.start <= a && it.end >= b } ?: return@mapNotNull Stage("awake", a, b)
                 val stage = owner.segments.firstOrNull { it.start <= a && it.end >= b }?.stage ?: "sleeping"
                 Stage(stage, a, b)
             }

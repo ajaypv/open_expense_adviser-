@@ -4,13 +4,38 @@
  */
 import { DAY, DEMO, dayKey } from '../core/util';
 
-export type Habit = 'caffeine' | 'alcohol' | 'lateMeal';
+export type AvoidHabit = 'caffeine' | 'alcohol' | 'lateMeal';
+export type Habit = AvoidHabit | 'morningLight' | 'screensOff' | 'windDown';
 
-export const HABITS: { key: Habit; ask: string; label: string }[] = [
+export const HABITS: { key: AvoidHabit; ask: string; label: string }[] = [
   { key: 'caffeine', ask: 'Caffeine after 2 PM?', label: 'Caffeine late in the day' },
   { key: 'alcohol', ask: 'Alcohol today?', label: 'Alcohol' },
   { key: 'lateMeal', ask: 'Ate within 3 hours of bed?', label: 'A late meal' },
 ];
+
+/** Habits to do rather than avoid, asked on the Sleep page (a yes is the good answer). Kept with the others, so Impacts compares them too. */
+export const GOOD_HABITS: { key: Exclude<Habit, AvoidHabit>; ask: string; label: string }[] = [
+  { key: 'morningLight', ask: '10 minutes of daylight within an hour of waking?', label: 'Morning light' },
+  { key: 'screensOff', ask: 'Screens off an hour before bed?', label: 'Screens off before bed' },
+  { key: 'windDown', ask: 'A wind-down (reading, breathing, a walk)?', label: 'A wind-down routine' },
+];
+
+/** Whether an answer is the good one: no to the habits to avoid, yes to the habits to do. */
+export const isGoodAnswer = (key: Habit, yes: boolean) => (GOOD_HABITS.some((h) => h.key === key) ? yes : !yes);
+
+export interface StarDay { day: string; /** Habits answered with the good answer. */ good: number; asked: number }
+
+/** The last 7 days (oldest first, ending today) with how many of the six habits were answered well, out of those answered. */
+export function weekStars(today: Date = new Date()): StarDay[] {
+  const log = readLog();
+  const all = [...HABITS, ...GOOD_HABITS];
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = dayKey(new Date(today.getTime() - (6 - i) * DAY));
+    const a = log[day] ?? {};
+    const answered = all.filter((h) => a[h.key] !== undefined);
+    return { day, good: answered.filter((h) => isGoodAnswer(h.key, a[h.key] as boolean)).length, asked: answered.length };
+  });
+}
 
 type Answers = Partial<Record<Habit, boolean>>;
 type Log = Record<string, Answers>;
