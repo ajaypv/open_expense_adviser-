@@ -6,11 +6,11 @@
  * as a tiny store with a hook. The Overview or Timeline choice is kept on the phone, as the old app did (`h2ai.home.view`).
  */
 import { useSyncExternalStore } from 'react'
-import { DAY, dayKey, prefersReducedMotion, startOfDay } from '../../../core/util'
+import { DAY, prefersReducedMotion, startOfDay } from '../../../core/util'
 import * as Food from '../../../data/food'
 import type { AppData } from '../../../data/health'
 import type { RegionId } from '../../../data/nutrients'
-import { currentWalking } from '../../../data/walking'
+import { currentWalking, stepsOn as dailySteps } from '../../../data/walking'
 import { bodyUi } from '../../body/bodyState'
 
 // ---------- the day and the page ----------
@@ -98,16 +98,8 @@ export function streak(today = new Date()): number {
   return n
 }
 
-/** Recorded daily steps, including the live total today. Missing days stay null, not an implicit zero. */
 export function stepsOn(d: AppData, day: Date, today = new Date()): number | null {
-  const key = dayKey(day)
-  const metric = d.byId.get('steps')
-  const recorded = currentWalking()?.days.find((x) => dayKey(x.date) === key)?.steps
-    ?? metric?.daily?.find((x) => x.date === key)?.value ?? null
-  if (key === dayKey(today) && metric?.today !== undefined && (metric.today > 0 || recorded !== null)) {
-    return Math.max(metric.today, recorded ?? 0)
-  }
-  return recorded
+  return dailySteps(d, day, today, currentWalking())
 }
 
 /** Picks a part of the body and brings the body card into view (a chip in the AI summary was tapped). */

@@ -4,6 +4,7 @@
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { cx } from '@/utils/cx'
 import { handleNativeBack } from '../../native/back'
 import { useBackClose } from '../../ui/backStack'
 import { ScreenSkeleton } from '../../ui/ScreenSkeleton'
@@ -120,15 +121,24 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
     <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
-        className="relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]"
+        className={cx('relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] ps-[max(1.25rem,env(safe-area-inset-left))] pe-[max(1.25rem,env(safe-area-inset-right))]',
+          tab === 'ai' && typing ? 'pb-2' : home || tab === 'ai' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]')}
       >
         <HealthSky />
         <header className="pt-3">
-          {/* The top row is the same as Money's: the round profile button (Health's settings are inside it) and the Money / Health switch. */}
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
             {tab === 'profile' ? <ProfileBack /> : <ProfileButton />}
+            {home && health.data && (
+              <RefreshButton
+                className="ai-scope me-auto min-h-11 border-transparent px-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-default"
+                aria-label="Refresh health data" aria-description={health.message} title={health.message}
+                labels={{ refresh: DEMO ? 'Demo' : health.data.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), refreshing: 'Syncing' }}
+                sound={sounds.enabled()} onRefresh={health.refresh}
+              />
+            )}
             <ModeSwitch />
           </div>
+          {home && ready && health.status === 'error' && <p role="alert" className="mt-2 text-body-2-regular text-text-error-primary">{health.message}</p>}
           {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
           {home ? (
             <div ref={setHomeTabsSlot} className="hidden" />
@@ -167,13 +177,6 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
           </div>
         )}
 
-        {/* Home has no line under a title, so its refresh sits at the end of the page, beside when it was last read. */}
-        {ready && tab === 'today' && (
-          <div className="mt-6 flex items-center justify-between gap-3">
-            <p className="min-w-0 truncate text-sm text-ink-2">{health.message || 'Health'}</p>
-            <RefreshChip />
-          </div>
-        )}
       </main>
 
       {/* No floating "Add or ask" button over the content any more: Scan is beside the bar, the AI tab is where to ask or log, and water, food and

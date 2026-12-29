@@ -7,6 +7,8 @@ import { dayKey } from '../../core/util'
 import { addMemory, clearMemory, coachMemory, memoryOn, setMemoryOn } from '../../data/coachMemory'
 import { logWeight, removeWeight, setWeightGoal, weightEntries } from '../../data/weight'
 import { ctxHidden } from '../../data/aiContext'
+import { addScan, resetScansForTest } from '../../data/bodyScan'
+import { myAge, myHeight, setMyAge, setMyHeight } from '../../data/profile'
 import type { AppData } from '../../data/health'
 import { Probe, fakeGemini } from '../food/testing'
 import { HealthUiProvider, useHealthUi } from '../HealthUi'
@@ -30,33 +32,136 @@ describe('The Coach page', () => {
   beforeEach(() => {
     localStorage.clear()
     clearMemory()
+    resetScansForTest()
+    setMyAge(null)
+    setMyHeight(null)
     for (const e of [...weightEntries()]) removeWeight(e.day)
     setWeightGoal(null)
   })
 
-  it('says what the assistant does and whether a key is saved', () => {
-    mount()
-    expect(screen.queryByRole('heading', { name: 'A coach that knows your day.' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Add your AI key in Profile/)).toBeInTheDocument()
-    // The page is the conversation: no button to "talk to the coach", the box is there, with the person's details above it.
-    expect(screen.queryByRole('button', { name: 'Talk to your coach' })).not.toBeInTheDocument()
+  it('offers setup once and keeps readings available on demand without a key', async () => {
+    const user = mount()
+    expect(screen.getByLabelText('AI Gateway or Gemini API key')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Ask your coach' })).toBeNull()
     expect(screen.getByLabelText('Message')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Age: / })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Steps so far: / })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Photo of a meal/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: /Remember things about me/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Age: / })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Daily readings' }))
+    expect(await screen.findByRole('button', { name: /^Steps so far: / })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back to Coach' }))
+    expect(await screen.findByRole('button', { name: 'Daily readings' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Body & profile' }))
+    expect(await screen.findByRole('button', { name: /^Age: / })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Steps so far: / })).toBeNull()
+  })
+
+  it('keeps daily logging actions separate from questions and returns to setup without a key', async () => {
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Daily readings' }))
+    await user.click(await screen.findByRole('button', { name: 'Start walk' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:walk')
+    await user.click(screen.getByRole('button', { name: 'Log water' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:water')
+    await user.click(screen.getByRole('button', { name: 'Log meal' }))
+    expect(screen.getByLabelText('Message')).toHaveValue('I had ')
+    await user.click(screen.getByRole('button', { name: 'Set up Coach' }))
+    expect(await screen.findByLabelText('AI Gateway or Gemini API key')).toBeInTheDocument()
+    expect(screen.queryByRole('log')).toBeNull()
+  })
+
+  it('reviews the day only after a tap and keeps a separate message draft', async () => {
+    localStorage.setItem('h2ai.gemini.key', 'k')
+    const gemini = fakeGemini([JSON.stringify({ reply: 'Here is your daily review.', actions: [] })])
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Daily readings' }))
+    await user.type(screen.getByLabelText('Message'), 'A separate note')
+    expect(gemini.sent).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Review my day' }))
+    expect(await screen.findByText('Here is your daily review.')).toBeInTheDocument()
+    expect(JSON.stringify(gemini.sent[0].body)).toContain('Review my day so far')
+    expect(screen.getByLabelText('Message')).toHaveValue('A separate note')
+  })
+
+  it('edits profile details together and keeps both unchanged on invalid input', async () => {
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Body & profile' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit profile' }))
+    await user.type(screen.getByLabelText('Age (years)'), '36')
+    const height = screen.getByLabelText('Height (cm)')
+    await user.type(height, '80')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('100 and 250 cm')
+    expect(myAge()).toBeNull()
+    expect(myHeight()).toBeNull()
+    await user.clear(height)
+    await user.type(height, '173.5')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('button', { name: /^Height: 173.5 cm/ })).toBeInTheDocument()
+    expect(myAge()).toBe(36)
+    expect(myHeight()).toBe(173.5)
+    expect(screen.queryByRole('log')).toBeNull()
+  })
+
+  it('shows signed scale changes, distinguishes missing comparisons, and opens a trend without asking AI', async () => {
+    addScan({ day: '2026-01-01', source: 'typed', values: { bodyFat: 24.5, muscleMass: 52 } })
+    addScan({ day: '2026-01-08', source: 'typed', values: { bodyFat: 23, muscleMass: 52, bmi: 24 } })
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Body & profile' }))
+    const fat = await screen.findByRole('button', { name: /^Body fat: .*Down 1.5 percentage points/ })
+    expect(fat).toHaveTextContent('-1.5')
+    expect(screen.getByRole('button', { name: /^BMI: .*No comparison/ })).toHaveTextContent('–')
+    expect(screen.getByRole('button', { name: /^Muscle mass: .*No change/ })).toBeInTheDocument()
+    await user.click(fat)
+    const trend = await screen.findByRole('dialog', { name: 'Body fat' })
+    expect(within(trend).getByRole('img', { name: /from 24.50 to 23.00/ })).toBeInTheDocument()
+    await user.click(within(trend).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('log')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'All scans' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:scan')
+  })
+
+  it('offers manual entry without a scan or AI key', async () => {
+    const user = mount()
+    await user.click(screen.getByRole('button', { name: 'Body & profile' }))
+    expect(await screen.findByText(/Add your first scale report/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Type it in' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:scan start:manual')
+  })
+
+  it('starts a meal draft without sending or overwriting existing text', async () => {
+    localStorage.setItem('h2ai.gemini.key', 'k')
+    const user = mount()
+    const log = screen.getByRole('button', { name: 'Log meal' })
+    await user.click(log)
+    const box = screen.getByRole('textbox', { name: 'Message' })
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('I had ')
+    await user.type(box, 'oats')
+    await user.click(log)
+    expect(box).toHaveValue('I had oats')
+    expect(screen.queryByRole('log')).toBeNull()
+  })
+
+  it('opens the PDF chooser without sending and links directly to records', async () => {
+    const user = mount()
+    const choose = vi.spyOn(screen.getByLabelText('Choose a PDF', { selector: 'input' }), 'click')
+    await user.click(screen.getByRole('button', { name: 'Add PDF' }))
+    expect(choose).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('log')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Records' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('sheet:records')
   })
 
   it('says a key is in use once one is saved', () => {
     localStorage.setItem('h2ai.gemini.key', 'k')
     mount()
-    expect(screen.getByText(/Using your Gemini key for chat and meal photos/)).toBeInTheDocument()
+    expect(screen.getByText('Gemini')).toBeInTheDocument()
+    expect(screen.queryByLabelText('AI Gateway or Gemini API key')).toBeNull()
   })
 
   it('says an AI Gateway key is in use, and does not say the summary needs a Gemini key (it goes through the gateway too)', () => {
     localStorage.setItem('h2ai.gateway.key', 'vck_test')
     mount()
-    expect(screen.getByText(/Chat and meal photos use your Vercel AI Gateway key/)).toBeInTheDocument()
+    expect(screen.getByText('AI Gateway')).toBeInTheDocument()
     expect(screen.queryByText(/this summary needs a Gemini key/)).not.toBeInTheDocument()
   })
 
@@ -66,14 +171,15 @@ describe('The Coach page', () => {
     const user = mount()
     await user.click(screen.getByRole('button', { name: 'Coach settings in Profile' }))
     expect(screen.getByTestId('where')).toHaveTextContent('tab:profile')
-    await user.click(screen.getByRole('button', { name: 'Plan my day' }))
+    const prompts = within(screen.getByRole('region', { name: 'Ask your coach' }))
+    await user.click(prompts.getByRole('button', { name: /Plan my day|What should I do next today/ }))
     expect(await screen.findByText('A plan for your day.')).toBeInTheDocument()
     expect(screen.getByRole('log', { name: 'Conversation' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Age: / })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument()
-    // A new chat brings the tiles back.
     await user.click(screen.getByRole('button', { name: 'New chat' }))
-    expect(await screen.findByRole('button', { name: /^Age: / })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Ask your coach' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Body & profile' })).toBeInTheDocument()
   })
 
   it('takes what another screen asks of the coach: a question from Food or Home is answered here', async () => {
@@ -167,12 +273,13 @@ describe('The Coach page', () => {
     await user.click(screen.getByRole('button', { name: 'Day review and plans' }))
     expect(screen.getByRole('button', { name: 'Summarise my day' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Your data controls' }))
-    expect(screen.getByText('The AI can see all of these when you ask it to summarise or chat.')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: /Journal activity totals/ })).not.toBeChecked()
+    expect(screen.getByText('Hidden from the AI: journal activity totals.')).toBeInTheDocument()
     await user.click(screen.getByRole('switch', { name: /Food and water/ }))
     await user.click(screen.getByRole('switch', { name: /Sleep/ }))
-    expect(screen.getByText('Hidden from the AI: sleep, food and water.')).toBeInTheDocument()
-    expect(ctxHidden().map((c) => c.key).sort()).toEqual(['food', 'sleep'])
+    expect(screen.getByText('Hidden from the AI: sleep, food and water, journal activity totals.')).toBeInTheDocument()
+    expect(ctxHidden().map((c) => c.key).sort()).toEqual(['food', 'journal', 'sleep'])
     await user.click(screen.getByRole('switch', { name: /Sleep/ }))
-    expect(screen.getByText('Hidden from the AI: food and water.')).toBeInTheDocument()
+    expect(screen.getByText('Hidden from the AI: food and water, journal activity totals.')).toBeInTheDocument()
   })
 })

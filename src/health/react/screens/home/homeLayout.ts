@@ -8,12 +8,12 @@ import { useSyncExternalStore } from 'react'
 export type HomeKey = 'rings' | 'quick' | 'week' | 'vitality' | 'pager' | 'weight' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
-  { key: 'rings', label: 'Today', sub: 'Sleep, recovery and strain dials, yesterday\'s diet balance and today\'s food-log count, and your step streak' },
-  { key: 'quick', label: 'My day', sub: 'Your recorded sleep and workouts, activity review and walk tracker' },
-  { key: 'week', label: 'This week', sub: 'Your daily average, how it compares with last week, and a bar for each day' },
-  { key: 'vitality', label: 'Body age and AI score', sub: 'Your overall score by the AI, and an estimate of your body age' },
-  { key: 'pager', label: 'Food and water', sub: 'Calories, protein, carbs and fat, and a glass of water' },
-  { key: 'weight', label: 'Weight', sub: 'Log your weight, and see the progress to a goal' },
+  { key: 'rings', label: 'Today', sub: 'Daily scores and vitals' },
+  { key: 'pager', label: 'Food and water', sub: 'Quick logging and daily goals' },
+  { key: 'quick', label: 'My day', sub: 'Workouts and walk tracker' },
+  { key: 'weight', label: 'Weight', sub: 'Latest weight and history' },
+  { key: 'week', label: 'Weekly trends', sub: 'Steps, heart and breathing' },
+  { key: 'vitality', label: 'Score & body age', sub: 'Estimates and fitness tests' },
   { key: 'body', label: '3D body', sub: 'The body explorer in your dashboard, with a thumbnail beside the tabs' },
 ]
 
@@ -27,12 +27,11 @@ export interface HomeLayout {
 const ALL = HOME_PARTS.map((p) => p.key)
 const isKey = (k: unknown): k is HomeKey => ALL.includes(k as HomeKey)
 
-/** What is saved, repaired: unknown names dropped, and any section added since then put at the end. */
+/** Preserve saved positions, inserting new sections after their default predecessor. */
 export function readLayout(): HomeLayout {
   try {
     const o = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY) ?? 'null') as Partial<HomeLayout> | null
     const order = (o?.order ?? []).filter(isKey).filter((k, i, a) => a.indexOf(k) === i)
-    // A section added since the layout was saved goes right after the one before it in the list (the end, if that one is not there either).
     for (const [i, k] of ALL.entries()) {
       if (order.includes(k)) continue
       const prev = i ? order.indexOf(ALL[i - 1]) : -1

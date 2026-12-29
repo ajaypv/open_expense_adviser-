@@ -1,0 +1,62 @@
+.coach-profile {
+  background-image: linear-gradient(120deg, color-mix(in srgb, var(--h-body) 14%, transparent), transparent);
+}
+
+.coach-prompt {
+  background-image:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--h-sleep) 16%, transparent), transparent 65%),
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--h-body) 12%, transparent), transparent 70%);
+}
+
+.coach-spark {
+  color: var(--h-sleep);
+}
+
+.coach-composer [data-slot='input-group'] {
+  border-color: var(--ring);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+@keyframes coach-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes coach-detail {
+  from { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes coach-parent {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+
+@keyframes coach-spark {
+  from { transform: scale(0.8) rotate(-25deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-welcome, .coach-shortcuts, .coach-links, .coach-history, .coach-message {
+    animation: coach-arrive 220ms ease-out backwards;
+  }
+
+  .coach-shortcuts { animation-delay: 45ms; }
+  .coach-links { animation-delay: 90ms; }
+  .coach-spark { animation: coach-spark 420ms ease-out; }
+
+  ::view-transition-new(.coach-forward) { animation: coach-detail 240ms ease-out both; }
+  ::view-transition-old(.coach-forward) { animation: coach-parent 160ms ease-in reverse both; }
+  ::view-transition-new(.coach-back) { animation: coach-parent 200ms ease-out both; }
+  ::view-transition-old(.coach-back) { animation: coach-detail 180ms ease-in reverse both; }
+}
+
+:root:is(:active-view-transition-type(coach-forward), :active-view-transition-type(coach-back))::view-transition-group(tab) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:is(:active-view-transition-type(coach-forward), :active-view-transition-type(coach-back))::view-transition-group(*),
+  :root:is(:active-view-transition-type(coach-forward), :active-view-transition-type(coach-back))::view-transition-old(*),
+  :root:is(:active-view-transition-type(coach-forward), :active-view-transition-type(coach-back))::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

@@ -86,7 +86,7 @@ export function updateFood(id: string, patch: Partial<Omit<FoodEntry, 'id'>>) {
   if (updated) foodChanged({ action: 'updated', id, at: updated.at });
 }
 
-export const inRange = (from: number, to: number) => foodEntries().filter((e) => e.at >= from && e.at <= to);
+export const inRange = (from: number, to = Date.now()) => foodEntries().filter((e) => e.at >= from && e.at <= to);
 
 const sum = (list: FoodEntry[], k: 'kcal' | 'protein' | 'carbs' | 'fat') => list.reduce((a, e) => a + e[k], 0);
 export const totalsOf = (list: FoodEntry[]) => ({ kcal: sum(list, 'kcal'), protein: sum(list, 'protein'), carbs: sum(list, 'carbs'), fat: sum(list, 'fat') });

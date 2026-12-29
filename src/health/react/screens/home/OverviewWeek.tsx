@@ -43,11 +43,10 @@ export function OverviewWeek({ data }: { data: AppData }) {
     { id: 'breathing', title: 'Respiratory rate', unit: 'br/min', icon: RiLungsLine, values: trends?.breathing.slice(-7) ?? [] },
   ].filter((trend) => trend.values.some((value) => value !== null))
 
-  if (avg === null && histories.length === 0) return null
+  if (avg === null && histories.length === 0) return <p className="px-3 text-body-2-regular text-text-secondary">No steps or heart and breathing history this week.</p>
 
   return (
-    <section aria-label="This week" className="mt-8 flex flex-col gap-3">
-      <h2 className="text-title-3-semibold text-text-primary">My dashboard</h2>
+    <section aria-label="This week" className="flex flex-col gap-3">
       {avg !== null && (
         <Card className="health-reference-card gap-0 rounded-3xl border border-border-button-default p-4">
           <Button variant="ghost" onClick={() => setStepsOpen(true)} className="mb-3 min-h-11 w-full justify-between px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">

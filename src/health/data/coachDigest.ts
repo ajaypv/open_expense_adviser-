@@ -270,7 +270,7 @@ export interface Signal {
 export function coachSignals(d: AppData, now = Date.now(), facts?: Facts): Signal[] {
   const f = facts ?? coachFacts(d, now);
   const out: Signal[] = [];
-  if (f.plan?.missed.length) out.push({ id: 'plan', text: `${plural(f.plan.missed.length, 'thing')} on today's plan went by: ${f.plan.missed.slice(0, 2).join(', ')}`, ask: 'What should I do next today?' });
+  if (f.plan?.missed.length) out.push({ id: 'plan', text: `${f.plan.done} of ${f.plan.total} tasks done today`, ask: 'What should I do next today?' });
   if (f.food && f.food.days >= MIN_FOOD_DAYS && f.food.protein < f.food.proteinTarget * 0.8) {
     out.push({ id: 'protein', text: `Protein is averaging ${r0(f.food.protein)} g, under your ${r0(f.food.proteinTarget)} g target`, ask: 'How can I get more protein in?' });
   }

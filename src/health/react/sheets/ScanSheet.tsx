@@ -244,12 +244,14 @@ function ScanForm({ initial, photo, onSave, onCancel, heading }: { initial: Scan
   )
 }
 
-export default function ScanSheet({ onClose }: SheetViewProps) {
+export default function ScanSheet({ onClose, props }: SheetViewProps) {
   useScans()
   const all = scans()
   const [picked, setPicked] = useState<string | null>(null)
   const shown = (picked && all.find((s) => s.id === picked)) || latestScan()
-  const [draft, setDraft] = useState<{ reading: ScanReading; photo?: string; source: BodyScan['source'] } | null>(null)
+  const [draft, setDraft] = useState<{ reading: ScanReading; photo?: string; source: BodyScan['source'] } | null>(
+    props.start === 'manual' ? { reading: { values: {}, labels: {} }, source: 'typed' } : null,
+  )
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [needKey, setNeedKey] = useState(false)

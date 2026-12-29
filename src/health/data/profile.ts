@@ -50,6 +50,11 @@ let height: number | null = null;
 let heightReady = false;
 export const validHeight = (n: number) => Number.isFinite(n) && n >= 100 && n <= 250;
 
+export function connectedHeightCm(value?: number): number | null {
+  if (value == null || !Number.isFinite(value) || value <= 0) return null;
+  return value > 3 ? value : value * 100;
+}
+
 export function myHeight(): number | null {
   if (!heightReady) {
     heightReady = true;

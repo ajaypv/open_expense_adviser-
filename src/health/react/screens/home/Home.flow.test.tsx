@@ -12,17 +12,13 @@ import { addWater } from '../../../data/water'
 import { HealthUiProvider, useHealthUi } from '../../HealthUi'
 import Home from '../Home'
 import { homeUi } from './homeData'
-import { resetLayout } from './homeLayout'
+import { resetLayout, saveLayout } from './homeLayout'
 import { StreakChip } from './StreakChip'
 
 const h = vi.hoisted(() => ({ data: null as unknown, setDays: vi.fn(), celebrate: vi.fn(() => true) }))
 vi.mock('../../HealthProvider', () => ({
-  useHealth: () => ({ data: h.data, version: 0, days: 1, setDays: h.setDays, message: 'Updated 9:41 am' }),
+  useHealth: () => ({ data: h.data, status: h.data ? 'ready' : 'syncing', version: 0, days: 1, setDays: h.setDays, message: 'Updated 9:41 am' }),
 }))
-vi.mock('../../body/BodyPreview', async () => {
-  const { createElement } = await import('react')
-  return { BodyPreview: ({ onOpen }: { onOpen: () => void }) => createElement('button', { type: 'button', onClick: onOpen }, 'Open the body full size') }
-})
 vi.mock('../../body/celebrate', () => ({ celebrate: h.celebrate }))
 
 const walk = vi.hoisted(() => ({ current: null as Walking | null }))
@@ -63,7 +59,7 @@ function makeData(over: Partial<AppData> = {}): AppData {
 
 function Probe() {
   const { tab, sheet } = useHealthUi()
-  return <p data-testid="probe">{`${tab}|${sheet ? sheet.id : ''}`}</p>
+  return <p data-testid="probe" data-props={JSON.stringify(sheet?.props)}>{`${tab}|${sheet ? sheet.id : ''}`}</p>
 }
 // The streak is in the shell's header on Home, not in the Home screen: it is drawn here beside it, as the shell does.
 const mount = (over: Partial<AppData> = {}) => {
@@ -77,7 +73,7 @@ const mount = (over: Partial<AppData> = {}) => {
   )
 }
 const probe = () => screen.getByTestId('probe').textContent
-const meal = (daysAgo: number, name: string, kcal = 400) => Food.addFood({ at: startOfDay(now).getTime() - daysAgo * DAY + 12 * 3_600_000, name, kcal, protein: 20, carbs: 40, fat: 10, source: 'photo' })
+const meal = (daysAgo: number, name: string, kcal = 400) => Food.addFood({ at: daysAgo ? Date.parse(at(12, daysAgo)) : now.getTime(), name, kcal, protein: 20, carbs: 40, fat: 10, source: 'photo' })
 
 beforeEach(() => {
   // jsdom has no IntersectionObserver, and beUI's Donut Chart and Number Ticker (the ring on Next) need one: a stand-in that says at once that
@@ -131,12 +127,11 @@ describe('Home: the three rings', () => {
     const tile = rings.getByRole('button', { name: /^Sleep: 72/ })
     fireEvent.click(tile)
     const page = screen.getByRole('dialog', { name: 'Sleep' })
-    expect(within(page).getByText('72')).toBeInTheDocument()
-    expect(within(page).getByText('Fair')).toBeInTheDocument()
-    expect(within(page).getByText('What it is made of')).toBeInTheDocument()
-    expect(within(page).getByText('Time asleep')).toBeInTheDocument()
-    expect(within(page).getByText('Last 14 nights')).toBeInTheDocument()
-    expect(within(page).getByText(/^7-night average 6h 40m/)).toBeInTheDocument()
+    expect(within(page).getByRole('img', { name: 'Sleep performance: 72%' })).toBeInTheDocument()
+    expect(within(page).getByRole('region', { name: 'Sleep score' })).toHaveTextContent('Fair')
+    expect(within(page).getByRole('region', { name: 'Sleep contributors' })).toBeInTheDocument()
+    expect(within(page).getByRole('region', { name: 'Time asleep' })).toBeInTheDocument()
+    expect(within(page).getByRole('heading', { name: 'Weekly trends' })).toBeInTheDocument()
     fireEvent.click(within(page).getByRole('button', { name: 'Open Sleep' }))
     expect(probe()).toMatch(/^sleep\|/)
     expect(screen.queryByRole('dialog', { name: 'Sleep' })).toBeNull()
@@ -154,8 +149,10 @@ describe('Home: the three rings', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /^Recovery: 64/ }))
     const page = screen.getByRole('dialog', { name: 'Recovery' })
-    expect(within(page).getByText(/Holding steady\. A steady day suits you: moderate effort is fine\./)).toBeInTheDocument()
-    expect(within(page).getByText('60 bpm, usual 58')).toBeInTheDocument()
+    const score = within(page).getByRole('region', { name: 'Recovery score' })
+    expect(score).toHaveTextContent('Holding steady')
+    expect(score).toHaveTextContent('A steady day suits you: moderate effort is fine.')
+    expect(within(score).getByRole('img', { name: 'Recovery: 64%' })).toBeInTheDocument()
     fireEvent.click(within(page).getByRole('button', { name: 'Open Recovery' }))
     expect(probe()).toMatch(/^heart\|/)
   })
@@ -166,10 +163,10 @@ describe('Home: reference dial behavior', () => {
     mount({ insights: { ...insights, recovery: { score: 0, parts: [] } } })
     const rings = within(screen.getByRole('region', { name: 'Today' }))
     const recovery = rings.getByRole('button', { name: /^Recovery: 0,/ })
-    expect(within(recovery).getByText('0')).toBeInTheDocument()
+    expect(recovery).toHaveTextContent('0%')
     expect(within(recovery).queryByText('Calibrating')).toBeNull()
     fireEvent.click(recovery)
-    expect(within(screen.getByRole('dialog', { name: 'Recovery' })).getByText('0')).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog', { name: 'Recovery' })).getByRole('img', { name: 'Recovery: 0%' })).toBeInTheDocument()
   })
 
   it('opens the strain value behind its dial, without relabelling steps as strain', () => {
@@ -190,52 +187,56 @@ describe('Home: reference dial behavior', () => {
     expect(probe()).toMatch(/^activity\|/)
   })
 
-  it('keeps the body explorer in the chosen dashboard position, after the readings by default', () => {
+  it('opens trends and fitness tools only on request', () => {
     mount()
-    const today = screen.getByRole('region', { name: 'Today' })
-    const body = screen.getByRole('button', { name: 'Open the body full size' })
-    expect(today.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Customise Home' }))
-    const sheet = within(screen.getByRole('dialog', { name: 'Customise Home' }))
-    for (let n = 0; n < 7; n++) fireEvent.click(sheet.getByRole('button', { name: 'Move 3D body up' }))
-    expect(body.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'This week', hidden: true })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Overall score and body age', hidden: true })).toBeNull()
+    const charts = screen.getByRole('button', { name: 'Weekly trends' })
+    fireEvent.click(charts)
+    expect(screen.getByRole('region', { name: 'This week' })).toBeInTheDocument()
+    fireEvent.click(charts)
+    expect(charts).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'Score & body age' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Home fitness tests' }))
+    expect(probe()).toMatch(/\|fitness$/)
   })
 })
 
 describe('Home: food and water', () => {
   const food = () => within(screen.getByRole('region', { name: 'Food and water' }))
 
-  it('shows calories and macros together, and opens the food log directly', () => {
+  it('shows logged calories once, ignoring future entries, and opens the food log directly', () => {
     meal(0, 'Lunch', 600)
+    Food.addFood({ at: now.getTime() + 3600000, name: 'Later', kcal: 200, protein: 5, carbs: 30, fat: 2, source: 'photo' })
     mount()
-    expect(food().getByText('Calories left')).toBeInTheDocument()
-    expect(food().getByText('1,400')).toBeInTheDocument() // 2,000 less 600
-    expect(food().getByText('600 eaten of 2,000')).toBeInTheDocument()
+    expect(food().getByText('600 / 2,000 kcal')).toBeInTheDocument()
     expect(food().getByRole('meter', { name: 'Calories, 600 eaten of 2,000' })).toHaveAttribute('aria-valuenow', '30')
-    expect(food().getByText('Protein left')).toBeInTheDocument()
-    expect(food().getByText('Carbs left')).toBeInTheDocument()
-    expect(food().getByText('Fat left')).toBeInTheDocument()
-    fireEvent.click(food().getByRole('button', { name: 'Food log' }))
+    fireEvent.click(screen.getByRole('button', { name: /open food log/ }))
     expect(probe()).toMatch(/\|food$/)
+  })
+
+  it('starts typed meal entry in one tap', () => {
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Add meal' }))
+    expect(probe()).toMatch(/\|chat$/)
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-props', JSON.stringify({ start: 'type' }))
   })
 
   it('says over when the goal is passed', () => {
     meal(0, 'Feast', 2500)
     mount()
-    expect(screen.getByText('Calories over')).toBeInTheDocument()
-    expect(screen.getByText('500')).toBeInTheDocument()
+    expect(food().getByText('500 kcal over goal')).toBeInTheDocument()
   })
 
   it('logs water by a glass and takes it back', () => {
     mount()
     const three = screen.getByRole('region', { name: 'Water' })
-    expect(within(three).getByText('ml of 2,000', { exact: false })).toBeInTheDocument()
+    expect(within(three).getByRole('meter', { name: 'Water, 0 of 2,000 ml' })).toBeInTheDocument()
     expect(within(three).queryByRole('button', { name: 'Remove 250 ml of water' })).toBeNull()
     fireEvent.click(within(three).getByRole('button', { name: 'Add 250 ml of water' }))
     fireEvent.click(within(three).getByRole('button', { name: 'Add 250 ml of water' }))
-    expect(within(three).getByText('500')).toBeInTheDocument()
+    expect(within(three).getByRole('button', { name: 'Water log' })).toHaveAccessibleDescription('500 of 2,000 ml')
     fireEvent.click(within(three).getByRole('button', { name: 'Remove 250 ml of water' }))
-    expect(within(three).getByText('250')).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('h2ai.water')!)[dayKey(now)]).toBe(250)
     expect(within(three).getByRole('meter', { name: 'Water, 250 of 2,000 ml' })).toBeInTheDocument()
   })
@@ -244,7 +245,7 @@ describe('Home: food and water', () => {
     addWater(now, 1750)
     mount()
     const water = within(screen.getByRole('region', { name: 'Water' }))
-    expect(water.getByText('87% of goal')).toBeInTheDocument()
+    expect(water.queryByText('Goal reached')).toBeNull()
     fireEvent.click(water.getByRole('button', { name: 'Add 250 ml of water' }))
     expect(water.getByText('Goal reached')).toBeInTheDocument()
     fireEvent.click(water.getByRole('button', { name: 'Remove 250 ml of water' }))
@@ -275,7 +276,7 @@ describe('Home: food and water', () => {
 
       try {
         mount()
-        const card = screen.getByRole('button', { name: 'Food log' }).closest('[data-overview-reveal]')!
+        const card = screen.getByRole('button', { name: /open food log/ }).closest('[data-overview-reveal]')!
         const observer = observers.get(card)!
         act(() => observer.enter(0.03))
         expect(card).toHaveAttribute('data-overview-reveal', 'false')
@@ -301,27 +302,32 @@ describe('Home: the three pages', () => {
     expect(screen.getByRole('region', { name: 'What to do next' })).toBeInTheDocument()
   })
 
-  it('keeps the body explorer available before Health Connect returns data', () => {
+  it('respects hidden sections while Health Connect is loading', () => {
+    saveLayout({ order: ['quick', 'body', 'rings', 'weight', 'week', 'pager', 'vitality'], hidden: ['pager'] })
     h.data = null
     render(<HealthUiProvider><Home /><Probe /></HealthUiProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'Open the body full size' }))
-    expect(probe()).toContain('body')
+    const loading = screen.getByRole('status', { name: 'Loading your health data' })
+    expect(loading).toHaveTextContent('My day')
+    expect(loading).not.toHaveTextContent('Food and water')
+    expect(loading).not.toHaveTextContent('3D body')
   })
 
   it('lays the day out as a plan with the water to add and the check-in in it', () => {
     mount()
+    fireEvent.click(screen.getByRole('tab', { name: 'Next' }))
     const next = within(screen.getByRole('region', { name: 'What to do next' }))
     expect(next.getByRole('heading', { name: 'Today’s plan' })).toBeInTheDocument()
     // The day as a ring (beUI's Donut Chart): its name says how many things are done.
     expect(next.getByRole('img', { name: /things done today$/ })).toBeInTheDocument()
-    expect(next.getByText('Daily check-in')).toBeInTheDocument()
-    expect(next.getByText('Dinner')).toBeInTheDocument()
+    expect(next.getByText('Daily check-in', { selector: 'p' })).toBeInTheDocument()
+    expect(next.getByText('Dinner', { selector: 'p' })).toBeInTheDocument()
   })
 })
 
-describe('Home: the check-in, the body', () => {
+describe('Home: check-in and daily activities', () => {
   it('asks the three check-in questions for today, on the Next page, and keeps the answers', () => {
     mount()
+    fireEvent.click(screen.getByRole('tab', { name: 'Next' }))
     // Before its time of day the questions wait behind "Answer now"; later they are open.
     const early = screen.queryByRole('button', { name: 'Answer now' })
     if (early) fireEvent.click(early)
@@ -330,10 +336,16 @@ describe('Home: the check-in, the body', () => {
     expect(JSON.parse(localStorage.getItem('h2ai.checkin.v1')!)[dayKey(now)]).toEqual({ alcohol: false })
   })
 
-  it('opens the body page from the body card', () => {
-    mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Open the body full size' }))
-    expect(probe()).toMatch(/\|body$/)
+  it('offers a direct walk shortcut and puts recorded workouts in My day', () => {
+    mount({ workouts: [{ workoutType: 'running', duration: 2400, startDate: at(8), endDate: at(9), totalEnergyBurned: 300 }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Start walk' }))
+    expect(probe()).toMatch(/\|walk$/)
+    fireEvent.click(screen.getByRole('button', { name: /^My day:/ }))
+    const review = within(screen.getByRole('dialog', { name: 'My day' }))
+    expect(review.getByRole('list', { name: "Today's activities" })).toHaveTextContent('300 kcal')
+    fireEvent.click(review.getByRole('button', { name: 'View Activity' }))
+    expect(probe()).toMatch(/^activity\|/)
+    expect(screen.queryByRole('dialog', { name: 'My day' })).toBeNull()
   })
 
   it('celebrates a new run of days with meals, once the screen has settled', async () => {
@@ -348,8 +360,7 @@ describe('Home: the check-in, the body', () => {
     meal(0, 'a')
     meal(1, 'b')
     mount()
-    // One in the header and one beside the meals.
-    expect(screen.getAllByRole('img', { name: '2 days of meals logged in a row' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('img', { name: '2 days of meals logged in a row' })).toBeInTheDocument()
   })
 })
 
@@ -387,18 +398,20 @@ describe('Home: Customise Home', () => {
     mount()
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
-    for (const name of ['Today', 'Food and water', '3D body']) {
+    expect(within(sheet).queryByText('3D body')).toBeNull()
+    for (const name of ['Today', 'Food and water', 'My day', 'Weight', 'Weekly trends', 'Score & body age']) {
       fireEvent.click(within(sheet).getByRole('button', { name: `Remove ${name}` }))
     }
     expect(within(sheet).getByText('Nothing is on Home. Add a section below.')).toBeInTheDocument()
-    expect(screen.getByText(/^No data found in this range yet\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add sections to Home' })).toBeInTheDocument()
   })
 })
 
 describe('Home: Overview and Timeline', () => {
   it('moves to the Timeline, opens a day on the Overview, and opens on the page it was left on', async () => {
     walk.current = { days: [{ date: startOfDay(new Date(now.getTime() - DAY)), steps: 7000 }], hourly: [], loadedAt: 0 }
-    const first = mount()
+    meal(1, 'Yesterday lunch', 450)
+    const first = mount({ insights: { ...insights, trends: { ...trends, weight: [70, 71] } } })
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }))
     expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true')
@@ -409,8 +422,16 @@ describe('Home: Overview and Timeline', () => {
 
     fireEvent.click(within(list).getByRole('button', { name: /^Yesterday, .*7,000 steps/ }))
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('heading', { name: 'Day at a glance' })).toBeInTheDocument()
-    expect(screen.getByText(/^Logged /)).toBeInTheDocument()
+    expect(screen.getByText('450 / 2,000 kcal')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Macronutrients' })).toHaveTextContent('20 / 125 g')
+    expect(screen.queryByRole('button', { name: 'Add meal' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Weight' })).toHaveTextContent('70.0 kg')
+    fireEvent.click(screen.getByRole('button', { name: 'Water log' }))
+    expect(probe()).toMatch(/\|water$/)
+    expect(screen.getByTestId('probe')).toHaveAttribute('data-props', JSON.stringify({ day: walk.current.days[0].date.getTime() }))
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    expect(screen.getByRole('region', { name: 'Weight' })).toHaveTextContent('71.0 kg')
+    expect(screen.getByRole('button', { name: 'Add meal' })).toBeInTheDocument()
     await waitFor(() => expect(localStorage.getItem('h2ai.home.view')).toBe('overview'))
 
     // Left on the Timeline, Home opens on it the next time.

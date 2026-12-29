@@ -44,6 +44,13 @@ describe('Body composition', () => {
     expect(screen.queryByText('Earlier scans')).not.toBeInTheDocument()
   })
 
+  it('opens directly in the form when launched from the manual Coach shortcut', async () => {
+    render(<Shell open="scan" props={{ start: 'manual' }} />)
+    expect(await screen.findByLabelText('Body weight (kg)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save scan' })).toBeInTheDocument()
+    expect(scans()).toHaveLength(0)
+  })
+
   it('types a scan in and shows it as tiles', async () => {
     const user = await open()
     await user.click(screen.getByRole('button', { name: 'Type it in' }))

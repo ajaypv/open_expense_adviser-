@@ -35,7 +35,7 @@ function TodayCard() {
   const today = useToday()
   const goal = calorieGoal()
   const from = startOfDay(today).getTime()
-  const list = Food.inRange(from, Date.now())
+  const list = Food.inRange(from)
   const t = Food.totalsOf(list)
   const left = goal - t.kcal
   const targets = macroTargets(goal)

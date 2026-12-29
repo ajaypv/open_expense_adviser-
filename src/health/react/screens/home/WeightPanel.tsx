@@ -9,7 +9,7 @@ import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
-import { myHeight, myWaist, setMyHeight, setMyWaist, validHeight, validWaist } from '../../../data/profile'
+import { connectedHeightCm, myHeight, myWaist, setMyHeight, setMyWaist, validHeight, validWaist } from '../../../data/profile'
 import { waistHeightRatio } from '../../../data/vitality'
 import { logWeight, removeWeight, setWeightGoal, validKg, weightEntries, weightGoal, weightPoints, type WeightPoint } from '../../../data/weight'
 import { useVersion } from '../../kit/useVersion'
@@ -248,9 +248,7 @@ export function WeightPanel({ data, view = 'full' }: { data: AppData | null; vie
     waistUnavailable = true
   }
   const connectedHeight = data?.byId.get('height')?.latest?.value
-  const heightCm = savedHeight ?? (connectedHeight != null && Number.isFinite(connectedHeight) && connectedHeight > 0
-    ? connectedHeight > 3 ? connectedHeight : connectedHeight * 100
-    : null)
+  const heightCm = savedHeight ?? connectedHeightCm(connectedHeight)
   const ratio = waistHeightRatio(savedWaist, heightCm)
   const saveHeight = () => {
     const cm = Number(heightDraft)

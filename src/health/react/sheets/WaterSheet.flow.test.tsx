@@ -23,6 +23,7 @@ describe('Water', () => {
     await user.click(screen.getByRole('button', { name: 'Add 250 ml of water' }))
     await user.click(screen.getByRole('button', { name: 'Add 500 ml of water' }))
     expect(waterOn(new Date())).toBe(750)
+    await user.click(screen.getByRole('button', { name: 'Expand to full screen' }))
     const week = screen.getByRole('region', { name: 'The last 7 days' })
     expect(within(week).getByText('750 ml')).toBeInTheDocument()
     expect(within(week).getByText('1,500 ml')).toBeInTheDocument()

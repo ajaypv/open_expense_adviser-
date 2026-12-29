@@ -80,35 +80,35 @@ The more detailed sleep calculations are described in [Evening routine](./EVENIN
 
 ## 8. Waist-to-height ratio
 
-- **Where:** Weight panel, beside the height controls.
+- **Where:** Home → **Weight**, beside the height controls. Height is also editable under Coach → **Body & profile** → **Edit**.
 - **Behavior:** Enter, change or remove waist in centimetres. The app divides waist by the saved height, or by a usable Health Connect height when no manual height is saved. It displays the ratio and the suggested reference of under 0.5 for many adults.
 - **Limits:** A ratio needs both measurements and is not a diagnosis. Waist is not used to adjust the existing body-age estimate.
 - **Storage and code:** Waist uses `h2ai.waist.v1`; see [profile.ts](../src/health/data/profile.ts), [vitality.ts](../src/health/data/vitality.ts), and [WeightPanel.tsx](../src/health/react/screens/home/WeightPanel.tsx).
 
 ## 9. Lab trends
 
-- **Where:** Health → More → Your records → Lab trends. A single chart opens automatically. With multiple tests, tap a latest result to open its chart.
+- **Where:** Coach → **Records** → Lab trends. A single chart opens automatically. With multiple tests, tap a latest result to open its chart.
 - **Behavior:** Chart recognized CRP, hs-CRP, HbA1c, glucose, fasting glucose, total cholesterol, LDL, HDL, triglycerides, vitamin D and ferritin findings from saved lab reports.
 - **Limits:** A chart needs results on at least two distinct valid report dates, with the same recognized test and unit. Only non-negative numeric values are charted; inequalities, missing dates or units, and different units are not converted or combined. Review extracted findings against the original reports.
 - **Storage and code:** Report metadata is in local storage and document files are in IndexedDB; see [records.ts](../src/health/data/records.ts), [RecordsSheet.tsx](../src/health/react/sheets/RecordsSheet.tsx), and [labTrends.test.ts](../src/health/data/labTrends.test.ts).
 
 ## 10. Recurring check-up reminders
 
-- **Where:** Health → More → Your records → Check-up reminders.
+- **Where:** Coach → **Records** → Check-up reminders.
 - **Behavior:** Blood test, dental and eye reminders are off by default. Choose a month, day from 1–28, and a six- or twelve-month interval. The defaults are yearly for blood and eye and six-monthly for dental. Notifications are scheduled for 9 am using calendar rules.
 - **Limits:** Notifications require Android permission and may be affected by device settings. Dates are user choices to discuss with a clinician, not prescribed medical schedules. Six-month reminders use two annual rules, not a fixed 180-day interval.
 - **Storage and code:** Settings use `h2ai.checkups.v1` and `h2ai.checkups.applied.v1`; see [checkups.ts](../src/health/data/checkups.ts), [checkupReminders.ts](../src/health/core/checkupReminders.ts), and [CheckupReminders.tsx](../src/health/react/sheets/CheckupReminders.tsx).
 
 ## 11. Fiber, added sugar and ultra-processed food
 
-- **Where:** **Add meal** and **Take photo** lead the Food sheet. **Fiber, added sugar & processing** opens optional fields and starts expanded for existing estimates. **Edit nutrition goals** is under today's nutrition. The weight-based protein goal is separate from the calorie-based macro split.
+- **Where:** Home → **Meals** opens Food. **Add meal** and **Take photo** lead the sheet. Coach → **Daily readings** shows today's calorie progress and a meal shortcut. **Fiber, added sugar & processing** opens optional fields and starts expanded for existing estimates. **Edit nutrition goals** is under today's nutrition. The weight-based protein goal is separate from the calorie-based macro split.
 - **Behavior:** Meals can record optional fiber, added sugar and an ultra-processed yes/no flag. The food estimation path can suggest these fields when known; the user can edit them. The daily summary shows recorded totals and coverage, plus editable defaults of 30 g fiber and 1.6 g protein per kilogram of weight.
 - **Limits:** Missing values are not zero and totals may be partial. A per-kilogram protein target requires a weight. Estimates and processing classifications are not measurements. Added sugar and processing do not change the existing diet-balance score.
 - **Storage and code:** Food entries use `h2ai.food.v1`; extra goals use `h2ai.nutrition.extra-goals.v1`. See [food.ts](../src/health/data/food.ts), [gemini.ts](../src/health/data/gemini.ts), [nutritionExtras.ts](../src/health/data/nutritionExtras.ts), and [NutritionSummary.tsx](../src/health/react/food/NutritionSummary.tsx).
 
 ## 12. Home fitness tests
 
-- **Where:** Home → body-age card → **Home fitness tests**. Expand **Latest results and changes** for comparisons. Deleting a result requires confirmation.
+- **Where:** Home → **Score & body age** → **Home fitness tests**. Expand **Latest results and changes** for comparisons. Deleting a result requires confirmation.
 - **Behavior:** Save and delete push-up counts, sit-and-rise points, eyes-closed one-leg balance seconds and grip strength in kilograms. A balance timer is available; it stops without saving if the app backgrounds. The sheet charts results across dates and shows safety guidance. The body-age card displays the latest result and change from the previous result for each test.
 - **Remaining work:** These observations **do not change numeric body age**. A validated combined conversion for these specific tests and the app's population has not been established. Do not invent coefficients or describe an unsupported conversion as biological age. Any future integration needs a suitable validated model, population and input requirements, plus clear labeling.
 - **Storage and code:** Results use `h2ai.fitness-tests.v1`; see [fitnessTests.ts](../src/health/data/fitnessTests.ts), [FitnessSheet.tsx](../src/health/react/sheets/FitnessSheet.tsx), [vitality.ts](../src/health/data/vitality.ts), and [VitalityCard.tsx](../src/health/react/screens/home/VitalityCard.tsx).

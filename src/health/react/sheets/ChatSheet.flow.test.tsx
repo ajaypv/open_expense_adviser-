@@ -89,12 +89,13 @@ describe('Coach: the note about where messages go and the photo menu', () => {
     expect(screen.queryByRole('button', { name: 'Save this chat' })).not.toBeInTheDocument()
   })
 
-  it('offers the camera and the gallery from one button, and no PDF', async () => {
+  it('offers the camera, gallery and PDF picker from one button', async () => {
     key()
     const user = await open()
     await user.click(screen.getByRole('button', { name: 'Add a photo' }))
     expect(await screen.findByRole('menuitem', { name: 'Take a photo' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Choose a photo' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Choose a PDF' })).toBeInTheDocument()
     expect(screen.getByLabelText('Choose a photo', { selector: 'input' })).toHaveAttribute('accept', 'image/*')
   })
 })

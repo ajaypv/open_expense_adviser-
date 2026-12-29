@@ -16,7 +16,7 @@ describe('coachSnapshot', () => {
   })
   it('has every figure the page promises, each with a question for the coach', () => {
     const s = coachSnapshot(empty, NOW)
-    expect([...s.you, ...s.day].map((t) => t.id)).toEqual(['age', 'height', 'food', 'sleep', 'recovery', 'strain', 'steps', 'water', 'activities', 'heart', 'stress'])
+    expect([...s.you, ...s.day].map((t) => t.id)).toEqual(['age', 'height', 'sleep', 'recovery', 'strain', 'steps', 'water', 'todayFood', 'activities', 'heart', 'stress', 'food'])
     for (const t of [...s.you, ...s.day]) expect(t.ask.length).toBeGreaterThan(10)
   })
   it('reads the numbers from the day: steps against the goal, yesterday’s food, workouts and heart rate', () => {
@@ -26,6 +26,7 @@ describe('coachSnapshot', () => {
     Food.addFood({ at: y, name: 'Dal rice', kcal: 560, protein: 20, carbs: 90, fat: 12, source: 'manual' })
     Food.addFood({ at: y + 3_600_000, name: 'Paneer wrap', kcal: 520, protein: 22, carbs: 52, fat: 24, source: 'manual' })
     Food.addFood({ at: NOW.getTime() - 3_600_000, name: 'Oats', kcal: 340, protein: 11, carbs: 62, fat: 6, source: 'manual' })
+    Food.addFood({ at: NOW.getTime() + 3_600_000, name: 'Dinner', kcal: 620, protein: 30, carbs: 90, fat: 10, source: 'manual' })
     const data = {
       byId: new Map<string, unknown>([
         ['steps', { today: 4000 }],
@@ -43,6 +44,7 @@ describe('coachSnapshot', () => {
     const s = coachSnapshot(data, NOW)
     const t = (id: string) => [...s.you, ...s.day].find((x) => x.id === id)!
     expect(t('food')).toMatchObject({ value: '1,080', unit: 'kcal', note: expect.stringContaining('2 meals') })
+    expect(t('todayFood')).toMatchObject({ value: '340', unit: 'kcal', note: '1 meal' })
     expect(t('steps').value).toBe('4,000')
     expect(t('height')).toMatchObject({ value: '178', unit: 'cm' })
     expect(t('activities')).toMatchObject({ value: '1', note: '40 min today' })

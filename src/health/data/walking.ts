@@ -53,6 +53,18 @@ export function bestSource(records: { sourceName?: string; sourceId?: string; va
 let walking: Walking | null = null;
 export const currentWalking = () => walking;
 
+/** Recorded daily steps, including the live total today. Missing days stay null, not an implicit zero. */
+export function stepsOn(d: AppData, day: Date, today = new Date(), source = currentWalking()): number | null {
+  const key = dayKey(day);
+  const metric = d.byId.get('steps');
+  const recorded = source?.days.find((x) => dayKey(x.date) === key)?.steps
+    ?? metric?.daily?.find((x) => x.date === key)?.value ?? null;
+  if (key === dayKey(today) && metric?.today !== undefined && (metric.today > 0 || recorded !== null)) {
+    return Math.max(metric.today, recorded ?? 0);
+  }
+  return recorded;
+}
+
 const GOAL_KEY = 'h2ai.stepgoal';
 export const DEFAULT_GOAL = 8000;
 export const stepGoal = () => {

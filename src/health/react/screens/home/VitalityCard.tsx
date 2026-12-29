@@ -85,8 +85,7 @@ export function VitalityCard({ data }: { data: AppData }) {
   }
 
   return (
-    <section aria-label="Overall score and body age" className="mt-8 flex flex-col gap-3">
-      <h2 className="text-title-3-semibold text-text-primary">Your wellbeing</h2>
+    <section aria-label="Overall score and body age" className="flex flex-col gap-3">
       <Card className={PANEL} aria-label="Overall score">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-body-semibold text-text-primary">Overall score</h3>

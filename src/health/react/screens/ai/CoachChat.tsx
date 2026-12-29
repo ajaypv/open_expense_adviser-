@@ -1,10 +1,10 @@
 /**
  * The coach's conversation, as one piece that can sit in a sheet or fill the Coach page: it knows the person's logs, plan and goals, and also turns plain
  * words, a photo or a document into things to save (a meal, a medicine, a dose, an injury, something to remember). Every action is shown as a card the person
- * can edit, and nothing is saved until Save is tapped. A photo or file is sent only after the person agrees on a card that says where it goes.
+ * can edit, and nothing is saved until Save is tapped. Choosing an attachment only previews it; Send starts processing it.
  * On the page (layout "page") it shows the page's own content while there are no messages, and takes over the page once the first one is sent.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from '@/components/ai-elements/conversation'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,9 @@ import { PromptInput, PromptInputActionMenu, PromptInputActionMenuContent, Promp
 import type { PromptInputMessage } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { PortalRoot } from '@/lib/portal'
+import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
+import { cx } from '@/utils/cx'
+import { useBackClose } from '@/ui/backStack'
 import { CameraIcon, FileTextIcon, HistoryIcon, InfoIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
@@ -63,8 +66,6 @@ interface DocState {
   saved?: Promise<string>
 }
 
-/** The round buttons beside Close in the header, the same size and look as Close. */
-/** The box on the page before it is used: one round line, the + on the left and Send on the right, in place of the stacked card. */
 const PILL = '[&_[data-slot=input-group]]:!flex-row [&_[data-slot=input-group]]:!items-center [&_[data-slot=input-group]]:!rounded-full'
 const HEADER_BUTTON = 'size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]'
 const MEAL_STEPS = ['Looking at the photo…', 'Separating ingredients…', 'Breaking down macros…', 'Adding it up…']
@@ -103,33 +104,28 @@ function AddedFiles({ onCount }: { onCount?: (n: number) => void }) {
 /** Send is on once there is a message or a file, and off while an answer is on its way. */
 function SendButton({ thinking, text, round }: { thinking: boolean; text: string; round?: boolean }) {
   const added = usePromptInputAttachments()
-  return <PromptInputSubmit className={round ? 'mr-2 size-10 shrink-0 rounded-full' : undefined} aria-label="Send" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
+  return <PromptInputSubmit className={round ? 'me-2 size-11 shrink-0 rounded-full' : undefined} aria-label="Send" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
 }
 
 /**
- * The camera button: a menu to take a photo or choose one. As in the AI Elements chatbot, the photo is added to the message as an attachment,
- * shown above the box with a way to take it off, and nothing is sent until Send and the card that asks first. The two pickers are the inputs
- * the menu opens (and that the sheet opens itself when it was asked to start with the camera or a report).
+ * The menu and page shortcuts share the same inputs and attachment preview.
  */
-function PhotoMenu({ cam, gal, intent, photo }: { cam: RefObject<HTMLInputElement | null>; gal: RefObject<HTMLInputElement | null>; intent: RefObject<Kind | null>; photo: RefObject<File | null> }) {
+type Picker = RefObject<HTMLInputElement | null>
+
+function PhotoMenu({ cam, gal, pdf, open, onFile }: { cam: Picker; gal: Picker; pdf: Picker; open: (input: Picker) => void; onFile: (file: File) => void }) {
   const added = usePromptInputAttachments()
   const take = (input: HTMLInputElement) => {
     const f = input.files?.[0]
     input.value = ''
     if (f) {
-      photo.current = f
+      onFile(f)
       added.add([f])
     }
-  }
-  const pdf = useRef<HTMLInputElement>(null)
-  const open = (input: RefObject<HTMLInputElement | null>) => {
-    intent.current = null
-    input.current?.click()
   }
   return (
     <>
       <PromptInputActionMenu>
-        <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-10 rounded-full bg-surface-2 text-ink hover:bg-surface-2" />
+        <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-11 rounded-full bg-background-secondary-default text-text-primary hover:bg-background-secondary-default" />
         <PromptInputActionMenuContent side="top" align="start" sideOffset={10} avoidCollisions={false} className="z-[120]">
           <PromptInputActionMenuItem onSelect={() => open(cam)}>
             <CameraIcon aria-hidden="true" className="size-4" />
@@ -166,14 +162,19 @@ export interface CoachChatProps {
   /** The sheet is opened for something (the camera, a file, a question); the page is told by a request instead (coachRequest.ts). */
   start?: 'type' | 'meal' | 'doc' | 'scan'
   question?: string
-  /** The page's content while there are no messages: given a way to send a question, and one to focus the box. */
-  empty?: (ask: (question: string) => void, focusBox: () => void, actions: ReactNode) => ReactNode
+  empty?: (ask: (question: string) => void, tools: {
+    actions: ReactNode
+    setup: ReactNode
+    logMeal: () => void
+    addPdf: () => void
+  }) => ReactNode
   /** Where the sheet's header buttons (New chat, Earlier chats) are drawn: the sheet takes them, the page draws them itself. */
   setActions?: (node: ReactNode) => void
 }
 
 export function CoachChat({ layout, start = 'type', question = '', empty, setActions }: CoachChatProps) {
   const page = layout === 'page'
+  const fade = useScrollFade()
   const [items, setItems] = useState<Item[]>([])
   // Where messages go is said when the person asks (the ⓘ beside the model), not under the box all the time.
   const [about, setAbout] = useState(false)
@@ -198,16 +199,23 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   const chatStart = useRef(0)
   const savedTurns = useRef(0)
   const [view, setView] = useState<'chat' | 'history'>('chat')
+  useBackClose(page && view === 'history', () => setView('chat'))
   const doc = useRef<DocState | null>(null)
   const busy = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const cam = useRef<HTMLInputElement>(null)
   const gal = useRef<HTMLInputElement>(null)
+  const pdf = useRef<HTMLInputElement>(null)
   /** What the sheet was opened for (a meal photo, or a report), so that photo is not asked about again. Empty when it came from the menu. */
   const intent = useRef<Kind | null>(null)
   /** The photo added to the message (kept as it was picked, so Send does not have to read it back from the attachment). */
   const photo = useRef<File | null>(null)
+  const pickFile = (input: Picker) => {
+    if (files) return toast('Remove the attachment before adding another file.')
+    intent.current = null
+    input.current?.click()
+  }
 
   // Every finished exchange is kept on the phone (words only), so the conversation can be opened again from "Earlier chats".
   useEffect(() => {
@@ -289,7 +297,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     }
     busy.current = true
     setThinking(true)
-    if (!again) setText('')
+    if (!again && said === text) setText('')
     if (!again) push({ kind: 'bubble', who: 'you', text: said })
     const wait = push({ kind: 'typing', label: again ? 'Trying again' : 'Thinking' })
     try {
@@ -394,7 +402,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     }
   }
 
-  // What the sheet was opened for: the camera, the file chooser, a question to send, or just the box to type in. (The page is told by requests, below.)
+  const askOnOpen = useEffectEvent((prompt: string) => { void ask(prompt) })
   useEffect(() => {
     if (page) return
     const t = window.setTimeout(
@@ -406,17 +414,16 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           intent.current = start
           gal.current?.click()
         }
-        else if (question) void ask(question)
+        else if (question) askOnOpen(question)
         else box.current?.focus()
       },
       start === 'type' && !question ? 350 : 0,
     )
     return () => window.clearTimeout(t)
-  }, []) // once, when the sheet opens
+  }, [page, start, question])
 
   /**
-   * What is sent from the box. A photo added to the message goes with the words as one message: the card that asks first appears, and the
-   * words travel with the photo as a note on it ("this was lunch"). Without a photo, the words are sent as a question.
+   * With an attachment the words travel as a note ("this was lunch"). Without one they are sent as a question.
    */
   const sent = async (m: PromptInputMessage) => {
     const part = m.files[0]
@@ -433,19 +440,30 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   }
 
   const idle = items.length === 0 && view === 'chat'
-  const open = !page || focused || text.trim() !== '' || files > 0
+  const open = !page || focused || text.trim() !== '' || files > 0 || about
   const pill = page && !open
-  // On the page the box sits just above the bottom bar, as it does in Money: out of the scrolling content, which stops above it, with a soft fade
-  // behind it so the tiles and the conversation slide under rather than show through.
+  const typing = useKeyboardOpen()
+  // In a conversation the input shares the available height with messages, even with an attachment or the keyboard open.
   const shell = !page
     ? 'flex min-h-0 flex-1 flex-col divide-y overflow-hidden'
     : idle
-      ? 'flex min-h-[calc(100dvh-14rem)] flex-col gap-6 pb-[4.5rem]'
-      : 'flex h-[calc(100dvh-19rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-[20rem] flex-col overflow-hidden'
-  const typing = useKeyboardOpen()
+      ? cx('flex flex-col gap-2', typing
+        ? 'min-h-[calc(100dvh-5rem-env(safe-area-inset-top))]'
+        : 'min-h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
+      : cx('flex min-h-64 flex-col', typing
+        ? 'h-[calc(100dvh-5rem-env(safe-area-inset-top))]'
+        : 'h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
   const composerOuter = !page
     ? 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-4 pt-4'
-    : `fixed inset-x-0 ${typing ? 'bottom-0 pb-2' : 'bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))]'} z-20 mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-[var(--bg)] from-70% to-transparent px-3 pt-6 md:max-w-2xl`
+    : idle
+      ? 'sticky bottom-0 z-20 mt-auto grid w-full shrink-0 grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-background-secondary-default from-70% to-transparent pt-1'
+      : 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] pt-2'
+
+  const setup = !DEMO && !hasKey ? (
+    <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-4">
+      <KeyBox chat lead={page ? 'Add a Gemini or AI Gateway key to chat. Your key stays on this phone.' : 'Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone.'} onSaved={() => setHasKey(true)} />
+    </div>
+  ) : null
 
   // The round buttons for a new chat and the earlier ones: in the sheet's header, on the page at the top right of the conversation.
   const actionNodes =
@@ -461,6 +479,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           variant="outline"
           size="icon"
           aria-label="Earlier chats"
+          disabled={thinking || files > 0}
           onClick={() => {
             haptics.tap()
             setView('history')
@@ -472,10 +491,14 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
       </>
     ) : null
   const hasItems = items.length > 0
+  const resetFade = fade.reset
+  useEffect(() => {
+    if (!hasItems || view === 'history') resetFade()
+  }, [hasItems, view, resetFade])
   useEffect(() => {
     setActions?.(actionNodes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasItems, thinking, view])
+  }, [hasItems, thinking, files, view])
 
   // The page is told what to do by a request (the camera for a meal, a report to choose, a question to send); each is carried out once.
   const request = useCoachRequest()
@@ -501,24 +524,34 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   return (
     <PortalRoot.Provider value={root}>
       <div ref={setRoot} className={shell}>
-        {page && !idle && actionNodes && <div className="flex shrink-0 items-center justify-end gap-2">{actionNodes}</div>}
-        {!DEMO && !hasKey && (
-          <div className="px-4 py-3">
-            <KeyBox chat lead="Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone." onSaved={() => setHasKey(true)} />
-          </div>
+        {page && !idle && actionNodes && (
+          <header className="flex shrink-0 items-center gap-2">
+            <h1 className="me-auto text-title-2-semibold text-text-primary">Coach</h1>
+            {actionNodes}
+          </header>
         )}
+        {!page && setup}
 
         {view === 'history' ? (
-          <div className={page ? 'ai-chat flex min-h-0 flex-1 flex-col px-4 py-3' : 'flex min-h-0 flex-1 flex-col px-4 py-3'}>
+          <div className={page ? 'coach-history flex min-h-0 flex-1 flex-col' : 'flex min-h-0 flex-1 flex-col px-4 py-3'}>
             <ChatHistory onOpen={openChat} onBack={() => setView('chat')} />
           </div>
         ) : (
           <>
         {page && idle && empty ? (
-          <div className="flex flex-col gap-6">{empty(ask, () => box.current?.focus(), actionNodes)}</div>
+          <div className="flex flex-col gap-3">{empty(ask, {
+            actions: actionNodes,
+            setup,
+            logMeal: () => {
+              if (!text.trim() && !files) setText('I had ')
+              box.current?.focus()
+            },
+            addPdf: () => pickFile(pdf),
+          })}</div>
         ) : (
-        <Conversation aria-label="Conversation" className={page ? 'ai-chat min-h-0 flex-1' : 'min-h-0 flex-1'}>
-          <ConversationContent>
+        <Conversation aria-label="Conversation" className={page ? 'ai-chat min-h-0 flex-1' : 'min-h-0 flex-1'}
+          onScrollCapture={page ? fade.onScrollCapture : undefined}>
+          <ConversationContent scrollClassName={page ? 'overflow-y-auto overscroll-contain' : undefined} className={page ? 'gap-5 px-1 py-4' : undefined}>
             {items.length === 0 && (
               <ConversationEmptyState
                 icon={<AiStrands className="h-24 w-56" />}
@@ -531,8 +564,8 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
                 case 'bubble': {
                   const mine = it.who === 'you'
                   return (
-                    <Message key={it.id} from={mine ? 'user' : 'assistant'}>
-                      <MessageContent>
+                    <Message key={it.id} from={mine ? 'user' : 'assistant'} className={page ? 'coach-message' : undefined}>
+                      <MessageContent className={page ? 'text-body-2-regular group-[.is-user]:rounded-3xl group-[.is-user]:bg-background-primary-default' : undefined}>
                         {it.img && <img src={it.img} alt="" className="max-h-44 w-full max-w-56 rounded-md object-cover" />}
                         {mine ? <p className="whitespace-pre-wrap">{it.text}</p> : <MessageResponse>{it.text}</MessageResponse>}
                         {/* Reading an answer aloud is made only when this is pressed, and not while the answer is still being written. */}
@@ -621,6 +654,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
               }
             })}
           </ConversationContent>
+          {page && <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />}
           <ConversationScrollButton aria-label="Jump to the latest message" />
         </Conversation>
         )}
@@ -645,7 +679,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           </Suggestions>
         )}
 
-        <div className={page ? 'ai-chat w-full' : 'w-full px-4 pb-4'}>
+        <div className={page ? 'ai-chat coach-composer w-full' : 'w-full px-4 pb-4'}>
         <PromptInput
           className={pill ? PILL : undefined}
           onFocus={() => setFocused(true)}
@@ -662,19 +696,19 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           <PromptInputBody>
             <PromptInputTextarea
               ref={box}
-              className={pill ? '!max-h-12 !min-h-12 overflow-hidden !py-3 pl-1' : undefined}
+              className={pill ? '!max-h-12 !min-h-12 overflow-hidden !py-3 ps-1' : page ? '!max-h-28' : undefined}
               maxLength={500}
               autoComplete="off"
               enterKeyHint="send"
               aria-label="Message"
-              placeholder="I had two eggs and toast…"
+              placeholder={page ? 'Ask Coach…' : 'I had two eggs and toast…'}
               value={text}
               onChange={(e) => setText(e.currentTarget.value)}
             />
           </PromptInputBody>
           <PromptInputFooter className={pill ? 'contents' : undefined}>
-            <PromptInputTools className={pill ? 'order-first pl-2' : undefined}>
-              <PhotoMenu cam={cam} gal={gal} intent={intent} photo={photo} />
+            <PromptInputTools className={pill ? 'order-first ps-2' : undefined}>
+              <PhotoMenu cam={cam} gal={gal} pdf={pdf} open={pickFile} onFile={(file) => { photo.current = file }} />
               {open && (
                 <>
                   <ModelPick />

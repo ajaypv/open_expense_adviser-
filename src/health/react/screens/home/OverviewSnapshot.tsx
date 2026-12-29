@@ -1,7 +1,7 @@
-import { RiArrowRightSLine, RiFootprintLine, RiHeartPulseLine, RiPulseLine, RiShieldCheckLine } from '@remixicon/react'
+import { RiFootprintLine, RiHeartPulseLine, RiPulseLine, RiShieldCheckLine } from '@remixicon/react'
 import { useState } from 'react'
 import { Button } from '@/components/motion/button/base'
-import { dayKey, time } from '../../../core/util'
+import { dayKey } from '../../../core/util'
 import type { AppData } from '../../../data/health'
 import { LEVELS, levelOf } from '../../../data/stress'
 import { vitals } from '../../../data/vitals'
@@ -9,6 +9,8 @@ import { stepGoal } from '../../../data/walking'
 import { useVersion } from '../../kit/useVersion'
 import { stepsOn } from './homeData'
 import { MonitorPages, type MonitorKind } from './MonitorPages'
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 export function OverviewSnapshot({ data }: { data: AppData }) {
   useVersion()
@@ -21,26 +23,27 @@ export function OverviewSnapshot({ data }: { data: AppData }) {
   const steps = stepsOn(data, data.now, data.now)
   const goal = stepGoal()
   const heart = data.byId.get('heartRate')?.latest
-  const stamp = (at: string) => dayKey(at) === dayKey(data.now) ? time(at) : new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const stamp = (at: string) => dayKey(at) === dayKey(data.now) ? clock.format(new Date(at)) : new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
   const tiles = [
-    { title: 'Health monitor', value: compared.length ? `${within} of ${compared.length}` : signals.length ? 'Calibrating' : 'No readings', sub: compared.length ? 'In your usual range' : signals.length ? 'Learning your usual range' : 'No vitals shared yet', icon: RiShieldCheckLine, color: compared.length ? allIn ? 'var(--health-recovery)' : 'var(--health-sleep)' : 'var(--ink-2)', run: () => setMonitor('health') },
-    { title: 'Stress monitor', value: stress ? LEVELS[levelOf(stress.score)] : 'No reading', sub: stress ? `Local estimate · ${Math.round(stress.score)}/100 · ${stamp(stress.at)}` : 'Needs resting heart rate data', icon: RiPulseLine, color: 'var(--ink-2)', run: () => setMonitor('stress') },
     { title: 'Steps', value: steps !== null ? Math.round(steps).toLocaleString() : '--', sub: steps !== null ? steps >= goal ? 'Today · Goal reached' : `${Math.round(goal - steps).toLocaleString()} to daily goal` : 'No steps shared today', icon: RiFootprintLine, color: 'var(--health-strain)', run: () => setMonitor('steps') },
-    { title: 'Heart rate', value: heart ? `${Math.round(heart.value)} bpm` : '--', sub: heart ? `Latest · ${stamp(heart.at)}` : 'No reading yet', icon: RiHeartPulseLine, color: 'var(--health-recovery)', run: () => setMonitor('heart') },
+    { title: 'Heart rate', value: heart ? `${Math.round(heart.value)} bpm` : '--', at: heart?.at, sub: heart ? 'Latest reading' : 'No reading yet', icon: RiHeartPulseLine, color: 'var(--health-recovery)', run: () => setMonitor('heart') },
+    { title: 'Vitals in range', value: compared.length ? `${within} of ${compared.length}` : signals.length ? 'Calibrating' : 'No readings', sub: compared.length ? 'In your usual range' : signals.length ? 'Learning your usual range' : 'No vitals shared yet', icon: RiShieldCheckLine, color: compared.length ? allIn ? 'var(--health-recovery)' : 'var(--health-sleep)' : 'var(--ink-2)', run: () => setMonitor('health') },
+    { title: 'Stress estimate', value: stress ? LEVELS[levelOf(stress.score)] : 'No reading', at: stress?.at, sub: stress ? `${Math.round(stress.score)}/100` : 'Needs resting heart rate data', icon: RiPulseLine, color: 'var(--ink-2)', run: () => setMonitor('stress') },
   ]
 
   return (
     <>
-      <div role="group" aria-label="Health snapshot" className="grid grid-cols-2 gap-3">
+      <div role="group" aria-label="Health snapshot" className="@container grid grid-cols-2 border-t border-separator-border py-1">
         {tiles.map((tile) => (
-          <Button key={tile.title} variant="ghost" onClick={tile.run} className="health-reference-card h-auto min-w-0 flex-col items-stretch justify-start gap-3 whitespace-normal rounded-3xl border border-border-button-default p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring sm:p-4">
-            <span className="flex items-center gap-2">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-background-secondary-default" style={{ color: tile.color }}><tile.icon aria-hidden="true" className="size-4" /></span>
-              <span className="text-caption-1-medium text-text-secondary">{tile.title}</span>
-            </span>
-            <span className="flex flex-col gap-1">
-              <span className="flex items-center justify-between gap-1"><span className="text-title-3-semibold text-text-primary tabular-nums">{tile.value}</span><RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary rtl:rotate-180" /></span>
-              <span className="text-caption-2-regular text-text-secondary">{tile.sub}</span>
+          <Button key={tile.title} variant="ghost" onClick={tile.run} aria-description={tile.sub}
+            className="h-auto min-h-12 min-w-0 justify-start gap-1 whitespace-normal rounded-xl px-1 py-1 text-start outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring @min-[19rem]:gap-2 @min-[19rem]:px-2">
+            <span className="health-overview-icon grid size-6 shrink-0 place-items-center rounded-full @min-[19rem]:size-8" style={{ color: tile.color }}><tile.icon aria-hidden="true" className="size-4" /></span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-caption-1-regular text-text-secondary">{tile.title}</span>
+              <span className="flex flex-wrap items-baseline gap-x-1.5 text-body-semibold text-text-primary tabular-nums">
+                {tile.value}
+                {tile.at && <time dateTime={tile.at} className="text-caption-2-regular text-text-secondary">{stamp(tile.at)}</time>}
+              </span>
             </span>
           </Button>
         ))}

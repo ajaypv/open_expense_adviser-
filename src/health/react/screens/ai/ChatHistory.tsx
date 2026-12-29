@@ -2,8 +2,9 @@
  * The list of earlier conversations, kept on this phone. Tap one to open it and carry on; the bin takes one away, and "Delete all" takes
  * them all away (after asking). Shown in the chat sheet in place of the conversation.
  */
-import { cn } from '@/lib/utils'
-import { ArrowLeftIcon, Trash2Icon } from 'lucide-react'
+import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
+import { Button } from '@/components/motion/button/base'
+import { RiArrowLeftSLine, RiDeleteBinLine } from '@remixicon/react'
 import { useEffect, useState } from 'react'
 import { haptics } from '../../../core/haptics'
 import { clearChats, deleteChat, listChats } from '../../../data/chatLog'
@@ -16,11 +17,12 @@ const when = (t: number) => {
   return same ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-const round = 'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] active:opacity-70'
+const round = 'size-11 shrink-0 rounded-full text-text-secondary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 
 export function ChatHistory({ onOpen, onBack }: { onOpen: (chat: SavedChat) => void; onBack: () => void }) {
   const [chats, setChats] = useState<SavedChat[] | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const fade = useScrollFade()
   useEffect(() => {
     let gone = false
     void listChats().then((c) => !gone && setChats(c))
@@ -31,14 +33,14 @@ export function ChatHistory({ onOpen, onBack }: { onOpen: (chat: SavedChat) => v
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <button type="button" aria-label="Back to the chat" onClick={onBack} className={round}>
-          <ArrowLeftIcon className="size-5" aria-hidden="true" />
-        </button>
-        <h3 className="flex-1 text-lg font-semibold text-ink">Earlier chats</h3>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="icon" aria-label="Back to the chat" onClick={onBack} className={round}>
+          <RiArrowLeftSLine className="size-5 rtl:rotate-180" aria-hidden="true" />
+        </Button>
+        <h2 className="flex-1 text-headline-medium text-text-primary">Earlier chats</h2>
         {!!chats?.length &&
           (confirm ? (
-            <button
+            <Button
               type="button"
               onClick={() => {
                 haptics.tap()
@@ -47,35 +49,37 @@ export function ChatHistory({ onOpen, onBack }: { onOpen: (chat: SavedChat) => v
                   setConfirm(false)
                 })
               }}
-              className="min-h-11 cursor-pointer rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground active:opacity-70"
+              className="min-h-11 rounded-full px-3 text-caption-1-semibold"
             >
               Delete all {chats.length}?
-            </button>
+            </Button>
           ) : (
-            <button type="button" onClick={() => setConfirm(true)} className="min-h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-ink-2 active:opacity-70">
+            <Button variant="ghost" onClick={() => setConfirm(true)} className="min-h-11 rounded-full px-2 text-caption-1-medium text-text-secondary">
               Delete all
-            </button>
+            </Button>
           ))}
       </div>
 
       {chats === null ? null : chats.length === 0 ? (
-        <p className="px-1 pt-6 text-center text-base text-ink-2">No earlier chats yet. Your conversations are kept only on this phone, so you can come back to them.</p>
+        <p className="pt-6 text-center text-body-regular text-text-secondary">No earlier chats yet.</p>
       ) : (
-        <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-2">
+        <div className="relative min-h-0 flex-1">
+          <ul onScroll={fade.onScroll} className="flex h-full flex-col gap-2 overflow-y-auto overscroll-contain pb-2">
           {chats.map((c) => (
-            <li key={c.id} className="flex items-stretch gap-2">
-              <button
+            <li key={c.id} className="flex items-center rounded-3xl border border-border-button-default bg-background-primary-default pe-2">
+              <Button
+                variant="ghost"
                 type="button"
                 onClick={() => {
                   haptics.select()
                   onOpen(c)
                 }}
-                className={cn('min-w-0 flex-1 cursor-pointer rounded-2xl bg-surface px-4 py-3 text-left shadow-[0_0_0_1px_var(--ring)] active:bg-surface-2')}
+                className="h-auto min-w-0 flex-1 flex-col items-start gap-1 rounded-3xl px-4 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus-ring"
               >
-                <span className="block truncate text-base font-medium text-ink">{c.title}</span>
-                <span className="mt-0.5 block text-sm text-ink-2">{`${when(c.updatedAt)} · ${c.turns.length} ${c.turns.length === 1 ? 'message' : 'messages'}`}</span>
-              </button>
-              <button
+                <bdi className="w-full truncate text-body-2-medium text-text-primary">{c.title}</bdi>
+                <span className="whitespace-normal text-caption-1-regular text-text-secondary">{`${when(c.updatedAt)} · ${c.turns.length} ${c.turns.length === 1 ? 'message' : 'messages'}`}</span>
+              </Button>
+              <Button variant="ghost" size="icon"
                 type="button"
                 aria-label={`Delete the chat ${c.title}`}
                 onClick={() => {
@@ -84,13 +88,15 @@ export function ChatHistory({ onOpen, onBack }: { onOpen: (chat: SavedChat) => v
                 }}
                 className={round}
               >
-                <Trash2Icon className="size-4" aria-hidden="true" />
-              </button>
+                <RiDeleteBinLine className="size-4" aria-hidden="true" />
+              </Button>
             </li>
           ))}
-        </ul>
+          </ul>
+          <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />
+        </div>
       )}
-      <p className="text-xs leading-snug text-ink-2">Only the words are kept, not photos. Nothing leaves your phone until you send a new message.</p>
+      <p className="text-caption-1-regular text-text-secondary">Chat history stays on this phone. Only text is saved.</p>
     </div>
   )
 }

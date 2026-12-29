@@ -27,12 +27,17 @@ export const SCROLL_FADE_DISTANCE = 24;
 
 export function useScrollFade(distance = SCROLL_FADE_DISTANCE) {
   const [progress, setProgress] = useState(0);
-  const onScroll = useCallback(
-    (event: UIEvent<HTMLElement>) => setProgress(Math.min(1, Math.max(0, event.currentTarget.scrollTop) / distance)),
+  const update = useCallback(
+    (top: number) => setProgress(Math.min(1, Math.max(0, top) / distance)),
     [distance],
   );
+  const onScroll = useCallback((event: UIEvent<HTMLElement>) => update(event.currentTarget.scrollTop), [update]);
+  // Some components own the scrollable child and only expose props on its parent.
+  const onScrollCapture = useCallback((event: UIEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement && event.target.parentElement === event.currentTarget) update(event.target.scrollTop);
+  }, [update]);
   const reset = useCallback(() => setProgress(0), []);
-  return { progress, onScroll, reset };
+  return { progress, onScroll, onScrollCapture, reset };
 }
 
 export interface ScrollFadeProps {

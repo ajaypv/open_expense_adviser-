@@ -1,6 +1,8 @@
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { fieldOf, fmt, scans, toneOfLabel } from '../../../data/bodyScan'
+import { RiCloseLine, RiSparklingLine } from '@remixicon/react'
+import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
+import { Button } from '@/components/motion/button/base'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { change, fieldOf, fmt, scans } from '../../../data/bodyScan'
 import type { ScanKey } from '../../../data/bodyScan'
 
 /** What each number means, in a line: shown under the chart, as in the scale's own app. */
@@ -14,76 +16,68 @@ const ABOUT: Partial<Record<ScanKey, string>> = {
   bmr: 'Basal metabolic rate: the calories your body burns at rest in a day, before any movement.',
   bodyScore: 'The scale’s overall score out of 100 for your body composition.',
 }
-const STEPS = ['Low', 'Standard', 'High', 'Too high']
-const STEP_COLOR = ['#0f8f9d', '#22a06b', '#f59e0b', '#e5484d']
+const date = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** Where the scale's word for a number sits on the four steps, or null when it printed none. */
-function stepOf(word?: string): number | null {
-  if (!word) return null
-  const w = word.toLowerCase()
-  if (/(very high|too high|obese|severe|danger)/.test(w)) return 3
-  if (/(high|over|alert|above)/.test(w)) return 2
-  if (/(low|thin|under|below)/.test(w)) return 0
-  return toneOfLabel(word) ? 1 : null
-}
-
-function Trend({ k }: { k: ScanKey }) {
-  const pts = scans().filter((s) => s.values[k] !== undefined).slice(0, 12).reverse()
-  if (pts.length < 2) return <p className="text-center text-caption-1-regular text-text-secondary">Add another scan to see how this changes.</p>
-  const vals = pts.map((s) => s.values[k] as number)
+function Trend({ k, points }: { k: ScanKey; points: { day: string; value: number }[] }) {
+  if (points.length < 2) return <p className="text-body-2-regular text-text-secondary">Add another scan with this measurement to see a trend.</p>
+  const vals = points.map((point) => point.value)
   const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1
-  const x = (i: number) => 12 + (i / (pts.length - 1)) * 296
-  const y = (v: number) => 12 + (1 - (v - lo) / span) * 76
-  const last = pts.length - 1
+  const last = points.length - 1
+  const x = (i: number) => 12 + (i / last) * 296
+  const y = (v: number) => hi === lo ? 50 : 12 + (1 - (v - lo) / span) * 76
   return (
-    <figure className="m-0">
-      <svg viewBox="0 0 320 100" role="img" aria-label={`${fieldOf(k).label} over your last ${pts.length} scans, from ${fmt(k, vals[0])} to ${fmt(k, vals[last])}`} className="h-28 w-full">
+    <figure className="rounded-3xl bg-background-secondary-default p-3">
+      <svg viewBox="0 0 320 100" role="img" aria-label={`${fieldOf(k).label} over ${points.length} readings, from ${fmt(k, vals[0])} to ${fmt(k, vals[last])}`} className="w-full">
         <polyline fill="none" stroke="var(--h-body)" strokeOpacity="0.35" strokeWidth="2" points={vals.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
         {vals.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={i === last ? 5 : 3.5} fill="var(--bg)" stroke="var(--h-body)" strokeWidth="2" />)}
       </svg>
-      <figcaption className="flex justify-between text-caption-2-regular text-text-secondary">
-        <span>{new Date(pts[0].day + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' })}</span>
-        <span>{new Date(pts[last].day + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' })}</span>
+      <figcaption className="flex justify-between gap-2 text-caption-1-regular text-text-secondary">
+        <span><b className="block text-body-2-semibold text-text-primary">{fmt(k, vals[0])}</b>{date(points[0].day)}</span>
+        <span className="text-end"><b className="block text-body-2-semibold text-text-primary">{fmt(k, vals[last])}</b>{date(points[last].day)}</span>
       </figcaption>
     </figure>
   )
 }
 
-/** The page of one body number: the latest value, where the scale's word puts it, how it moved over the scans, what it means, and a way to ask the coach. */
-export function BodyMetricSheet({ k, onClose, onAsk }: { k: ScanKey | null; onClose: () => void; onAsk: (q: string) => void }) {
-  const latest = scans().find((s) => k && s.values[k] !== undefined)
-  const f = k ? fieldOf(k) : null
-  const word = k ? latest?.labels?.[k] : undefined
-  const step = stepOf(word)
+export function BodyMetricSheet({ k, onClose, onAsk }: { k: ScanKey; onClose: () => void; onAsk: (q: string) => void }) {
+  const fade = useScrollFade()
+  const all = scans()
+  const points = all.filter((s) => s.values[k] !== undefined).slice(0, 12).reverse().flatMap((s) => {
+    const value = s.values[k]
+    return value === undefined ? [] : [{ day: s.day, value }]
+  })
+  const latest = points.at(-1)
+  const f = fieldOf(k)
+  const word = all[0]?.labels?.[k]
+  const delta = all.length > 1 ? change(all[0], all[1], k) : null
+  const unit = k === 'bodyScore' ? '/ 100' : f.unit
+  const changeUnit = f.unit === '%' ? 'percentage points' : f.unit
   return (
-    <Dialog open={!!k} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="top-auto bottom-0 max-h-[85dvh] translate-y-0 overflow-y-auto rounded-b-none rounded-t-3xl pb-28 sm:max-w-md">
-        {k && f && latest && (
-          <div className="flex flex-col gap-5 pt-2">
-            <div className="text-center">
-              <DialogTitle className="text-title-3-semibold text-text-primary">{f.label}</DialogTitle>
-              <DialogDescription className="mt-1 text-text-secondary">
-                Latest: <b className="tabular-nums text-text-primary">{fmt(k, latest.values[k] as number)}{f.unit ? ` ${f.unit}` : ''}</b>
-                {word ? ` · ${word.charAt(0) + word.slice(1).toLowerCase()}` : ''}
-              </DialogDescription>
-            </div>
-            {step !== null && (
-              <div aria-label={`The scale puts this at ${STEPS[step].toLowerCase()}`} className="grid grid-cols-4 gap-1.5">
-                {STEPS.map((s, i) => (
-                  <div key={s} className="flex flex-col items-center gap-1">
-                    <span className="relative block h-1 w-full rounded-full" style={{ background: STEP_COLOR[i] }}>
-                      {i === step && <i className="absolute left-1/2 top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-[var(--bg)]" style={{ borderColor: STEP_COLOR[i] }} />}
-                    </span>
-                    <small className="text-caption-2-regular text-text-secondary">{s}</small>
-                  </div>
-                ))}
-              </div>
-            )}
-            <Trend k={k} />
-            {ABOUT[k] && <p className="text-center text-caption-1-regular text-text-secondary">{ABOUT[k]}</p>}
-            <Button type="button" onClick={() => { const q = `Tell me about my ${f.label.toLowerCase()} and what I should do about it.`; onClose(); onAsk(q) }}>Ask your coach about it</Button>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent showCloseButton={false} className="flex max-h-[85dvh] flex-col gap-3 rounded-3xl border-border-button-default bg-background-primary-default p-4 motion-reduce:animate-none sm:max-w-md">
+        <div className="flex items-center justify-between gap-2">
+          <DialogTitle className="text-title-3-semibold text-text-primary">{f.label}</DialogTitle>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon" aria-label="Close" className="size-11 rounded-full text-text-primary"><RiCloseLine aria-hidden="true" className="size-5" /></Button>
+          </DialogClose>
+        </div>
+        <div className="relative min-h-0">
+          <div onScroll={fade.onScroll} className="flex h-full flex-col gap-3 overflow-y-auto overscroll-contain">
+            {latest && <div className="flex flex-col gap-1">
+              <p className="text-title-1-medium text-text-primary tabular-nums">{fmt(k, latest.value)} <span className="text-body-medium text-text-secondary">{unit}</span></p>
+              {delta !== null && <p className="text-body-2-medium text-text-primary">
+                {delta === 0 ? 'No change' : `${delta > 0 ? 'Up' : 'Down'} ${Math.abs(delta)} ${changeUnit}`.trim()} since the previous scan
+              </p>}
+              {word && <p className="text-caption-1-regular text-text-secondary">Scale label: {word}</p>}
+            </div>}
+            <Trend k={k} points={points} />
+            <DialogDescription className="text-body-2-regular text-text-secondary">{ABOUT[k]}</DialogDescription>
           </div>
-        )}
+          <ScrollFade progress={fade.progress} />
+        </div>
+        <Button className="min-h-11 rounded-xl text-body-2-medium" onClick={() => { onClose(); onAsk(`Tell me about my ${f.label.toLowerCase()} and what I should do about it.`) }}>
+          <RiSparklingLine aria-hidden="true" className="size-4" />Ask Coach
+        </Button>
       </DialogContent>
     </Dialog>
   )

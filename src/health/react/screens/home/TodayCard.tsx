@@ -1,18 +1,14 @@
-import { RiArrowRightSLine, RiFireLine } from '@remixicon/react'
 import { Button } from '@/components/motion/button/base'
 import { haptics } from '../../../core/haptics'
 import type { AppData } from '../../../data/health'
 import { SLEEP_TARGET, sleepLabel } from '../../../data/insights'
 import { fmtMinutes } from '../../../data/metrics'
 import { STRAIN_WORDS, recoveryWords, recoveryZone } from '../../../data/performance'
-import { currentWalking, statsFor, stepGoal } from '../../../data/walking'
+import { stepGoal } from '../../../data/walking'
 import { recoveryScoreColor, sleepScoreColor, strainScoreColor } from '../../kit/tones'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
-import { NutritionCard } from './NutritionCard'
 import { OverviewSnapshot } from './OverviewSnapshot'
 import type { DeepKind } from './DeepDive'
-
-const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
 export interface Reading {
   kind: DeepKind
@@ -48,19 +44,12 @@ export function readingsOf(d: AppData): Reading[] {
   return [sleep, recovery, activity]
 }
 
-/** Daily health readings and nutrition, opening their existing details. */
+/** The dials and the four monitor shortcuts share one surface. */
 export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const readings = readingsOf(d)
-  const walk = currentWalking()
-  const run = walk ? statsFor(walk.days, stepGoal()).streak : 0
   return (
-    <section aria-label="Today" className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-body-semibold text-text-primary">Today</h2>
-        <time dateTime={d.now.toISOString()} className="rounded-full bg-background-primary-default px-4 py-2 text-caption-1-medium text-text-secondary">{dateLabel.format(d.now)}</time>
-        {run > 0 && <span className="flex items-center gap-1 text-caption-1-medium text-text-secondary"><RiFireLine aria-hidden="true" className="size-4" />{run}<span className="sr-only">-day streak</span></span>}
-      </div>
-      <div className="grid grid-cols-3 gap-1">
+    <section aria-label="Today" className="health-reference-card mb-3 rounded-3xl border border-border-button-default px-2 pt-2 pb-1">
+      <div className="grid grid-cols-3 gap-1 pb-1">
         {readings.map((r) => {
           const title = r.kind === 'sleep' ? 'Sleep' : r.kind === 'recovery' ? 'Recovery' : d.insights?.strain ? 'Strain' : 'Activity'
           const percent = (r.kind === 'sleep' && !!d.insights?.sleep) || (r.kind === 'recovery' && !!d.insights?.recovery)
@@ -76,18 +65,17 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
               variant="ghost"
               aria-label={`${title}: ${r.value}, ${r.sub}. See what is behind it.`}
               onClick={() => { haptics.select(); onOpen(r.kind) }}
-              className="ai-scope h-auto min-w-0 w-full flex-col gap-2 rounded-3xl p-1 text-text-primary hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              className="ai-scope h-auto min-w-0 w-full flex-col justify-start gap-1 whitespace-normal rounded-3xl p-1 text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
-              <span aria-hidden="true" className="block w-full">
-                <ReferenceGauge value={r.pct * max} max={max} color={r.color} label={title} compact missing={r.value === '–'} formatValue={format} />
+              <span aria-hidden="true" className="mb-1 block w-full max-w-19">
+                <ReferenceGauge value={r.pct * max} max={max} color={r.color} label={title} compact replay={false} missing={r.value === '–'} formatValue={format} />
               </span>
-              <span aria-hidden="true" className="flex items-center gap-1 text-body-2-semibold">{title}<RiArrowRightSLine className="size-3 rtl:rotate-180" /></span>
-              <span aria-hidden="true" className="min-h-8 max-w-full text-caption-2-regular text-text-secondary text-pretty">{r.sub}</span>
+              <span aria-hidden="true" className="text-body-2-semibold">{title}</span>
+              <span aria-hidden="true" className="text-caption-2-regular text-text-secondary text-pretty">{r.kind === 'activity' && d.insights?.strain ? STRAIN_WORDS[d.insights.strain.zone] : r.sub}</span>
             </Button>
           )
         })}
       </div>
-      <NutritionCard />
       <OverviewSnapshot data={d} />
     </section>
   )
