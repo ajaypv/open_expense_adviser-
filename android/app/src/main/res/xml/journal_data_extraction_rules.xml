@@ -4,10 +4,14 @@
         <exclude domain="database" path="journal.db" />
         <exclude domain="database" path="journal.db-wal" />
         <exclude domain="database" path="journal.db-shm" />
+        <exclude domain="file" path="overnight/" />
+        <exclude domain="sharedpref" path="overnight.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="journal.db" />
         <exclude domain="database" path="journal.db-wal" />
         <exclude domain="database" path="journal.db-shm" />
+        <exclude domain="file" path="overnight/" />
+        <exclude domain="sharedpref" path="overnight.xml" />
     </device-transfer>
 </data-extraction-rules>

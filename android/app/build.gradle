@@ -10,6 +10,8 @@ if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it)
 android {
     kotlinOptions {
         jvmTarget = '21'
+        // LiteRT-LM (overnight insights) is built with a newer Kotlin than this project; its API is plain Kotlin, so the version check is skipped.
+        freeCompilerArgs += ['-Xskip-metadata-version-check']
     }
     namespace = "com.expensetracker.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -17,8 +19,8 @@ android {
         applicationId "com.opendots.lifebook"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 64
-        versionName "2.52"
+        versionCode 65
+        versionName "2.53"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -66,8 +68,12 @@ dependencies {
     implementation 'androidx.room:room-runtime:2.8.4'
     implementation 'androidx.room:room-ktx:2.8.4'
     implementation 'androidx.work:work-runtime-ktx:2.10.5'
+    // Overnight insights (beta): MedGemma 2 on the phone. 0.20.1 is the first version that runs it.
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.21.0'
     implementation 'com.google.android.gms:play-services-location:21.0.1'
     kapt 'androidx.room:room-compiler:2.8.4'
+    // Room's processor must read the newer Kotlin metadata that LiteRT-LM brings in.
+    kapt 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

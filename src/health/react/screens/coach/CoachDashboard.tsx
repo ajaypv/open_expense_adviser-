@@ -2,7 +2,8 @@ import type { RemixiconComponentType } from '@remixicon/react'
 import {
   RiBodyScanLine, RiBatteryChargeLine, RiDropLine, RiFireLine, RiFootprintLine, RiHeartPulseLine, RiMoonLine, RiPulseLine, RiRestaurantLine, RiRulerLine, RiRunLine, RiUserLine,
 } from '@remixicon/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { collectOvernight, type StoredFeed } from '../../../data/overnight'
 import { BodyMetricSheet } from './BodyMetricSheet'
 import type { ScanKey } from '../../../data/bodyScan'
 import { haptics } from '../../../core/haptics'
@@ -70,8 +71,24 @@ export function CoachDashboard({ data, onAsk }: { data: AppData | null; onAsk: (
   const { you, day, body, bodyDay } = coachSnapshot(data)
   const { openSheet } = useHealthUi()
   const [metric, setMetric] = useState<ScanKey | null>(null)
+  const [morning, setMorning] = useState<StoredFeed | null>(null)
+  useEffect(() => { void collectOvernight().then(setMorning) }, [])
   return (
     <>
+      {morning && (
+        <section aria-label="Your morning note" className="flex flex-col gap-3 rounded-3xl border border-border-button-default p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-body-semibold text-text-primary">{morning.feed.headline}</h2>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {morning.feed.items.map((i) => (
+              <li key={i.title} className="text-body-2-regular text-text-secondary"><b className="text-text-primary">{i.title}.</b> {i.text}</li>
+            ))}
+          </ul>
+          {morning.feed.tip && <p className="text-body-2-medium text-text-primary">Try: {morning.feed.tip}</p>}
+          <p className="text-caption-2-regular text-text-secondary">Written overnight on this phone (beta) · {new Date(morning.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · not medical advice</p>
+        </section>
+      )}
       <section aria-label="You" className="flex flex-col gap-3">
         <h2 className="text-body-semibold text-text-primary">You</h2>
         <div className="grid grid-cols-2 gap-3">

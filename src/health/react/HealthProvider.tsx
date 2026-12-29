@@ -15,6 +15,7 @@ import { app } from '../core/store'
 import { DEMO, errText } from '../core/util'
 import { Health, READ_TYPES, fetchAll, type AppData } from '../data/health'
 import { syncVoiceReminders } from '../data/voiceReminders'
+import { syncOvernight } from '../data/overnight'
 import { startHeartWatch } from '../data/heartAlert'
 import { applyTodayWalking, loadWalking } from '../data/walking'
 import { loadWeek } from '../data/week'
@@ -99,6 +100,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       void syncReminders(d)
       // The voice reminders: the next day is planned again from this read (does nothing when they are off or there are enough still set).
       void syncVoiceReminders(d)
+      // The overnight beta: hands Android the newest question for tonight's run (does nothing unless the person turned it on).
+      void syncOvernight(d)
       lastLoadedAt.current = Date.now()
       setStatus('ready')
       setMessage(`Updated ${d.now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${DEMO ? ' · demo data' : ''}`)

@@ -21,6 +21,7 @@ import { useHealthUi, type SheetId } from '../HealthUi'
 import { HCard, HSection } from '../ui'
 import { AiSummaryPanel } from '../kit'
 import { CoachMemory } from './ai/CoachMemory'
+import { OvernightInsightsCard } from './more/OvernightInsights'
 import { CoachToday } from './ai/CoachToday'
 import { ContextCard } from './ai/ContextCard'
 import { ConnectionCheck } from './ai/ConnectionCheck'
@@ -119,6 +120,7 @@ export default function MoreScreen({ embedded = false }: { /** Shown inside Heal
         <GatewaySettings />
         <VoiceSettings />
         <GeminiSettings />
+        <OvernightInsightsCard />
       </HSection>
 
       <HSection title="Coach tools" intro="Manage what your coach remembers, what it can read and the tools behind your conversations.">
