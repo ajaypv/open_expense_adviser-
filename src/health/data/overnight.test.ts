@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { parseFeed } from './overnight'
+import { mendFeed, parseFeed } from './overnight'
+
+describe('mendFeed', () => {
+  it('makes a note kept by an older version whole, so a screen cannot fail on it', () => {
+    const old = { headline: 'Morning summary', items: [{ title: 'Sleep', text: 'Score 39.' }], tip: 'Drink water.' }
+    expect(mendFeed(old)).toEqual({ headline: 'Morning summary', summary: '', items: [{ title: 'Sleep', text: 'Score 39.', tone: 'ok' }], plan: [], tip: 'Drink water.' })
+    expect(mendFeed({} as never)).toBeNull()
+    expect(mendFeed({ headline: 'x', items: 'bad' as never, plan: 5 as never })).toEqual({ headline: 'x', summary: '', items: [], plan: [], tip: '' })
+  })
+})
 
 describe('parseFeed', () => {
   it('reads the JSON even when the small model wraps it in words', () => {

@@ -65,11 +65,24 @@ export function parseFeed(text: string): MorningFeed | null {
   }
 }
 
+/**
+ * A note kept by an older version has fewer fields (no summary, no plan, no tone), so what is read back is made whole before anything draws it:
+ * a stored note must never be able to stop a screen.
+ */
+export function mendFeed(f: Partial<MorningFeed> | null | undefined): MorningFeed | null {
+  if (!f || typeof f.headline !== 'string' || !f.headline) return null
+  const items = (Array.isArray(f.items) ? f.items : [])
+    .filter((x) => x && typeof x.title === 'string' && typeof x.text === 'string')
+    .map((x) => ({ title: x.title, text: x.text, tone: x.tone === 'good' || x.tone === 'watch' ? x.tone : ('ok' as const) }))
+  return { headline: f.headline, summary: typeof f.summary === 'string' ? f.summary : '', items, plan: (Array.isArray(f.plan) ? f.plan : []).filter((p) => typeof p === 'string'), tip: typeof f.tip === 'string' ? f.tip : '' }
+}
+
 export function morningFeed(): StoredFeed | null {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? 'null') as StoredFeed | null
+    const feed = mendFeed(o?.feed)
     // a note is for the morning it was made for and the next day; after that it is stale
-    if (o?.feed?.headline && Date.now() - o.at < 36 * 3_600_000) return o
+    if (o && feed && typeof o.at === 'number' && Date.now() - o.at < 36 * 3_600_000) return { ...o, feed }
   } catch { /* nothing kept */ }
   return null
 }
