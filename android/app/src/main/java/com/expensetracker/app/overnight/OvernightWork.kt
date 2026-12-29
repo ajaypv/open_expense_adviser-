@@ -16,10 +16,8 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.CancellationException
@@ -181,6 +179,7 @@ class OvernightRunWorker(context: Context, params: WorkerParameters) : Coroutine
             if (!OvernightStore.device(ctx).supported || !OvernightStore.hasModel(ctx)) return@withContext Result.success()
             val prompt = OvernightStore.contextFile(ctx).takeIf { it.exists() }?.readText()?.trim().orEmpty()
             if (prompt.isEmpty()) { prefs.edit().putString("runError", "Open the app once so there is something to read.").apply(); return@withContext Result.success() }
+            prefs.edit().putBoolean("running", true).apply()
             setForeground(foreground(ctx, 7302, "Preparing your morning insights", "Running on this phone, nothing is sent"))
             val text = run(ctx, prompt.take(MAX_PROMPT))
             val out = JSONObject().put("at", System.currentTimeMillis()).put("text", text)
@@ -201,45 +200,21 @@ class OvernightRunWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
-    private suspend fun run(ctx: Context, prompt: String): String {
-        val prefs = OvernightStore.prefs(ctx)
-        // The process ended during the last run: do not trust the graphics chip with this phone again.
-        if (prefs.getBoolean("running", false)) prefs.edit().putBoolean("cpuOnly", true).apply()
-        prefs.edit().putBoolean("running", true).apply()
-        val gpu = !prefs.getBoolean("cpuOnly", false)
-        fun engine(useGpu: Boolean) = Engine(
-            EngineConfig(
-                modelPath = OvernightStore.model(ctx).path,
-                backend = if (useGpu) Backend.GPU() else Backend.CPU(),
-                maxNumTokens = 8192,
-                cacheDir = ctx.cacheDir.path,
-            ),
-        )
-        var eng = engine(gpu)
-        try {
-            try { eng.initialize() } catch (e: Exception) {
-                if (!gpu) throw e
-                eng.close()
-                prefs.edit().putBoolean("cpuOnly", true).apply()
-                eng = engine(false)
-                eng.initialize()
+    private suspend fun run(ctx: Context, prompt: String): String = OvernightEngine.use(ctx, wait = true) { any ->
+        val eng = any as Engine
+        val sb = StringBuilder()
+        withTimeout(TimeUnit.MINUTES.toMillis(45)) {
+            eng.createConversation(ConversationConfig(systemInstruction = Contents.of(SYSTEM), samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.4))).use { conversation ->
+                conversation.sendMessageAsync(prompt).collect { sb.append(it.toString()) }
             }
-            val sb = StringBuilder()
-            withTimeout(TimeUnit.MINUTES.toMillis(45)) {
-                eng.createConversation(ConversationConfig(systemInstruction = Contents.of(SYSTEM), samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.4))).use { conversation ->
-                    conversation.sendMessageAsync(prompt).collect { sb.append(it.toString()) }
-                }
-            }
-            return sb.toString().trim()
-        } finally {
-            eng.close()
         }
+        sb.toString().trim()
     }
 
     companion object {
         const val NAME = "overnight-run"
-        private const val MAX_PROMPT = 14_000
-        private const val SYSTEM = "You write short, calm wellness notes from a person's own health data. You are not a doctor and never diagnose or advise on medicines. Use only the data given. Reply with the JSON asked for and nothing else."
+        private const val MAX_PROMPT = 18_000
+        private const val SYSTEM = "You write calm, specific wellness notes from a person's own health data, comparing their recent days with their own usual. You are not a doctor and never diagnose or advise on medicines. Use only the data given. Reply with the JSON asked for and nothing else."
 
         /** The next time the chosen hour comes round, from now. */
         fun delayToHour(hour: Int): Long {

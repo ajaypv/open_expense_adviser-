@@ -23,6 +23,7 @@ import { newChatId, saveChat, titleOf } from '../../../data/chatLog'
 import type { SavedChat } from '../../../data/chatLog'
 import { coachContext } from '../../../data/coach'
 import type { Action, Turn } from '../../../data/assistant'
+import { localCoachOn } from '../../../data/overnight'
 import { GeminiError, chatKey, demoEstimate, estimateFromPhoto, photoToJpeg } from '../../../data/gemini'
 import type { FoodEstimate, Packed } from '../../../data/gemini'
 import * as R from '../../../data/records'
@@ -189,7 +190,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   const [text, setText] = useState('')
   const [thinking, setThinking] = useState(false)
   const [hints, setHints] = useState(!page)
-  const [hasKey, setHasKey] = useState(() => !!chatKey())
+  const [hasKey, setHasKey] = useState(() => !!chatKey() || localCoachOn())
   const nextId = useRef(1)
   const history = useRef<Turn[]>([])
   /** Which saved conversation this is (made when the first message is sent), and how many turns of it are already saved. */
@@ -282,7 +283,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   async function ask(said: string, again = false) {
     if (busy.current || !said.trim()) return
     const key = chatKey()
-    if (!key && !DEMO) {
+    if (!key && !DEMO && !localCoachOn()) {
       toast('Add your AI Gateway or Gemini key first.')
       return
     }
@@ -343,7 +344,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   async function transmit(f: File, kind: Kind, small: Packed | null, again = false, note = '') {
     if (busy.current) return
     const key = chatKey()
-    if (!key && !DEMO) {
+    if (!key && !DEMO && !(kind === 'doc' && localCoachOn())) {
       toast('Add your AI Gateway or Gemini key first.')
       return
     }
@@ -370,7 +371,8 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
         let base64: string
         let mime = f.type
         if (f.type.startsWith('image/')) {
-          base64 = (await photoToJpeg(f, 1280, 0.8)).base64
+          // read on this phone, a report's small print needs a larger picture than the cloud path gets
+          base64 = (await photoToJpeg(f, localCoachOn() ? 2000 : 1280, localCoachOn() ? 0.85 : 0.8)).base64
           mime = 'image/jpeg'
         } else {
           const buf = new Uint8Array(await f.arrayBuffer())
@@ -379,7 +381,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           base64 = btoa(bin)
           mime = 'application/pdf'
         }
-        const r = await readDocument(key, base64, mime, note)
+        const r = await readDocument(key, base64, mime, note, (page, pages) => change(wait, (i) => (i.kind === 'typing' ? { ...i, label: `Reading page ${page} of ${pages} on this phone` } : i)))
         doc.current = { file: f, summary: r.reply }
         drop(wait)
         show(r.reply, r.actions, true, switchedNote(r.model, r.tried))

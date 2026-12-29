@@ -8,6 +8,7 @@
  * Drawn with the shadcn parts (Card, Badge, Button, Alert, Collapsible) and `motion`: rows come in one after another, the adherence bar of a
  * medicine fills, the stopped list opens out, and a tap on a row presses in. Rows are the whole width of the card so a thumb finds them.
  */
+import { findingStatus, statusWords } from '../../data/findingFlags'
 import { useReducer, useState } from 'react'
 import { MotionConfig, motion } from 'motion/react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -170,7 +171,7 @@ function RecordRow({ d, onChange }: { d: R.Doc; onChange: () => void }) {
             {d.findings.map((f, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span>{f.name}</span>
-                <span className="tabular-nums text-ink-2">{`${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (${f.range})` : ''}${f.flag ? ` · ${f.flag}` : ''}`}</span>
+                <span className="tabular-nums text-ink-2">{`${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (${f.range})` : ''}${statusWords(findingStatus(f)) ? ` · ${statusWords(findingStatus(f))}` : ''}`}</span>
               </li>
             ))}
           </ul>

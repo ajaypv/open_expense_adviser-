@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { errText } from '../../../core/util'
-import { overnightAvailable, syncOvernight } from '../../../data/overnight'
+import { localCoachOn, overnightAvailable, setLocalCoach, syncOvernight } from '../../../data/overnight'
 import { Overnight, type OvernightDevice, type OvernightStatus } from '../../../../native/overnight'
 import { useHealth } from '../../HealthProvider'
 import { HButton, HCard, HCardHead } from '../../ui'
@@ -23,6 +23,7 @@ export function OvernightInsightsCard() {
   const [status, setStatus] = useState<OvernightStatus | null>(null)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
+  const [coachLocal, setCoachLocal] = useState(localCoachOn)
   const available = overnightAvailable()
 
   const refresh = useCallback(async () => {
@@ -160,6 +161,14 @@ export function OvernightInsightsCard() {
               })}
             />
           </div>
+          <div className="flex flex-col divide-y divide-line">
+            <Switch
+              label="Use this model in the Coach"
+              detail="Chat answers, prescriptions and lab reports (photos and PDFs) are read on this phone and nothing is sent to the cloud. It is slower and simpler than the cloud AI, and the first answer takes a while to load the model. Meal photos and scale reports still use the cloud AI."
+              checked={coachLocal}
+              onChange={(on) => { setLocalCoach(on); setCoachLocal(on) }}
+            />
+          </div>
           <label className="flex items-center gap-3 text-sm text-ink-2">
             Start at
             <select
@@ -178,7 +187,7 @@ export function OvernightInsightsCard() {
           {s.runError && <p className="text-sm text-ink" role="alert">{s.runError}</p>}
           <div className="flex flex-wrap gap-2">
             <HButton tone="soft" disabled={busy || !!s.running} onClick={() => void run(async () => { await syncOvernight(data, true); await Overnight.runNow() }, 'Started. It can take several minutes; keep the phone charging.')}>Write one now (test)</HButton>
-            <HButton tone="soft" disabled={busy} onClick={() => void run(() => Overnight.removeModel(), `Removed. ${device.modelGb} GB freed.`)}>Remove the model</HButton>
+            <HButton tone="soft" disabled={busy} onClick={() => void run(async () => { setLocalCoach(false); setCoachLocal(false); await Overnight.removeModel() }, `Removed. ${device.modelGb} GB freed.`)}>Remove the model</HButton>
           </div>
         </div>
       )}

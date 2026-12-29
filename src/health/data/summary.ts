@@ -6,6 +6,7 @@
  * It coaches, it does not diagnose, and it never touches medicines. One summary is kept for the day so a new one only costs
  * tokens when the user asks for it.
  */
+import { findingStatus, statusWords } from './findingFlags';
 import { app } from '../core/store';
 import { DEMO, dayKey } from '../core/util';
 import { assess } from './gaps';
@@ -147,7 +148,7 @@ export function summaryContext(d: AppData, exportData: ExportData | null = app.e
     out.push('', '## Medical records the user saved (copied from their documents; do not interpret beyond what they say)');
     for (const x of saved) {
       out.push(`- ${x.date ?? new Date(x.addedAt).toISOString().slice(0, 10)} ${x.kind ?? 'record'}: ${x.title ?? x.name}${x.summary ? `. ${x.summary}` : ''}`);
-      if (x.findings?.length) out.push(`  Results: ${x.findings.slice(0, 40).map((f) => `${f.name} ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (range ${f.range})` : ''}${f.flag ? ` ${f.flag}` : ''}`).join('; ')}`);
+      if (x.findings?.length) out.push(`  Results: ${x.findings.slice(0, 40).map((f) => `${f.name} ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.range ? ` (range ${f.range})` : ''}${statusWords(findingStatus(f)) ? ` (${statusWords(findingStatus(f))})` : ''}`).join('; ')}`);
     }
   }
 

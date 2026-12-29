@@ -77,14 +77,24 @@ export function CoachDashboard({ data, onAsk }: { data: AppData | null; onAsk: (
     <>
       {morning && (
         <section aria-label="Your morning note" className="flex flex-col gap-3 rounded-3xl border border-border-button-default p-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-body-semibold text-text-primary">{morning.feed.headline}</h2>
-          </div>
-          <ul className="flex flex-col gap-2">
+          <h2 className="text-body-semibold text-text-primary">{morning.feed.headline}</h2>
+          {morning.feed.summary && <p className="text-body-2-regular text-text-secondary">{morning.feed.summary}</p>}
+          <ul className="flex flex-col gap-2.5">
             {morning.feed.items.map((i) => (
-              <li key={i.title} className="text-body-2-regular text-text-secondary"><b className="text-text-primary">{i.title}.</b> {i.text}</li>
+              <li key={i.title} className="flex gap-2.5 text-body-2-regular text-text-secondary">
+                <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: i.tone === 'good' ? '#22a06b' : i.tone === 'watch' ? '#f59e0b' : '#8b95a1' }} />
+                <span><b className="text-text-primary">{i.title}.</b> {i.text}</span>
+              </li>
             ))}
           </ul>
+          {morning.feed.plan.length > 0 && (
+            <div className="flex flex-col gap-1.5 rounded-2xl bg-surface-2 p-3">
+              <p className="text-caption-1-medium text-text-primary">For today</p>
+              <ul className="flex list-disc flex-col gap-1 ps-5 text-body-2-regular text-text-secondary">
+                {morning.feed.plan.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </div>
+          )}
           {morning.feed.tip && <p className="text-body-2-medium text-text-primary">Try: {morning.feed.tip}</p>}
           <p className="text-caption-2-regular text-text-secondary">Written overnight on this phone (beta) · {new Date(morning.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · not medical advice</p>
         </section>

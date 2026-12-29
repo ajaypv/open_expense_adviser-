@@ -5,6 +5,8 @@
  *
  * It does not give medical advice, and it never tells anyone to start, stop or change a medicine.
  */
+import { askLocal, askLocalDocument, localCoachOn } from './overnight';
+import { findingStatus } from './findingFlags';
 import { DEMO } from '../core/util';
 import { askParsed, askStream, GeminiError } from './gemini';
 import type { Part } from './gemini';
@@ -131,7 +133,7 @@ function cleanActions(list: unknown): Action[] {
         if (str(x.title)) actions.push({ type: 'add_note', kind: x.kind === 'condition' ? 'condition' : x.kind === 'hospital' ? 'hospital' : 'injury', title: str(x.title, 80), region: REGION_IDS.includes(x.region) ? x.region : null, since: /^\d{4}-\d{2}-\d{2}$/.test(String(x.since)) ? String(x.since) : '', until: /^\d{4}-\d{2}-\d{2}$/.test(String(x.until)) ? String(x.until) : '', notes: str(x.notes, 200) });
         break;
       case 'add_record':
-        if (str(x.title)) actions.push({ type: 'add_record', title: str(x.title, 80), kind: RECORD_KINDS.some(([k]) => k === x.kind) ? x.kind : 'other', date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', summary: str(x.summary, 400), findings: (Array.isArray(x.findings) ? x.findings : []).slice(0, 80).flatMap((f: any) => (str(f?.name, 60) && str(f?.value, 20) ? [{ name: str(f.name, 60), value: str(f.value, 20), ...(str(f.unit, 20) ? { unit: str(f.unit, 20) } : {}), ...(str(f.range, 30) ? { range: str(f.range, 30) } : {}), ...(f.flag === 'low' || f.flag === 'high' || f.flag === 'marked' ? { flag: f.flag } : {}) }] : [])) });
+        if (str(x.title)) actions.push({ type: 'add_record', title: str(x.title, 80), kind: RECORD_KINDS.some(([k]) => k === x.kind) ? x.kind : 'other', date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', summary: str(x.summary, 400), findings: (Array.isArray(x.findings) ? x.findings : []).slice(0, 80).flatMap((f: any) => { if (!(str(f?.name, 60) && str(f?.value, 20))) return []; const r = { name: str(f.name, 60), value: str(f.value, 20), ...(str(f.unit, 20) ? { unit: str(f.unit, 20) } : {}), ...(str(f.range, 30) ? { range: str(f.range, 30) } : {}), ...(f.flag === 'low' || f.flag === 'high' || f.flag === 'marked' ? { flag: f.flag as 'low' | 'high' | 'marked' } : {}) }; const st = findingStatus(r); return [st === 'low' || st === 'high' ? { ...r, flag: st } : r]; }) });
         break;
       case 'remember':
         if (memoryOn() && str(x.text)) actions.push({ type: 'remember', kind: MEMORY_KINDS.some((k) => k.id === x.kind) ? x.kind : 'lifestyle', text: str(x.text, 160), date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '' });
@@ -248,16 +250,60 @@ export async function chat(key: string, history: Turn[], text: string, dayData =
   const memory = memoryOn();
   const meds = ctxOn('records') ? activeMedications().map((m) => m.name) : [];
   const past = history.slice(-6).map((t) => `${t.who === 'you' ? 'User' : 'Coach'}: ${t.text}`).join('\n');
-  const parts: Part[] = [{ text: `${COACH_INTRO}\n${RULE_LIST}\n\n${coachStyle(memory)}\n\n${chatFormat(memory)}\n\nNow: ${new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${dayData.trim() ? `The user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, 16000)}\n\n` : ''}${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}` }];
+  const build = (cap: number) => `${COACH_INTRO}\n${RULE_LIST}\n\n${coachStyle(memory)}\n\n${chatFormat(memory)}\n\nNow: ${new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${dayData.trim() ? `The user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, cap)}\n\n` : ''}${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}`;
+  const parts: Part[] = [{ text: build(16000) }];
+  // The person chose the model on this phone: nothing goes to the cloud, and a smaller amount of data is sent so the small model can take it in.
+  if (localCoachOn()) {
+    const v = parseStreamed(await askLocal(build(9000), (soFar) => onText?.(liveReply(soFar))));
+    return { ...(tooLow(v.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : v), model: 'MedGemma 2 on this phone', tried: [] };
+  }
   const a = await askStream(key, parts, true, (soFar) => onText?.(liveReply(soFar)), parseStreamed);
   // Whatever the model says, it does not get to suggest eating far below a safe amount.
   const value = tooLow(a.value.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : a.value;
   return { ...value, model: a.model, tried: a.tried };
 }
 
-export async function readDocument(key: string, base64: string, mime: string, note = ''): Promise<Reply> {
+/**
+ * Puts the answers for the pages of one document together: one reply, the medicines and notes of every page once, and ONE record whose results are
+ * those of every page (a result printed twice, as a page break often does, is kept once).
+ */
+export function mergeReplies(list: Reply[], pagesRead: number, pageCount: number): Reply {
+  const actions: Action[] = [];
+  let record: Extract<Action, { type: 'add_record' }> | null = null;
+  const seen = new Set<string>();
+  const results = new Set<string>();
+  for (const r of list) {
+    for (const x of r.actions) {
+      if (x.type === 'add_record') {
+        if (!record) { record = { ...x, findings: [] }; actions.push(record); }
+        else if (!record.summary && x.summary) record.summary = x.summary;
+        for (const f of x.findings) {
+          const k = `${f.name.toLowerCase()}|${f.value}`;
+          if (!results.has(k)) { results.add(k); record.findings.push(f); }
+        }
+      } else {
+        const k = `${x.type}|${'name' in x ? x.name.toLowerCase() : 'title' in x ? x.title.toLowerCase() : JSON.stringify(x)}`;
+        if (!seen.has(k)) { seen.add(k); actions.push(x); }
+      }
+    }
+  }
+  const first = list.find((r) => r.reply)?.reply ?? 'Here is what I found. Check it, then save.';
+  const more = pageCount > pagesRead ? ` Only the first ${pagesRead} of ${pageCount} pages were read.` : '';
+  return { reply: `${first}${more}`.slice(0, 1500), actions };
+}
+
+export async function readDocument(key: string, base64: string, mime: string, note = '', onPage?: (page: number, pages: number) => void): Promise<Reply> {
   if (DEMO && !key) return demoDocument();
-  const parts: Part[] = [{ text: `${BASE_RULES}\n\n${JSON_FORMAT}\n\n${DOC_RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.${note ? `\nThe user says about it: "${note.slice(0, 300)}"` : ''}` }, { inlineData: { mimeType: mime, data: base64 } }];
+  const text = `${BASE_RULES}\n\n${JSON_FORMAT}\n\n${DOC_RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.${note ? `\nThe user says about it: "${note.slice(0, 300)}"` : ''}`;
+  // The person chose the model on this phone: the document is read there, page by page, and never sent out.
+  if (localCoachOn()) {
+    const read = await askLocalDocument(text, mime, base64, onPage);
+    const replies: Reply[] = [];
+    for (const p of read.pages) { try { replies.push(parseReply(p)); } catch { /* a page that would not read; the rest still count */ } }
+    if (!replies.length) throw new GeminiError('The model on this phone could not read that document. Try a clearer photo, or use the cloud AI.', 0);
+    return { ...mergeReplies(replies, read.pages.length, read.pageCount), model: 'MedGemma 2 on this phone', tried: [] };
+  }
+  const parts: Part[] = [{ text }, { inlineData: { mimeType: mime, data: base64 } }];
   const a = await askParsed(key, parts, true, parseReply);
   return { ...a.value, model: a.model, tried: a.tried };
 }
