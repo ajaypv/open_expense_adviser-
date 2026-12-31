@@ -44,12 +44,12 @@ export function readingsOf(d: AppData): Reading[] {
   return [sleep, recovery, activity]
 }
 
-/** The dials and the four monitor shortcuts share one surface. */
+/** The dials sit directly on the page above the four standalone monitor cards. */
 export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const readings = readingsOf(d)
   return (
-    <section aria-label="Today" className="health-reference-card mb-3 rounded-3xl border border-border-button-default px-2 pt-2 pb-1">
-      <div className="grid grid-cols-3 gap-1 pb-1">
+    <section aria-label="Today" className="mb-3 flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-1">
         {readings.map((r) => {
           const title = r.kind === 'sleep' ? 'Sleep' : r.kind === 'recovery' ? 'Recovery' : d.insights?.strain ? 'Strain' : 'Activity'
           const percent = (r.kind === 'sleep' && !!d.insights?.sleep) || (r.kind === 'recovery' && !!d.insights?.recovery)
@@ -67,7 +67,7 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
               onClick={() => { haptics.select(); onOpen(r.kind) }}
               className="ai-scope h-auto min-w-0 w-full flex-col justify-start gap-1 whitespace-normal rounded-3xl p-1 text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
-              <span aria-hidden="true" className="mb-1 block w-full max-w-19">
+              <span aria-hidden="true" className="mb-1 block w-full max-w-22">
                 <ReferenceGauge value={r.pct * max} max={max} color={r.color} label={title} compact replay={false} missing={r.value === '–'} formatValue={format} />
               </span>
               <span aria-hidden="true" className="text-body-2-semibold">{title}</span>

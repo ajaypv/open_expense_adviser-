@@ -7,6 +7,8 @@ export interface XYSeries {
   color: string;
   /** Values aligned with categories. Missing or non-finite values leave a gap. */
   values: readonly (number | null)[];
+  /** Optional per-series formatter for inline point labels. */
+  formatValue?: (value: number) => string;
 }
 
 export type XYRow = Omit<XYSeries, "values"> & { values: (number | null)[] };

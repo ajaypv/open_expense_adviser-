@@ -1,5 +1,5 @@
 import { addTransitionType, startTransition, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition } from 'react'
-import { MotionConfig, motion, useReducedMotion } from 'motion/react'
+import { MotionConfig, useReducedMotion } from 'motion/react'
 import { RiArrowLeftSLine, RiArrowRightLine, RiArrowRightSLine, RiCheckLine, RiFootprintLine, RiHeartPulseLine, RiInformationLine, RiLungsLine, RiMoonLine, RiTimeLine } from '@remixicon/react'
 import { BarChart, BarChartPlot, BarChartTooltip } from '@/components/charts/bar-chart'
 import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
@@ -25,6 +25,9 @@ import { recoveryScoreColor, sleepScoreColor, strainScoreColor, SLEEP_SCORE_COLO
 import { HMeter, HSheet } from '../../ui'
 import { Hypnogram } from '../sleep/Hypnogram'
 import { SleepHeart } from '../sleep/SleepHeart'
+import { SleepStagesBreakdown } from '../sleep/SleepStagesBreakdown'
+import { RecoveryBreakdown } from '../vitals/RecoveryBreakdown'
+import { StrainZonesBreakdown } from '../vitals/StrainZonesBreakdown'
 import { stepsOn } from './homeData'
 import { SleepSetup } from './SleepSetup'
 import { BedtimeScreenTime } from './BedtimeScreenTime'
@@ -124,6 +127,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const fade = useScrollFade()
   const titleId = useId()
   const reduce = useReducedMotion()
+  void reduce
   const pop = useCallback(() => startTransition(() => {
     addTransitionType('health-pillar-back')
     setPages((current) => current.length > 1 ? current.slice(0, -1) : current)
@@ -182,6 +186,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
   const energyRow: ReadingRow = { title: data.byId.get('totalCalories')?.today !== undefined ? 'Total energy' : 'Active energy', value: energy !== undefined ? `${integer(energy)} kcal` : '--', comparison: 'Today', description: 'Energy supplied by your connected health source, not a proprietary Strain measurement.', Icon: RiHeartPulseLine }
   const sleepRow: ReadingRow = { title: 'Sleep duration', value: night ? fmtMinutes(night.asleepMinutes) : '--', comparison: night ? `Ended ${new Date(night.end).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : 'No sleep record yet', description: 'Recorded time asleep. Sleep duration is not the same measure as Sleep Performance.', Icon: RiMoonLine, history: sleepHistory }
   const rows = kind === 'recovery' ? [stepRow, ...vitalRows, sleepRow] : [stepRow, energyRow]
+  void rows
   const histories = kind === 'sleep' ? sleep ? [scoreHistory, sleepHistory] : [sleepHistory] : kind === 'recovery' ? [scoreHistory, ...vitalRows.flatMap((row) => row.history ? [row.history] : []), sleepHistory] : strain ? [scoreHistory, stepHistory] : [stepHistory]
   const pageTitle = panel.kind === 'trend' ? panel.history.title : panel.kind === 'session' ? 'Sleep details' : title
 
@@ -278,6 +283,8 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                       <p className="text-center text-body-2-medium text-text-primary">{label}</p>
                       {kind === 'recovery' && recovery && <p className="max-w-sm text-center text-caption-1-regular text-text-secondary">{recoveryAdvice(recovery.score)}</p>}
                     </section>
+                    {kind === 'recovery' && <RecoveryBreakdown data={data} />}
+                    {kind === 'activity' && <StrainZonesBreakdown data={data} />}
                     {kind === 'recovery' && recovery?.capped && (
                       <Card className={CARD}>
                         <section aria-label="Why the score is held down" className="flex flex-col gap-1.5">
@@ -299,6 +306,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                     )}
                     {kind === 'sleep' ? (
                       <>
+                        {night && <SleepStagesBreakdown night={night} />}
                         {nightIndex === 0 && <EveningCard data={data} onLeave={onClose} />}
                         {night && <Card className={CARD}>
                           <section aria-label="Time asleep" className="flex flex-col gap-3">
@@ -377,13 +385,7 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                           <BedtimeScreenTime sleep={data.sleep} />
                         </>}
                       </>
-                    ) : (
-                      <motion.section aria-label={`${title} readings`} className="flex flex-col gap-2" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.4, delay: reduce ? 0 : 0.35 }}>
-                        {rows.map((row) => <Button key={row.title} variant="secondary" onClick={() => setInfo(row)} className="health-reference-card h-auto min-h-20 w-full justify-start gap-3 rounded-3xl border-border-button-default p-3 text-start">
-                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-background-secondary-default"><row.Icon aria-hidden="true" className="size-5" /></span><span className="flex min-w-0 flex-1 flex-col"><span className="text-caption-1-regular text-text-secondary">{row.title}</span><span className="text-headline-semibold text-text-primary tabular-nums">{row.value}</span><span className="text-caption-2-regular text-text-secondary">{row.comparison}</span></span><RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
-                        </Button>)}
-                      </motion.section>
-                    )}
+                    ) : null}
                     <section aria-label="Weekly trends" className="flex flex-col gap-4">
                       <h2 className="text-body-semibold text-text-primary">Weekly trends</h2>
                       {histories.map((item) => <HistoryCard key={`${item.id}-${kind === 'sleep' ? night?.start : ''}`} history={item} onOpen={() => navigate({ kind: 'trend', history: item })} />)}

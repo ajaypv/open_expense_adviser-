@@ -118,6 +118,18 @@ dialog.page.health-pillar {
   background: linear-gradient(155deg, color-mix(in srgb, var(--h-water) 9%, var(--surface)), var(--surface) 65%);
 }
 
+/* Signature diagonal hatched track applied directly onto shadcn Progress bars. */
+.hatched-progress {
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+  background-image: repeating-linear-gradient(
+    -55deg,
+    color-mix(in srgb, var(--ink) 12%, transparent) 0px,
+    color-mix(in srgb, var(--ink) 12%, transparent) 3px,
+    transparent 3px,
+    transparent 7px
+  );
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @keyframes health-overview-enter {
     from {

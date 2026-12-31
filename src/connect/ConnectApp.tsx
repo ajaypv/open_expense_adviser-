@@ -16,6 +16,7 @@ import { handleNativeBack } from '../native/back'
 import { useBackClose } from '../ui/backStack'
 import { useAppSwipe, useBarSwipe } from '../ui/barSwipe'
 import { ModeSwitch } from '../ui/ModeSwitch'
+import { TaskTrackerSheet, TaskTrackerTrigger } from '../health/react/sheets/TaskTrackerSheet'
 import './connect.css'
 import Chats from './screens/Chats'
 import Nearby from './screens/Nearby'
@@ -57,6 +58,7 @@ export default function ConnectApp({ onReady }: { onReady?: () => void }) {
 function ConnectShell({ onReady }: { onReady?: () => void }) {
   const { tab, setTab, focus, setFocus, radius, filter, setFilter, openSheet } = useConnect()
   const [showRoutes, setShowRoutes] = useState(false)
+  const [tasksOpen, setTasksOpen] = useState(false)
 
   const onMap = tab === 'map'
   // The sky's graphics program takes a moment to build, so the page is drawn first and the sky fades in a few frames later.
@@ -180,7 +182,9 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
         {/* The Map tab has no title and no switch: the map is the whole page. */}
         {!onMap && (
         <header className="flex items-center justify-between gap-3 pt-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <TaskTrackerTrigger onClick={() => setTasksOpen(true)} />
+            <div className="min-w-0">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={place.id}
@@ -214,6 +218,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
                 )}
               </motion.div>
             </AnimatePresence>
+            </div>
           </div>
           <ModeSwitch />
         </header>
@@ -236,6 +241,14 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
 
       <ConnectNav />
       <ConnectSheets />
+      <TaskTrackerSheet
+        open={tasksOpen}
+        onClose={() => setTasksOpen(false)}
+        onOpenProfile={() => {
+          setTasksOpen(false)
+          setTab('you')
+        }}
+      />
     </div>
   )
 }

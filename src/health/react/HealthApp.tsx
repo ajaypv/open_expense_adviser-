@@ -3,7 +3,7 @@
  * Money switch, and Scan; Vitals is heart, sleep and activity on one page, with a switch at its top), the screen that is open and the sheets. It is loaded on demand the first time Health is switched on, so the Money side does not carry it.
  * Each screen is its own file in `screens/`; each sheet its own in `sheets/`.
  */
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type LazyExoticComponent } from 'react'
 import { cx } from '@/utils/cx'
 import { handleNativeBack } from '../../native/back'
 import { useBackClose } from '../../ui/backStack'
@@ -22,6 +22,7 @@ import { PlaceChip } from '../../ui/PlaceChip'
 import { useHealthSky } from '../../ui/skyPref'
 import { HealthNotice } from './Notices'
 import { HealthSheetHost } from './sheets'
+import { TaskTrackerSheet, TaskTrackerTrigger } from './sheets/TaskTrackerSheet'
 import { useKeyboardOpen } from './useKeyboardOpen'
 import { RefreshButton } from '../../components/motion/refresh-button'
 import { sounds } from '../core/sounds'
@@ -40,6 +41,7 @@ const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   activity: lazy(() => import('./screens/Activity')),
   ai: lazy(() => import('./screens/Ai')),
   journal: lazy(() => import('./screens/home/JournalView')),
+  food: lazy(() => import('./screens/Food')),
   more: lazy(() => import('./screens/More')),
   whoop: lazy(() => import('./screens/WhoopHome')),
   profile: lazy(() => import('./screens/Profile')),
@@ -65,6 +67,7 @@ export default function HealthApp({ onReady, windDown, onWindDownOpened }: Props
 function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
   const health = useHealth()
   const { tab, setTab, openSheet } = useHealthUi()
+  const [tasksOpen, setTasksOpen] = useState(false)
   const typing = useKeyboardOpen()
   const main = useRef<HTMLElement>(null)
   const scrollAt = useRef<Partial<Record<TabId, number>>>({})
@@ -127,7 +130,7 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
         <HealthSky />
         <header className="pt-3">
           <div className="flex items-center justify-between gap-2">
-            {tab === 'profile' ? <ProfileBack /> : <ProfileButton />}
+            {tab === 'profile' ? <ProfileBack /> : home ? <TaskTrackerTrigger onClick={() => setTasksOpen(true)} /> : <ProfileButton />}
             {home && health.data && (
               <RefreshButton
                 className="ai-scope me-auto min-h-11 border-transparent px-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-default"
@@ -142,7 +145,7 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
           {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
           {home ? (
             <div ref={setHomeTabsSlot} className="hidden" />
-          ) : tab === 'ai' ? null : (
+          ) : tab === 'ai' || tab === 'food' ? null : (
             <div className="mt-3 min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
@@ -165,7 +168,7 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
           </div>
         )}
 
-        {ready || home || tab === 'more' || tab === 'journal' || tab === 'whoop' || tab === 'profile' ? (
+        {ready || home || tab === 'more' || tab === 'journal' || tab === 'food' || tab === 'whoop' || tab === 'profile' ? (
           <Suspense fallback={<ScreenSkeleton label={TAB_TITLES[tab]} />}>
             <div key={tab} className="mt-4">
               <Screen />
@@ -183,6 +186,7 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
           the check-in are on Home and Next. */}
       {!typing && <HealthBottomNav current={tab} onSelect={setTab} onScan={() => openSheet('chat', { start: 'meal' })} switchOnly={!ready} />}
       <HealthSheetHost />
+      <TaskTrackerSheet open={tasksOpen} onClose={() => setTasksOpen(false)} onOpenProfile={() => setTab('profile')} />
     </div>
     </ProfileProvider>
   )

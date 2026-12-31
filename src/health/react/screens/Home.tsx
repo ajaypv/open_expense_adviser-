@@ -23,6 +23,10 @@ import { TodayCard } from './home/TodayCard'
 import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
 import { OverviewWeek } from './home/OverviewWeek'
+import { SleepPerformanceCard } from './home/SleepPerformanceCard'
+import { StrainRecoveryCard } from './home/StrainRecoveryCard'
+import { StressMovementCard } from './home/StressMovementCard'
+import { TonightSleepCard } from './home/TonightSleepCard'
 import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
 import type { HomeView } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
@@ -131,8 +135,12 @@ export default function HomeScreen() {
     // The day's own cards (what is left of it, the quick things to log) only make sense for today.
     week: isToday ? <DetailRow title="Weekly trends" icon={RiBarChartLine}><OverviewWeek data={data} /></DetailRow> : null,
     quick: isToday ? <OverviewQuick data={data} /> : null,
+    stress: isToday ? <StressMovementCard data={data} /> : null,
+    strainRecovery: isToday ? <StrainRecoveryCard data={data} /> : null,
+    sleepPerf: isToday ? <SleepPerformanceCard data={data} /> : null,
     vitality: isToday ? <DetailRow title="Score & body age" icon={RiHeartPulseLine}><VitalityCard data={data} /></DetailRow> : null,
     pager: <FoodAndWater day={day} isToday={isToday} />,
+    tonightSleep: isToday ? <TonightSleepCard data={data} /> : null,
     weight: <WeightCard data={data} day={day} />,
     body: null,
   }

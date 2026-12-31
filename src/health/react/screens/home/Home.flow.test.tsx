@@ -399,7 +399,7 @@ describe('Home: Customise Home', () => {
     open()
     const sheet = screen.getByRole('dialog', { name: 'Customise Home' })
     expect(within(sheet).queryByText('3D body')).toBeNull()
-    for (const name of ['Today', 'Food and water', 'My day', 'Weight', 'Weekly trends', 'Score & body age']) {
+    for (const name of ['Today', 'Food and water', 'My day', 'Stress & movement', 'Strain & recovery', 'Weight', 'Sleep performance', 'Weekly trends', 'Score & body age']) {
       fireEvent.click(within(sheet).getByRole('button', { name: `Remove ${name}` }))
     }
     expect(within(sheet).getByText('Nothing is on Home. Add a section below.')).toBeInTheDocument()

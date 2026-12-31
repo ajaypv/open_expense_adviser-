@@ -191,6 +191,16 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
       }
       return { samples };
     }
+    if (o.dataType === 'weight') {
+      // 14 daily weigh-ins so 7D and 30D trend charts render realistically in demo mode.
+      for (let d = 0; d < 14; d++) {
+        const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - d, 7, 30);
+        if (+at < start) break;
+        const val = Math.round((71.6 + (13 - d) * 0.04 + (rand(d * 13 + 7) - 0.5) * 0.9) * 10) / 10;
+        samples.push({ ...base, dataType: 'weight', value: val, unit: 'kilogram', startDate: iso(at), endDate: iso(at), deviceType: 'watch' });
+      }
+      return { samples };
+    }
     const u = units[o.dataType];
     if (!u) return { samples }; // e.g. cycling, glucose, basal temperature: "no data"
 
@@ -206,19 +216,43 @@ export const demoHealth: Pick<Api, 'isAvailable' | 'checkAuthorization' | 'reque
 
   async queryWorkouts(o) {
     if (EMPTY) return { workouts: [] };
-    const now = Date.now();
-    const mk = (hoursAgo: number, mins: number, type: 'running', km: number, kcal: number) => ({
-      workoutType: type, duration: mins * 60, totalDistance: km * 1000, totalEnergyBurned: kcal,
+    const nowDate = new Date();
+    const now = nowDate.getTime();
+    const atToday = (hour: number, minute: number, mins: number, type: string, km: number, kcal: number) => {
+      const start = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), hour, minute);
+      const startMs = Math.min(start.getTime(), now - mins * 60_000 - 5 * 60_000);
+      return {
+        workoutType: type as 'running',
+        duration: mins * 60,
+        totalDistance: km * 1000,
+        totalEnergyBurned: kcal,
+        startDate: iso(startMs),
+        endDate: iso(startMs + mins * 60_000),
+        sourceName: SRC,
+      };
+    };
+    const mk = (hoursAgo: number, mins: number, type: string, km: number, kcal: number) => ({
+      workoutType: type as 'running', duration: mins * 60, totalDistance: km * 1000, totalEnergyBurned: kcal,
       startDate: iso(now - hoursAgo * HOUR), endDate: iso(now - hoursAgo * HOUR + mins * 60_000), sourceName: SRC,
     });
     // Only the ones inside the dates asked for, newest first, as Health Connect answers.
     const from = o?.startDate ? +new Date(o.startDate) : -Infinity;
     const to = o?.endDate ? +new Date(o.endDate) : Infinity;
     const all = [
-      mk(20, 38, 'running', 5.4, 410),
-      { ...mk(70, 55, 'running', 0, 280), workoutType: 'strengthTraining' as 'running', totalDistance: 0 },
-      { ...mk(120, 62, 'running', 18.2, 520), workoutType: 'cycling' as 'running' },
-    ];
+      atToday(8, 30, 17, 'walking', 1.4, 95),
+      atToday(7, 10, 32, 'running', 4.6, 340),
+      atToday(6, 45, 12, 'mindfulness', 0, 18),
+      atToday(9, 15, 15, 'pushups', 0, 110),
+      atToday(11, 0, 10, 'stretching', 0, 35),
+      atToday(12, 15, 38, 'strengthTraining', 0, 265),
+      atToday(13, 30, 20, 'walking', 1.8, 105),
+      atToday(15, 0, 25, 'cycling', 7.5, 220),
+      mk(24, 38, 'running', 5.4, 410),
+      mk(48, 28, 'yoga', 0, 120),
+      mk(72, 55, 'strengthTraining', 0, 280),
+      mk(96, 22, 'walking', 2.1, 130),
+      mk(120, 62, 'cycling', 18.2, 520),
+    ].sort((a, b) => +new Date(b.startDate) - +new Date(a.startDate));
     return { workouts: all.filter((w) => +new Date(w.startDate) >= from && +new Date(w.startDate) <= to).slice(0, o?.limit ?? 100) };
   },
 };

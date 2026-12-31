@@ -11,6 +11,9 @@ interface ProfileLinks {
 /** What the profile buttons do: the app gives this. Without it (a screen drawn on its own) there are no such buttons. */
 const Links = createContext<ProfileLinks | null>(null)
 export const ProfileProvider = Links.Provider
+export function useProfile() {
+  return useContext(Links)
+}
 
 /** The same pill as the Money / Health / Connect switch across from it (its colour, ring and height), so the two ends of the top row read as a pair on the sky. */
 const round =

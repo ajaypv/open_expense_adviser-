@@ -5,7 +5,7 @@
  *  - `openSheet('meal')`: a new meal typed in.
  * A meal in the log also shows its picture, with a way to add, change or remove it. With `from: 'food'` it goes back to the food page when it is done.
  */
-import { useReducer } from 'react'
+import { useReducer, useState } from 'react'
 import { CameraIcon, ImagesIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BTN } from '@/lib/look'
@@ -19,6 +19,7 @@ import { photoToJpeg } from '../../data/gemini'
 import type { FoodEstimate } from '../../data/gemini'
 import { EntryForm, type EntryValues } from '../food/EntryForm'
 import { MealEditor } from '../food/MealEditor'
+import { MealDetailView } from './MealDetailView'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
 import { usePhoto } from '../usePhoto'
@@ -82,6 +83,7 @@ function MealPhoto({ id, photo, onChange }: { id: string; photo?: string; onChan
 
 export default function MealSheet({ onClose, props }: SheetViewProps) {
   const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const [editingFull, setEditingFull] = useState(false)
   const { openSheet } = useHealthUi()
   const now = useToday()
   useHealth()
@@ -104,6 +106,17 @@ export default function MealSheet({ onClose, props }: SheetViewProps) {
     requestRefresh()
     toast(entry ? 'Meal changed' : 'Added to your food log')
     done()
+  }
+
+  if (entry && !estimate && !editingFull) {
+    return (
+      <MealDetailView
+        entry={entry}
+        onClose={done}
+        onEditFull={() => setEditingFull(true)}
+        onDeleted={done}
+      />
+    )
   }
 
   return (

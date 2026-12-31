@@ -296,7 +296,7 @@ export function LineChartPlot({
                     {showPointValues && visibleRows.map((row) => <g key={`labels-${row.id}`} fill={row.color}>
                       {row.values.map((value, index) => value === null ? null : <g key={categories[index]}>
                         <circle cx={x(index)} cy={y(value)} r={4} fill="var(--surface)" stroke={row.color} strokeWidth={1.5} />
-                        <text x={x(index)} y={y(value) - 12} textAnchor="middle" className="text-caption-2-medium">{formatValue(value)}</text>
+                        <text x={x(index)} y={y(value) - 12} textAnchor="middle" className="text-caption-2-medium">{(row.formatValue ?? formatValue)(value)}</text>
                       </g>)}
                     </g>)}
                   </motion.g>
