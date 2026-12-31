@@ -346,7 +346,7 @@ export function CbcReportView({
           <div className="flex min-w-0 flex-1 flex-col items-center text-center">
             <span className="text-body-semibold font-bold text-text-primary">CBC · Complete Blood Count</span>
             <span className="truncate text-[10.5px] text-text-secondary">
-              {latestReport?.reportDate ?? 'Dec 2026'} · {latestReport?.labName ?? 'Pathology report'}
+              {latestReport?.reportDate ?? '21/Dec/2026'} · {latestReport?.labName ?? 'Wellcheck Diagnostics'}
             </span>
           </div>
           <input

@@ -33,6 +33,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { HabitTracker, type HabitAccent } from '@/components/ui/habit-tracker'
 import { haptics } from '../../core/haptics'
+import { DEMO } from '../../core/util'
 import { useBackClose } from '../../../ui/backStack'
 import { PushupTrackerSheet } from './PushupTrackerSheet'
 
@@ -101,8 +102,8 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-let cachedTasks: RoutineTask[] = loadJson(TASKS_KEY, DEFAULT_TASKS)
-let cachedHabits: RoutineHabit[] = loadJson(HABITS_KEY, DEFAULT_HABITS)
+let cachedTasks: RoutineTask[] = DEMO ? loadJson(TASKS_KEY, DEFAULT_TASKS) : loadJson(TASKS_KEY, [])
+let cachedHabits: RoutineHabit[] = DEMO ? loadJson(HABITS_KEY, DEFAULT_HABITS) : loadJson(HABITS_KEY, [])
 const listeners = new Set<() => void>()
 const emit = () => {
   for (const fn of listeners) fn()

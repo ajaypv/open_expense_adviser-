@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
+import { DEMO } from '../../../core/util'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { saveCbcReport } from '../../../data/cbcParser'
@@ -74,7 +75,25 @@ export interface VaultRecord {
 }
 
 const PANELS_KEY = 'h2ai.vitals.labPanels.v3'
+const VAULT_KEY = 'h2ai.vitals.vault.v1'
 const REMIND_KEY = 'h2ai.vitals.retestRemind.v1'
+
+function parseLabDate(raw?: string): Date | null {
+  if (!raw) return null
+  const d = new Date(raw.replace(/\//g, ' '))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+const monthYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
+
+function computeNextRetest(dates: (string | undefined)[]): string {
+  const valid = dates.map(parseLabDate).filter((d): d is Date => d !== null)
+  if (!valid.length) return monthYearFmt.format(new Date(Date.now() + 90 * 86_400_000))
+  const newest = valid.reduce((a, b) => (a.getTime() >= b.getTime() ? a : b))
+  const next = new Date(newest)
+  next.setMonth(next.getMonth() + 3)
+  return monthYearFmt.format(next)
+}
 
 const DEFAULT_PANELS: LabPanel[] = [
   {
@@ -82,7 +101,7 @@ const DEFAULT_PANELS: LabPanel[] = [
     code: 'CBC',
     name: 'Complete Blood Count',
     status: 'completed',
-    date: 'Dec 2026',
+    date: '21/Dec/2026',
     markers: [
       { id: 'hb', name: 'Hemoglobin', value: 18.9, unit: 'g/dL', lo: 13.0, hi: 18.0, status: 'high', history: [16.8, 17.9, 18.9] },
       { id: 'pcv', name: 'Hematocrit (PCV)', value: 55.1, unit: '%', lo: 39, hi: 54, status: 'high', history: [49.4, 52.8, 55.1] },
@@ -178,9 +197,9 @@ const VAULT_RECORDS: VaultRecord[] = [
   {
     id: 'v0',
     month: 'Dec 2026',
-    date: 'Dec 2026',
+    date: '21/Dec/2026',
     title: 'Complete Blood Count (CBC)',
-    lab: 'Pathology Report · 13 lines',
+    lab: 'Wellcheck Diagnostics · 13 lines',
     kind: 'Blood PDF',
     markerCount: 13,
     summary: [
@@ -225,14 +244,45 @@ const VAULT_RECORDS: VaultRecord[] = [
   },
 ]
 
+const EMPTY_PANELS: LabPanel[] = [
+  { id: 'cbc', code: 'CBC', name: 'Complete Blood Count', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'lft', code: 'LFT', name: 'Liver Function Test', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'vitamins', code: 'VIT', name: 'Iron Studies & Vitamins', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'metabolic', code: 'MET', name: 'Metabolic & Glucose', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'lipid', code: 'LIP', name: 'Lipid Profile', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'kft', code: 'KFT', name: 'Kidney Function Test', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+  { id: 'thyroid', code: 'THY', name: 'Thyroid Profile (TSH)', status: 'left', dueLabel: 'Upload PDF to track', markers: [] },
+]
+
 function loadPanels(): LabPanel[] {
+  if (DEMO) return DEFAULT_PANELS
   try {
     const raw = localStorage.getItem(PANELS_KEY)
-    if (!raw) return DEFAULT_PANELS
+    if (!raw) return EMPTY_PANELS
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length ? (parsed as LabPanel[]) : DEFAULT_PANELS
+    return Array.isArray(parsed) && parsed.length ? (parsed as LabPanel[]) : EMPTY_PANELS
   } catch {
-    return DEFAULT_PANELS
+    return EMPTY_PANELS
+  }
+}
+
+function loadVault(): VaultRecord[] {
+  if (DEMO) return VAULT_RECORDS
+  try {
+    const raw = localStorage.getItem(VAULT_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as VaultRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function saveVault(next: VaultRecord[]) {
+  try {
+    localStorage.setItem(VAULT_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
   }
 }
 
@@ -257,6 +307,7 @@ export function LabsRecordsView({
 }) {
   const reduce = useReducedMotion() ?? false
   const [panels, setPanels] = useState<LabPanel[]>(loadPanels)
+  const [vault, setVault] = useState<VaultRecord[]>(loadVault)
   const [mode, setMode] = useState<SubMode>('panel')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [cbcOpen, setCbcOpen] = useState(false)
@@ -323,6 +374,32 @@ export function LabsRecordsView({
 
       setPanels(updated)
       savePanels(updated)
+
+      // Persist uploaded PDF as a real entry in the Vault timeline with auto-generated findings
+      const reportDate = bundle.reportDate ?? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/')
+      const monthDt = parseLabDate(reportDate)
+      const monthLabel = monthDt ? monthYearFmt.format(monthDt) : monthYearFmt.format(new Date())
+      const flaggedLines = bundle.markers
+        .filter((m) => m.flagged)
+        .slice(0, 3)
+        .map((m) => `${m.name}: ${m.value} ${m.unit} (${m.flagged === 'high' ? 'High' : 'Low'})`)
+      const findings = flaggedLines.length
+        ? flaggedLines
+        : [`${totalExtracted} markers extracted across ${bundle.panelsDetected.join(', ').toUpperCase()}.`]
+      const newRecord: VaultRecord = {
+        id: bundle.id,
+        month: monthLabel,
+        date: reportDate,
+        title: `${bundle.panelsDetected.map((id) => id.toUpperCase()).join(' + ')} · ${bundle.fileName}`,
+        lab: bundle.labName ?? 'Uploaded PDF',
+        kind: 'Blood PDF',
+        markerCount: totalExtracted,
+        summary: findings,
+      }
+      const nextVault = [newRecord, ...vault]
+      setVault(nextVault)
+      saveVault(nextVault)
+
       haptics.success()
       toast(`Extracted ${totalExtracted} markers across ${bundle.panelsDetected.length} panel${bundle.panelsDetected.length === 1 ? '' : 's'}`)
       onAddClose()
@@ -339,6 +416,7 @@ export function LabsRecordsView({
   const left = panels.filter((p) => p.status !== 'completed')
   const pct = panels.length ? Math.round((completed.length / panels.length) * 100) : 0
   const nextDueText = left.length ? `${left.map((p) => p.code).join(', ')} due` : 'All done'
+  const nextRetestLabel = useMemo(() => computeNextRetest(completed.map((p) => p.date)), [completed])
 
   const markerCounts = useMemo(() => {
     let optimal = 0
@@ -379,7 +457,7 @@ export function LabsRecordsView({
       /* ignore */
     }
     haptics.select()
-    toast(next ? 'Retest reminder enabled for Feb 2027' : 'Retest reminder paused')
+    toast(next ? `Retest reminder enabled for ${nextRetestLabel}` : 'Retest reminder paused')
   }
 
   const markScheduled = (id: string) => {
@@ -438,13 +516,13 @@ export function LabsRecordsView({
 
   const vaultGroups = useMemo(() => {
     const map = new Map<string, VaultRecord[]>()
-    for (const r of VAULT_RECORDS) {
+    for (const r of vault) {
       const list = map.get(r.month) ?? []
       list.push(r)
       map.set(r.month, list)
     }
     return [...map.entries()]
-  }, [])
+  }, [vault])
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -462,7 +540,7 @@ export function LabsRecordsView({
               style={remindOn ? { color: 'var(--health-recovery, #2E947F)' } : undefined}
             >
               <RiAlarmLine aria-hidden="true" className="size-3.5" />
-              {remindOn ? 'Feb 2027 alert on' : 'Set reminder'}
+              {remindOn ? `${nextRetestLabel} alert on` : 'Set reminder'}
             </button>
           </div>
 
@@ -597,7 +675,7 @@ export function LabsRecordsView({
       {/* 3. Single Clean Switcher: Panels | Vault */}
       <div className="flex items-center justify-between pt-0.5">
         <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-secondary">
-          {mode === 'panel' ? `All panels (${panels.length})` : `Medical vault (${VAULT_RECORDS.length})`}
+          {mode === 'panel' ? `All panels (${panels.length})` : `Medical vault (${vault.length})`}
         </span>
         <button
           type="button"

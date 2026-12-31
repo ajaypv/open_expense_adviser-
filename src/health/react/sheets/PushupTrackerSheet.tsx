@@ -21,6 +21,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { haptics } from '../../core/haptics'
+import { DEMO } from '../../core/util'
 import { useBackClose } from '../../../ui/backStack'
 
 export interface PushupSet {
@@ -38,13 +39,14 @@ const DEFAULT_SETS: PushupSet[] = [
 ]
 
 function loadSets(): PushupSet[] {
+  const fallback = DEMO ? DEFAULT_SETS : []
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return DEFAULT_SETS
+    if (!raw) return fallback
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length ? (parsed as PushupSet[]) : DEFAULT_SETS
+    return Array.isArray(parsed) ? (parsed as PushupSet[]) : fallback
   } catch {
-    return DEFAULT_SETS
+    return fallback
   }
 }
 
