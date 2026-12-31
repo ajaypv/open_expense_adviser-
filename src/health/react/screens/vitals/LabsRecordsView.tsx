@@ -1,0 +1,839 @@
+/**
+ * Labs & Records sub-view inspired by the clean Live Vitals UI/UX rhythm:
+ * 1. Clean Hero Card (big tabular 6/7 count + DonutChart completion ring + biomarker health bar)
+ * 2. 2x2 Bento Grid of key biomarkers (matching Live's scannable card grid with amber border highlights + RangeSlider)
+ * 3. Compact [ Panels | Vault ] switcher with clean collapsible clinical panels (CBC, LFT, VIT, MET, LIP, KFT, THY)
+ * 4. Full-width bottom action button to jump straight into the 13-marker CBC report
+ */
+import { useMemo, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import {
+  RiAddLine,
+  RiAlarmLine,
+  RiArrowDownSLine,
+  RiArrowRightSLine,
+  RiCalendarCheckLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiErrorWarningLine,
+  RiFilePdf2Line,
+  RiFileTextLine,
+  RiFlaskLine,
+  RiHeartPulseLine,
+  RiSparklingLine,
+  RiTimeLine,
+  RiUploadCloud2Line,
+} from '@remixicon/react'
+import { DonutChart, DonutChartPlot } from '@/components/charts/donut-chart'
+import { Button } from '@/components/motion/button/base'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { haptics } from '../../../core/haptics'
+import { toast } from '../../../core/notify'
+import type { AppData } from '../../../data/health'
+import { vitals } from '../../../data/vitals'
+import { CbcReportView } from './CbcReportView'
+import { RangeSlider } from './RangeSlider'
+
+export type LabMarkerStatus = 'optimal' | 'borderline' | 'high' | 'low'
+
+export interface LabMarker {
+  id: string
+  name: string
+  value: number
+  unit: string
+  lo: number
+  hi: number
+  status: LabMarkerStatus
+  history?: number[]
+}
+
+export interface LabPanel {
+  id: string
+  code: string
+  name: string
+  status: 'completed' | 'left' | 'scheduled'
+  date?: string
+  dueLabel?: string
+  markers: LabMarker[]
+}
+
+export interface VaultRecord {
+  id: string
+  month: string
+  date: string
+  title: string
+  lab: string
+  kind: 'Blood PDF' | 'CT / Imaging' | 'Prescription'
+  summary: string[]
+  markerCount?: number
+}
+
+const PANELS_KEY = 'h2ai.vitals.labPanels.v2'
+const REMIND_KEY = 'h2ai.vitals.retestRemind.v1'
+
+const DEFAULT_PANELS: LabPanel[] = [
+  {
+    id: 'cbc',
+    code: 'CBC',
+    name: 'Complete Blood Count',
+    status: 'completed',
+    date: 'Dec 2026',
+    markers: [
+      { id: 'hb', name: 'Hemoglobin', value: 18.9, unit: 'g/dL', lo: 13.0, hi: 18.0, status: 'high', history: [16.8, 17.9, 18.9] },
+      { id: 'pcv', name: 'Hematocrit (PCV)', value: 55.1, unit: '%', lo: 39, hi: 54, status: 'high', history: [49.4, 52.8, 55.1] },
+      { id: 'rbc', name: 'RBC Count', value: 5.99, unit: 'M/µL', lo: 4.6, hi: 7.0, status: 'optimal' },
+      { id: 'wbc', name: 'Total WBC Count', value: 8800, unit: 'cells/µL', lo: 4000, hi: 11000, status: 'optimal' },
+      { id: 'plt', name: 'Platelet Count', value: 2.37, unit: 'Lakhs/µL', lo: 1.5, hi: 5.0, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'lft',
+    code: 'LFT',
+    name: 'Liver Function Test',
+    status: 'completed',
+    date: '14 Nov 2026',
+    markers: [
+      { id: 'alt', name: 'SGPT / ALT', value: 54, unit: 'U/L', lo: 7, hi: 45, status: 'borderline', history: [41, 46, 54] },
+      { id: 'ast', name: 'SGOT / AST', value: 31, unit: 'U/L', lo: 8, hi: 40, status: 'optimal', history: [28, 30, 31] },
+      { id: 'bili', name: 'Bilirubin (Total)', value: 0.8, unit: 'mg/dL', lo: 0.2, hi: 1.2, status: 'optimal', history: [0.9, 0.7, 0.8] },
+      { id: 'alp', name: 'ALP', value: 78, unit: 'U/L', lo: 44, hi: 129, status: 'optimal' },
+      { id: 'alb', name: 'Albumin', value: 4.4, unit: 'g/dL', lo: 3.5, hi: 5.0, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'vitamins',
+    code: 'VIT',
+    name: 'Vitamins & Iron',
+    status: 'completed',
+    date: '14 Nov 2026',
+    markers: [
+      { id: 'ferritin', name: 'Ferritin', value: 24, unit: 'ng/mL', lo: 30, hi: 300, status: 'low', history: [38, 29, 24] },
+      { id: 'vitd', name: 'Vitamin D', value: 42, unit: 'ng/mL', lo: 30, hi: 100, status: 'optimal', history: [26, 35, 42] },
+      { id: 'b12', name: 'Vitamin B12', value: 410, unit: 'pg/mL', lo: 211, hi: 911, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'metabolic',
+    code: 'MET',
+    name: 'Metabolic & Glucose',
+    status: 'completed',
+    date: '14 Nov 2026',
+    markers: [
+      { id: 'hba1c', name: 'HbA1c', value: 5.4, unit: '%', lo: 4.0, hi: 5.6, status: 'optimal', history: [5.5, 5.4, 5.4] },
+      { id: 'fbg', name: 'Fasting Glucose', value: 92, unit: 'mg/dL', lo: 70, hi: 100, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'lipid',
+    code: 'LIP',
+    name: 'Lipid Profile',
+    status: 'completed',
+    date: '18 Aug 2026',
+    markers: [
+      { id: 'chol', name: 'Total Cholesterol', value: 184, unit: 'mg/dL', lo: 120, hi: 200, status: 'optimal' },
+      { id: 'ldl', name: 'LDL Cholesterol', value: 108, unit: 'mg/dL', lo: 50, hi: 100, status: 'borderline' },
+      { id: 'hdl', name: 'HDL Cholesterol', value: 54, unit: 'mg/dL', lo: 40, hi: 90, status: 'optimal' },
+      { id: 'tg', name: 'Triglycerides', value: 112, unit: 'mg/dL', lo: 40, hi: 150, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'kft',
+    code: 'KFT',
+    name: 'Kidney Function Test',
+    status: 'completed',
+    date: '18 Aug 2026',
+    markers: [
+      { id: 'creat', name: 'Creatinine', value: 0.9, unit: 'mg/dL', lo: 0.6, hi: 1.2, status: 'optimal' },
+      { id: 'egfr', name: 'eGFR', value: 104, unit: 'mL/min', lo: 90, hi: 130, status: 'optimal' },
+    ],
+  },
+  {
+    id: 'thyroid',
+    code: 'THY',
+    name: 'Thyroid Profile (TSH/T3/T4)',
+    status: 'left',
+    dueLabel: 'Due in 12 days',
+    markers: [],
+  },
+]
+
+const VAULT_RECORDS: VaultRecord[] = [
+  {
+    id: 'v0',
+    month: 'Dec 2026',
+    date: 'Dec 2026',
+    title: 'Complete Blood Count (CBC)',
+    lab: 'Pathology Report · 13 lines',
+    kind: 'Blood PDF',
+    markerCount: 13,
+    summary: [
+      'Hemoglobin (18.9 g/dL) and PCV (55.1%) slightly above male limit.',
+      'WBC (8,800) and Platelets (2.37 Lakhs/µL) optimal.',
+    ],
+  },
+  {
+    id: 'v1',
+    month: 'Nov 2026',
+    date: '14 Nov 2026',
+    title: 'Comprehensive Blood Panel + LFT & Vitamins',
+    lab: 'Thyrocare · Fasting',
+    kind: 'Blood PDF',
+    markerCount: 10,
+    summary: [
+      'SGPT/ALT slightly elevated (54 U/L); recheck after 8 weeks.',
+      'Ferritin sits below range (24 ng/mL); consider iron-rich meals.',
+    ],
+  },
+  {
+    id: 'v2',
+    month: 'Aug 2026',
+    date: '18 Aug 2026',
+    title: 'Lipid Profile & Kidney Function (KFT)',
+    lab: 'Apollo Diagnostics',
+    kind: 'Blood PDF',
+    markerCount: 6,
+    summary: ['Kidney filtration (eGFR 104) is optimal.', 'LDL mildly borderline at 108 mg/dL.'],
+  },
+  {
+    id: 'v3',
+    month: 'May 2026',
+    date: '09 May 2026',
+    title: 'Chest X-Ray & Annual Physician Note',
+    lab: 'City Health Imaging',
+    kind: 'CT / Imaging',
+    summary: [
+      'Lungs clear bilaterally; no focal consolidation or effusion.',
+      'Cardiomediastinal silhouette within normal limits.',
+    ],
+  },
+]
+
+function loadPanels(): LabPanel[] {
+  try {
+    const raw = localStorage.getItem(PANELS_KEY)
+    if (!raw) return DEFAULT_PANELS
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) && parsed.length ? (parsed as LabPanel[]) : DEFAULT_PANELS
+  } catch {
+    return DEFAULT_PANELS
+  }
+}
+
+function savePanels(next: LabPanel[]) {
+  try {
+    localStorage.setItem(PANELS_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+}
+
+type SubMode = 'panel' | 'vault'
+
+export function LabsRecordsView({
+  data,
+  addOpen,
+  onAddClose,
+}: {
+  data: AppData | null
+  addOpen: boolean
+  onAddClose: () => void
+}) {
+  const reduce = useReducedMotion() ?? false
+  const [panels, setPanels] = useState<LabPanel[]>(loadPanels)
+  const [mode, setMode] = useState<SubMode>('panel')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [cbcOpen, setCbcOpen] = useState(false)
+  const [remindOn, setRemindOn] = useState(() => {
+    try {
+      return localStorage.getItem(REMIND_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
+
+  const [manualName, setManualName] = useState('')
+  const [manualVal, setManualVal] = useState('')
+  const [manualUnit, setManualUnit] = useState('mg/dL')
+  const [addMode, setAddMode] = useState<'menu' | 'manual' | 'plan'>('menu')
+
+  const completed = panels.filter((p) => p.status === 'completed')
+  const left = panels.filter((p) => p.status !== 'completed')
+  const pct = panels.length ? Math.round((completed.length / panels.length) * 100) : 0
+  const nextDueText = left.length ? `${left.map((p) => p.code).join(', ')} due` : 'All done'
+
+  const markerCounts = useMemo(() => {
+    let optimal = 0
+    let borderline = 0
+    let out = 0
+    for (const p of completed) {
+      for (const m of p.markers) {
+        if (m.status === 'optimal') optimal++
+        else if (m.status === 'borderline') borderline++
+        else out++
+      }
+    }
+    return { optimal, borderline, out, total: Math.max(1, optimal + borderline + out) }
+  }, [completed])
+
+  // Key 2x2+2 spotlight bento grid (Live-style scannable cards!)
+  const spotlightMarkers = useMemo(() => {
+    const order = ['hb', 'pcv', 'alt', 'ferritin', 'hba1c', 'ldl']
+    const items: { panelId: string; code: string; marker: LabMarker }[] = []
+    for (const id of order) {
+      for (const p of completed) {
+        const found = p.markers.find((m) => m.id === id)
+        if (found) items.push({ panelId: p.id, code: p.code, marker: found })
+      }
+    }
+    return items
+  }, [completed])
+
+  const rhr = useMemo(() => (data ? vitals(data).find((v) => v.id === 'resting') : undefined), [data])
+  const ferritin = completed.flatMap((p) => p.markers).find((m) => m.id === 'ferritin')
+
+  const toggleRemind = () => {
+    const next = !remindOn
+    setRemindOn(next)
+    try {
+      localStorage.setItem(REMIND_KEY, next ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+    haptics.select()
+    toast(next ? 'Retest reminder enabled for Feb 2027' : 'Retest reminder paused')
+  }
+
+  const markScheduled = (id: string) => {
+    const next = panels.map((p) => (p.id === id ? { ...p, status: 'scheduled' as const, dueLabel: 'Scheduled · Next wk' } : p))
+    setPanels(next)
+    savePanels(next)
+    haptics.success()
+    toast('Panel marked as scheduled')
+  }
+
+  const togglePlanTest = (id: string) => {
+    const next = panels.map((p) => {
+      if (p.id !== id) return p
+      return p.status === 'left'
+        ? { ...p, status: 'scheduled' as const, dueLabel: 'Planned for next draw' }
+        : p.status === 'scheduled'
+          ? { ...p, status: 'left' as const, dueLabel: 'Due soon' }
+          : p
+    })
+    setPanels(next)
+    savePanels(next)
+    haptics.tap()
+  }
+
+  const submitManual = (e: React.FormEvent) => {
+    e.preventDefault()
+    const num = Number(manualVal)
+    if (!manualName.trim() || !Number.isFinite(num)) return
+    const next = panels.map((p) =>
+      p.id === 'metabolic'
+        ? {
+            ...p,
+            status: 'completed' as const,
+            date: 'Today',
+            markers: [
+              { id: `m-${Date.now()}`, name: manualName.trim(), value: num, unit: manualUnit.trim() || 'u', lo: Math.max(0, num * 0.7), hi: num * 1.25, status: 'optimal' as const },
+              ...p.markers,
+            ],
+          }
+        : p,
+    )
+    setPanels(next)
+    savePanels(next)
+    setManualName('')
+    setManualVal('')
+    setAddMode('menu')
+    onAddClose()
+    haptics.success()
+    toast('Marker logged')
+  }
+
+  const ringSegments = [
+    { id: 'done', name: 'Done', value: completed.length, color: 'var(--health-recovery, #2E947F)' },
+    { id: 'left', name: 'Left', value: Math.max(0, left.length), color: 'var(--background-secondary-default, rgba(148,163,184,0.22))' },
+  ]
+
+  const vaultGroups = useMemo(() => {
+    const map = new Map<string, VaultRecord[]>()
+    for (const r of VAULT_RECORDS) {
+      const list = map.get(r.month) ?? []
+      list.push(r)
+      map.set(r.month, list)
+    }
+    return [...map.entries()]
+  }, [])
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {/* 1. Hero Card — matches Live Heart Rate hero proportions */}
+      <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
+        <CardContent className="flex flex-col gap-3 px-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-primary">
+              Lab overview
+            </span>
+            <button
+              type="button"
+              onClick={toggleRemind}
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-text-secondary transition active:scale-95"
+              style={remindOn ? { color: 'var(--health-recovery, #2E947F)' } : undefined}
+            >
+              <RiAlarmLine aria-hidden="true" className="size-3.5" />
+              {remindOn ? 'Feb 2027 alert on' : 'Set reminder'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col">
+              <div className="flex items-baseline gap-1.5">
+                <span className="tabular-nums text-[36px] font-bold leading-none text-text-primary">
+                  {completed.length}/{panels.length}
+                </span>
+                <span className="text-caption-1-medium text-text-secondary">panels</span>
+              </div>
+              <span className="mt-1.5 text-caption-2-medium text-text-secondary">
+                {markerCounts.optimal} optimal · {markerCounts.borderline + markerCounts.out} flagged · {nextDueText}
+              </span>
+              {/* Slim stacked biomarker bar */}
+              <div className="mt-2.5 flex h-2 w-44 max-w-full overflow-hidden rounded-full bg-background-secondary-default">
+                <div
+                  className="h-full"
+                  style={{ width: `${(markerCounts.optimal / markerCounts.total) * 100}%`, backgroundColor: 'var(--health-recovery, #2E947F)' }}
+                />
+                <div
+                  className="h-full"
+                  style={{ width: `${(markerCounts.borderline / markerCounts.total) * 100}%`, backgroundColor: 'var(--h-nutrition, #E07A2E)' }}
+                />
+                <div
+                  className="h-full"
+                  style={{ width: `${(markerCounts.out / markerCounts.total) * 100}%`, backgroundColor: 'var(--danger, #EF4444)' }}
+                />
+              </div>
+            </div>
+
+            <div className="relative size-20 shrink-0">
+              <DonutChart segments={ringSegments}>
+                <DonutChartPlot>
+                  <span className="tabular-nums text-body-semibold font-bold text-text-primary">{pct}%</span>
+                </DonutChartPlot>
+              </DonutChart>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 2. 2x2 Bento Grid of Key Biomarkers (Live Vitals rhythm — crisp & scannable!) */}
+      <section aria-label="Key lab biomarkers" className="grid grid-cols-2 gap-3">
+        {spotlightMarkers.map(({ panelId, code, marker }) => {
+          const isOptimal = marker.status === 'optimal'
+          const isOut = marker.status === 'high' || marker.status === 'low'
+          const tone = isOptimal ? 'good' : isOut ? 'bad' : 'warn'
+          const accent = isOptimal
+            ? 'var(--health-recovery, #2E947F)'
+            : isOut
+              ? 'var(--danger, #EF4444)'
+              : 'var(--h-nutrition, #E07A2E)'
+          const badgeText = isOptimal
+            ? `within ${marker.lo}–${marker.hi}`
+            : marker.status === 'low'
+              ? `below ${marker.lo}–${marker.hi}`
+              : `above ${marker.lo}–${marker.hi}`
+
+          return (
+            <Card
+              key={`${panelId}-${marker.id}`}
+              className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5 transition active:scale-[0.99]"
+              style={
+                !isOptimal
+                  ? { borderColor: `color-mix(in srgb, ${accent} 50%, transparent)` }
+                  : undefined
+              }
+            >
+              <CardContent className="px-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.select()
+                    if (panelId === 'cbc') setCbcOpen(true)
+                    else {
+                      setMode('panel')
+                      setExpanded((prev) => ({ ...prev, [panelId]: true }))
+                    }
+                  }}
+                  className="flex w-full flex-col items-start text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                >
+                  <div className="flex w-full items-center justify-between gap-1">
+                    <span className="truncate text-[10px] font-bold uppercase tracking-[0.1em] text-text-secondary">
+                      {marker.name}
+                    </span>
+                    <span className="text-[9.5px] font-bold text-text-secondary">{code}</span>
+                  </div>
+                  <div className="mt-2.5 flex items-baseline gap-1">
+                    <span className="tabular-nums text-[28px] font-bold leading-none text-text-primary">
+                      {marker.value}
+                    </span>
+                    <span className="text-[12px] font-medium text-text-secondary">{marker.unit}</span>
+                  </div>
+                  <div className="mt-2.5 w-full">
+                    <RangeSlider value={marker.value} lo={marker.lo} hi={marker.hi} tone={tone} />
+                  </div>
+                  <Badge
+                    variant="secondary"
+                    className="mt-2.5 gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
+                    style={{
+                      color: accent,
+                      backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`,
+                    }}
+                  >
+                    {isOptimal ? <RiCheckLine aria-hidden="true" className="size-3" /> : <RiErrorWarningLine aria-hidden="true" className="size-3" />}
+                    <span className="truncate">{badgeText}</span>
+                  </Badge>
+                </button>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </section>
+
+      {/* Subtle Wearable + Lab Cross-Link */}
+      {ferritin && rhr && (
+        <div
+          className="flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 28%, transparent)',
+            backgroundColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 6%, transparent)',
+          }}
+        >
+          <RiSparklingLine aria-hidden="true" className="size-4 shrink-0" style={{ color: 'var(--h-nutrition, #E07A2E)' }} />
+          <p className="text-[11.5px] leading-snug text-text-primary">
+            Low Ferritin ({ferritin.value} {ferritin.unit}) may correlate with resting HR ({Math.round(rhr.value)} bpm).
+          </p>
+        </div>
+      )}
+
+      {/* 3. Single Clean Switcher: Panels | Vault */}
+      <div className="flex items-center justify-between pt-0.5">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-secondary">
+          {mode === 'panel' ? `All panels (${panels.length})` : `Medical vault (${VAULT_RECORDS.length})`}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            haptics.select()
+            setMode((m) => (m === 'panel' ? 'vault' : 'panel'))
+          }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-bold text-text-primary transition active:scale-95"
+        >
+          {mode === 'panel' ? (
+            <>
+              <RiFileTextLine aria-hidden="true" className="size-3.5 text-text-secondary" />
+              Vault
+            </>
+          ) : (
+            <>
+              <RiFlaskLine aria-hidden="true" className="size-3.5 text-text-secondary" />
+              Panels
+            </>
+          )}
+        </button>
+      </div>
+
+      {mode === 'panel' ? (
+        <div className="flex flex-col gap-2">
+          {panels.map((p) => {
+            if (p.status !== 'completed') {
+              return (
+                <Card key={p.id} className="gap-0 rounded-2xl border border-dashed border-line bg-surface/35 py-3">
+                  <CardContent className="flex items-center justify-between gap-2 px-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background-secondary-default text-[10px] font-bold text-text-secondary">
+                        {p.code}
+                      </span>
+                      <div className="flex min-w-0 flex-col leading-tight">
+                        <span className="truncate text-body-2-semibold font-bold text-text-primary">{p.name}</span>
+                        <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-text-secondary">
+                          <RiTimeLine aria-hidden="true" className="size-3" />
+                          {p.dueLabel ?? 'Due soon'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => toast('PDF upload parser ready on device')}
+                        className="h-8 rounded-xl border border-line px-2.5 text-[11px]"
+                      >
+                        <RiUploadCloud2Line data-icon="inline-start" aria-hidden="true" />
+                        Upload
+                      </Button>
+                      {p.status === 'left' && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Mark scheduled"
+                          onClick={() => markScheduled(p.id)}
+                          className="size-8 rounded-xl border border-line text-text-secondary"
+                        >
+                          <RiCalendarCheckLine aria-hidden="true" className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            }
+
+            const issueCount = p.markers.filter((m) => m.status !== 'optimal').length
+            const hasOut = p.markers.some((m) => m.status === 'high' || m.status === 'low')
+            const isOpen = !!expanded[p.id]
+            const toneColor = hasOut
+              ? 'var(--danger, #EF4444)'
+              : issueCount > 0
+                ? 'var(--h-nutrition, #E07A2E)'
+                : 'var(--health-recovery, #2E947F)'
+
+            return (
+              <Card key={p.id} className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3">
+                <Collapsible open={isOpen} onOpenChange={(v) => setExpanded((prev) => ({ ...prev, [p.id]: v }))}>
+                  <CollapsibleTrigger asChild>
+                    <button type="button" className="flex w-full items-center justify-between gap-2.5 px-3.5 py-0.5 text-start outline-none">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[10px] font-bold"
+                          style={{ color: toneColor, backgroundColor: `color-mix(in srgb, ${toneColor} 14%, transparent)` }}
+                        >
+                          {p.code}
+                        </span>
+                        <div className="flex min-w-0 flex-col leading-tight">
+                          <span className="truncate text-body-2-semibold font-bold text-text-primary">{p.name}</span>
+                          <span className="mt-0.5 text-[11px] text-text-secondary">
+                            {p.date} · {p.markers.length - issueCount}/{p.markers.length} optimal
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Badge
+                          variant="secondary"
+                          className="gap-1 px-2 py-0.5 text-[10px] font-bold"
+                          style={{ color: toneColor, backgroundColor: `color-mix(in srgb, ${toneColor} 13%, transparent)` }}
+                        >
+                          {issueCount > 0 ? <RiErrorWarningLine aria-hidden="true" className="size-3" /> : <RiCheckLine aria-hidden="true" className="size-3" />}
+                          {issueCount > 0 ? `${issueCount} flag` : 'Optimal'}
+                        </Badge>
+                        <RiArrowDownSLine aria-hidden="true" className={`size-4 text-text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                      </div>
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="mt-3 flex flex-col gap-2.5 border-t border-line/50 px-3.5 pt-3">
+                      {p.markers.map((m) => (
+                        <MarkerRow key={m.id} marker={m} />
+                      ))}
+                      {p.id === 'cbc' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setCbcOpen(true)}
+                          className="mt-1 justify-between rounded-xl border border-line px-3 text-xs font-bold"
+                        >
+                          Open full CBC report (13 markers)
+                          <RiArrowRightSLine data-icon="inline-end" aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              </Card>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {vaultGroups.map(([month, records]) => (
+            <div key={month} className="flex flex-col gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-text-secondary">{month}</span>
+              <div className="flex flex-col gap-2.5 border-l-2 border-line pl-3.5">
+                {records.map((r) => (
+                  <Card key={r.id} className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5">
+                    <CardContent className="flex flex-col gap-2 px-4">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="secondary" className="text-[10px] font-bold">{r.date}</Badge>
+                          <Badge variant="secondary" className="text-[10px] font-semibold">{r.kind}</Badge>
+                        </div>
+                        <span className="text-body-2-semibold font-bold text-text-primary">{r.title}</span>
+                        <span className="text-[11px] text-text-secondary">
+                          {r.lab}{r.markerCount ? ` · ${r.markerCount} markers` : ''}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-background-secondary-default/55 px-3 py-2">
+                        <span className="mb-1 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                          <RiSparklingLine aria-hidden="true" className="size-3" />
+                          Key findings
+                        </span>
+                        <ul className="space-y-1 text-[11.5px] leading-snug text-text-primary">
+                          {r.summary.map((s) => <li key={s}>• {s}</li>)}
+                        </ul>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => (r.id === 'v0' ? setCbcOpen(true) : toast(`Opening ${r.title}`))}
+                        className="h-8 w-fit rounded-xl border border-line text-[11px]"
+                      >
+                        <RiFilePdf2Line data-icon="inline-start" aria-hidden="true" />
+                        {r.id === 'v0' ? 'Open structured CBC' : 'View original PDF'}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 4. Full-width bottom action button (matching Live's bottom report button) */}
+      <Button
+        variant="secondary"
+        onClick={() => {
+          haptics.tap()
+          setCbcOpen(true)
+        }}
+        className="health-reference-card h-13 w-full justify-between rounded-2xl border border-border-button-default px-4 text-xs font-bold uppercase tracking-[0.12em] text-text-primary"
+      >
+        <span className="inline-flex items-center gap-2.5">
+          <RiFlaskLine aria-hidden="true" className="size-4.5" style={{ color: 'var(--health-strain, #2168C1)' }} />
+          Full CBC report (13 markers)
+        </span>
+        <RiArrowRightSLine aria-hidden="true" className="size-4 text-text-secondary" />
+      </Button>
+
+      <AnimatePresence>
+        {cbcOpen && <CbcReportView data={data} onClose={() => setCbcOpen(false)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {addOpen && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add lab or record"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50"
+            onClick={() => { setAddMode('menu'); onAddClose() }}
+          >
+            <motion.div
+              initial={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
+              animate={reduce ? { opacity: 1 } : { y: 0, opacity: 1 }}
+              exit={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="health-overview ai-scope w-full max-w-xl rounded-t-[28px] border-t border-line bg-bg px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-2xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-body-semibold font-bold text-text-primary">
+                  {addMode === 'manual' ? 'Log single marker' : addMode === 'plan' ? 'Plan future tests' : 'Add lab or record'}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => { setAddMode('menu'); onAddClose() }}
+                  className="flex size-9 items-center justify-center rounded-full bg-background-secondary-default text-text-primary"
+                >
+                  <RiCloseLine aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              {addMode === 'menu' && (
+                <div className="flex flex-col gap-2.5">
+                  <Button variant="secondary" onClick={() => { toast('AI PDF / photo lab parser ready'); onAddClose() }} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
+                    <RiUploadCloud2Line aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--health-recovery, #2E947F)' }} />
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-body-2-semibold font-bold text-text-primary">Upload Lab PDF / Photo</span>
+                      <span className="mt-0.5 text-[11px] text-text-secondary">Auto-extract biomarkers, units &amp; reference ranges</span>
+                    </div>
+                  </Button>
+                  <Button variant="secondary" onClick={() => setAddMode('manual')} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
+                    <RiAddLine aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--health-strain, #2168C1)' }} />
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-body-2-semibold font-bold text-text-primary">Log single marker manually</span>
+                      <span className="mt-0.5 text-[11px] text-text-secondary">SGPT, HbA1c, TSH, Hemoglobin, Ferritin</span>
+                    </div>
+                  </Button>
+                  <Button variant="secondary" onClick={() => setAddMode('plan')} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
+                    <RiHeartPulseLine aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--h-nutrition, #E07A2E)' }} />
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-body-2-semibold font-bold text-text-primary">Plan future tests checklist</span>
+                      <span className="mt-0.5 text-[11px] text-text-secondary">Tick doctor-ordered tests for your Left/Due ring</span>
+                    </div>
+                  </Button>
+                </div>
+              )}
+              {addMode === 'manual' && (
+                <form onSubmit={submitManual} className="flex flex-col gap-3">
+                  <Input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Marker name (e.g. TSH, Ferritin)" required />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Input type="number" step="any" value={manualVal} onChange={(e) => setManualVal(e.target.value)} placeholder="Value" required />
+                    <Input value={manualUnit} onChange={(e) => setManualUnit(e.target.value)} placeholder="Unit" />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="secondary" className="flex-1 rounded-xl" onClick={() => setAddMode('menu')}>Back</Button>
+                    <Button type="submit" variant="primary" className="flex-1 rounded-xl">Save marker</Button>
+                  </div>
+                </form>
+              )}
+              {addMode === 'plan' && (
+                <div className="flex flex-col gap-2">
+                  {panels.filter((p) => p.status !== 'completed').map((p) => (
+                    <button key={p.id} type="button" onClick={() => togglePlanTest(p.id)} className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-start">
+                      <span className="text-body-2-semibold font-semibold text-text-primary">{p.name}</span>
+                      <Badge variant="secondary" className="text-[10px] font-bold">{p.status === 'scheduled' ? 'Planned ✓' : 'Tap to plan'}</Badge>
+                    </button>
+                  ))}
+                  <Button variant="primary" className="mt-2 rounded-xl" onClick={() => { setAddMode('menu'); onAddClose() }}>Done</Button>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function MarkerRow({ marker }: { marker: LabMarker }) {
+  const tone = marker.status === 'optimal' ? 'good' : marker.status === 'borderline' ? 'warn' : 'bad'
+  const valColor =
+    tone === 'good'
+      ? 'var(--health-recovery, #2E947F)'
+      : tone === 'warn'
+        ? 'var(--h-nutrition, #E07A2E)'
+        : 'var(--danger, #EF4444)'
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-[12px]">
+        <span className="font-semibold text-text-primary">{marker.name}</span>
+        <span className="tabular-nums font-bold" style={{ color: valColor }}>
+          {marker.value} <span className="text-[10.5px] font-normal text-text-secondary">{marker.unit}</span>
+        </span>
+      </div>
+      <RangeSlider value={marker.value} lo={marker.lo} hi={marker.hi} tone={tone} />
+      <div className="flex items-center justify-between text-[10px] text-text-secondary">
+        <span className="tabular-nums">Ref: {marker.lo} – {marker.hi}</span>
+        {marker.history && marker.history.length > 1 && (
+          <span className="tabular-nums">{marker.history.join(' → ')}</span>
+        )}
+      </div>
+    </div>
+  )
+}
