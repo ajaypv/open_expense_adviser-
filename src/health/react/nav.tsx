@@ -12,11 +12,9 @@ import { HealthIcon } from '../ui/HealthIcon'
 import type { IconName } from '../ui/icons'
 import type { TabId } from '../core/store'
 
-/** The three tabs that share the Vitals page. Each is still a tab of its own for links ("open Sleep"); the bar shows them as one place. */
+/** The three tabs that share the Vitals sub-views. Each is still a tab of its own for links ("open Sleep"). */
 export const VITALS: TabId[] = ['heart', 'sleep', 'activity']
 export const isVitals = (id: TabId) => VITALS.includes(id)
-/** The one of the three that was open last, which is where the Vitals place goes when it is tapped. */
-let lastVitals: TabId = 'heart'
 
 const PLACES: { id: TabId | 'vitals'; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Home', icon: 'home' },
@@ -25,7 +23,7 @@ const PLACES: { id: TabId | 'vitals'; label: string; icon: IconName }[] = [
   { id: 'ai', label: 'Coach', icon: 'assistant' },
 ]
 
-export const TAB_TITLES: Record<TabId, string> = { today: 'Home', heart: 'Recovery', sleep: 'Sleep', activity: 'Strain', journal: 'Activity', food: 'Food', ai: 'Coach', more: 'More', whoop: 'WHOOP Home', profile: 'Profile' }
+export const TAB_TITLES: Record<TabId, string> = { today: 'Home', vitals: 'Health monitor', heart: 'Recovery', sleep: 'Sleep', activity: 'Strain', journal: 'Activity', food: 'Food', ai: 'Coach', more: 'More', whoop: 'WHOOP Home', profile: 'Profile' }
 
 /**
  * Scan, apart from the pill and last of all: a round button, as in Samsung Health, that opens the camera to scan a meal. It is not a place,
@@ -71,10 +69,9 @@ export function HealthBottomNav({
   switchOnly?: boolean
 }) {
   const swipe = useBarSwipe(useAppSwipe())
-  if (isVitals(current)) lastVitals = current
   const places = switchOnly ? PLACES.filter(p => p.id === 'today' || p.id === 'food') : PLACES
   // More is the round button at the top of the screen, not a place, so on it no place is picked.
-  const picked = isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
+  const picked = current === 'vitals' || isVitals(current) ? 'vitals' : PLACES.some((p) => p.id === current) ? current : ''
   return (
     <nav
       aria-label="Main"
@@ -91,7 +88,7 @@ export function HealthBottomNav({
               value={picked}
               onValueChange={(v) => {
                 haptics.tap()
-                onSelect(v === 'vitals' ? lastVitals : (v as TabId))
+                onSelect(v === 'vitals' ? 'vitals' : (v as TabId))
               }}
             >
               <TabsList className="gap-0 bg-transparent p-0" wrapperClassName="rounded-full">

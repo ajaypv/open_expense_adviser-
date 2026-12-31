@@ -36,6 +36,7 @@ import { ModeSwitch } from '../../ui/ModeSwitch'
 
 const SCREENS: Record<TabId, LazyExoticComponent<ComponentType>> = {
   today: lazy(() => import('./screens/Home')),
+  vitals: lazy(() => import('./screens/VitalsMonitor')),
   heart: lazy(() => import('./screens/Heart')),
   sleep: lazy(() => import('./screens/Sleep')),
   activity: lazy(() => import('./screens/Activity')),
@@ -145,7 +146,7 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
           {/* On Home, the Timeline / Overview / Next tabs (the pager draws them here) are in place of the title. */}
           {home ? (
             <div ref={setHomeTabsSlot} className="hidden" />
-          ) : tab === 'ai' || tab === 'food' ? null : (
+          ) : tab === 'ai' || tab === 'food' || tab === 'vitals' ? null : (
             <div className="mt-3 min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="type-greeting truncate">{TAB_TITLES[tab]}</h1>
