@@ -9,7 +9,7 @@
  *   3. Clotting & Platelets (Indian unit normalization: Lakhs/µL ↔ k/µL)
  * - Tap-to-expand Biomarker Detail Sheet (3-zone gauge, LineChart trend, wearable link, doctor questions)
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   RiArrowLeftLine,
@@ -20,12 +20,22 @@ import {
   RiHeartPulseLine,
   RiShieldCheckLine,
   RiSparklingLine,
+  RiUploadCloud2Line,
 } from '@remixicon/react'
 import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { haptics } from '../../../core/haptics'
+import { toast } from '../../../core/notify'
+import {
+  cbcVersion,
+  getLatestCbcReport,
+  onCbcReports,
+  parseCbcPdfFile,
+  saveCbcReport,
+  type CbcMarkerId,
+} from '../../../data/cbcParser'
 import type { AppData } from '../../../data/health'
 import { myAge } from '../../../data/profile'
 import { vitals } from '../../../data/vitals'
@@ -235,29 +245,77 @@ export function CbcReportView({
   onClose: () => void
 }) {
   const reduce = useReducedMotion() ?? false
+  useSyncExternalStore(onCbcReports, cbcVersion)
+  const latestReport = getLatestCbcReport()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [parsing, setParsing] = useState(false)
   const age = myAge() ?? 24
-  const [profile, setProfile] = useState<DemoProfile>('male')
+  const [profile, setProfile] = useState<DemoProfile>(latestReport?.sex ?? 'male')
   const [rangeSrc, setRangeSrc] = useState<RangeSource>('lab')
   const [profileMenu, setProfileMenu] = useState(false)
   const [filter, setFilter] = useState<'all' | 'out'>('all')
   const [selected, setSelected] = useState<CbcMarker | null>(null)
 
+  // Overlay real locally parsed PDF markers over the defaults
+  const liveMarkers = useMemo(() => {
+    if (!latestReport) return CBC_MARKERS
+    return CBC_MARKERS.map((m) => {
+      const p = latestReport.markers[m.id as CbcMarkerId]
+      if (!p) return m
+      return {
+        ...m,
+        value: p.value,
+        rawUnitNote: p.rawUnit ?? m.rawUnitNote,
+        labRange: p.lo !== undefined && p.hi !== undefined ? { lo: p.lo, hi: p.hi } : m.labRange,
+      }
+    })
+  }, [latestReport])
+
+  const liveDiff = useMemo(() => {
+    if (!latestReport) return DIFFERENTIAL
+    return DIFFERENTIAL.map((d) => {
+      const p = latestReport.markers[d.id as CbcMarkerId]
+      return p ? { ...d, pct: Math.round(p.value) } : d
+    })
+  }, [latestReport])
+
+  const handleImportPdf = async (file: File | undefined) => {
+    if (!file) return
+    setParsing(true)
+    try {
+      const report = await parseCbcPdfFile(file)
+      if (report.markerCount === 0) {
+        toast('No CBC values found in this PDF (is it a scanned image?)')
+        return
+      }
+      saveCbcReport(report)
+      if (report.sex) setProfile(report.sex)
+      haptics.success()
+      toast(`Extracted ${report.markerCount} CBC markers locally`)
+    } catch (e) {
+      toast(`Could not read PDF: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally {
+      setParsing(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
   const activeRange = (m: CbcMarker) => (rangeSrc === 'lab' ? m.labRange : m.stdRanges[profile])
 
   const counts = useMemo(() => {
     let out = 0
-    for (const m of CBC_MARKERS) {
+    for (const m of liveMarkers) {
       if (evalStatus(m.value, activeRange(m)) !== 'optimal') out++
     }
-    // 8 core markers + 5 differentials = 13 total
     const total = 13
     return { total, out, optimal: total - out }
-  }, [profile, rangeSrc])
+  }, [liveMarkers, profile, rangeSrc])
 
-  const redCells = CBC_MARKERS.filter((m) => ['hb', 'pcv', 'rbc', 'mcv', 'mch', 'mchc'].includes(m.id))
-  const wbc = CBC_MARKERS.find((m) => m.id === 'wbc')!
-  const plt = CBC_MARKERS.find((m) => m.id === 'plt')!
-  const anc = Math.round(wbc.value * 0.61)
+  const redCells = liveMarkers.filter((m) => ['hb', 'pcv', 'rbc', 'mcv', 'mch', 'mchc'].includes(m.id))
+  const wbc = liveMarkers.find((m) => m.id === 'wbc')!
+  const plt = liveMarkers.find((m) => m.id === 'plt')!
+  const neutPct = liveDiff.find((d) => d.id === 'neut')?.pct ?? 61
+  const anc = Math.round(wbc.value * (neutPct / 100))
 
   const rhr = useMemo(() => (data ? vitals(data).find((v) => v.id === 'resting') : undefined), [data])
 
@@ -287,9 +345,26 @@ export function CbcReportView({
           </button>
           <div className="flex min-w-0 flex-1 flex-col items-center text-center">
             <span className="text-body-semibold font-bold text-text-primary">CBC · Complete Blood Count</span>
-            <span className="text-[10.5px] text-text-secondary">Dec 2026 · Pathology report</span>
+            <span className="truncate text-[10.5px] text-text-secondary">
+              {latestReport?.reportDate ?? 'Dec 2026'} · {latestReport?.labName ?? 'Pathology report'}
+            </span>
           </div>
-          <span aria-hidden="true" className="size-10" />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            onChange={(e) => void handleImportPdf(e.currentTarget.files?.[0])}
+          />
+          <button
+            type="button"
+            disabled={parsing}
+            aria-label="Import CBC PDF locally"
+            onClick={() => fileRef.current?.click()}
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)] transition active:scale-95 disabled:opacity-50"
+          >
+            <RiUploadCloud2Line aria-hidden="true" className="size-4.5" />
+          </button>
         </div>
 
         {/* Sticky Demographic Context Pill */}
@@ -520,12 +595,12 @@ export function CbcReportView({
                     Differential count · 100%
                   </span>
                   <div className="flex h-3 w-full overflow-hidden rounded-full bg-background-secondary-default">
-                    {DIFFERENTIAL.filter((d) => d.pct > 0).map((d) => (
+                    {liveDiff.filter((d) => d.pct > 0).map((d) => (
                       <div key={d.id} className="h-full" style={{ width: `${d.pct}%`, backgroundColor: d.color }} />
                     ))}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {DIFFERENTIAL.map((d) => (
+                    {liveDiff.map((d) => (
                       <span
                         key={d.id}
                         className="tabular-nums inline-flex items-center gap-1 rounded-full bg-background-secondary-default px-2.5 py-0.5 text-[10.5px] font-semibold text-text-primary"

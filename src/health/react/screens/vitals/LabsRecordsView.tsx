@@ -5,7 +5,7 @@
  * 3. Compact [ Panels | Vault ] switcher with clean collapsible clinical panels (CBC, LFT, VIT, MET, LIP, KFT, THY)
  * 4. Full-width bottom action button to jump straight into the 13-marker CBC report
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   RiAddLine,
@@ -32,6 +32,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
+import { saveCbcReport } from '../../../data/cbcParser'
+import { parseLabPdfFile } from '../../../data/labPdfParser'
 import type { AppData } from '../../../data/health'
 import { vitals } from '../../../data/vitals'
 import { CbcReportView } from './CbcReportView'
@@ -71,7 +73,7 @@ export interface VaultRecord {
   markerCount?: number
 }
 
-const PANELS_KEY = 'h2ai.vitals.labPanels.v2'
+const PANELS_KEY = 'h2ai.vitals.labPanels.v3'
 const REMIND_KEY = 'h2ai.vitals.retestRemind.v1'
 
 const DEFAULT_PANELS: LabPanel[] = [
@@ -106,13 +108,17 @@ const DEFAULT_PANELS: LabPanel[] = [
   {
     id: 'vitamins',
     code: 'VIT',
-    name: 'Vitamins & Iron',
+    name: 'Iron Studies & Vitamins',
     status: 'completed',
-    date: '14 Nov 2026',
+    date: '25 Oct 2026',
     markers: [
+      { id: 'iron', name: 'Serum Iron', value: 188, unit: 'µg/dL', lo: 65, hi: 175, status: 'high' },
+      { id: 'tsat', name: 'Transferrin Sat.', value: 58.93, unit: '%', lo: 16, hi: 45, status: 'high' },
+      { id: 'tibc', name: 'TIBC', value: 319, unit: 'µg/dL', lo: 228, hi: 428, status: 'optimal' },
+      { id: 'uibc', name: 'UIBC', value: 131, unit: 'µg/dL', lo: 69, hi: 240, status: 'optimal' },
+      { id: 'b12', name: 'Vitamin B12', value: 186, unit: 'pg/mL', lo: 187, hi: 883, status: 'low' },
+      { id: 'vitd', name: 'Vitamin D (25-OH)', value: 34.75, unit: 'ng/mL', lo: 30, hi: 100, status: 'optimal' },
       { id: 'ferritin', name: 'Ferritin', value: 24, unit: 'ng/mL', lo: 30, hi: 300, status: 'low', history: [38, 29, 24] },
-      { id: 'vitd', name: 'Vitamin D', value: 42, unit: 'ng/mL', lo: 30, hi: 100, status: 'optimal', history: [26, 35, 42] },
-      { id: 'b12', name: 'Vitamin B12', value: 410, unit: 'pg/mL', lo: 211, hi: 911, status: 'optimal' },
     ],
   },
   {
@@ -120,9 +126,10 @@ const DEFAULT_PANELS: LabPanel[] = [
     code: 'MET',
     name: 'Metabolic & Glucose',
     status: 'completed',
-    date: '14 Nov 2026',
+    date: '25 Oct 2026',
     markers: [
-      { id: 'hba1c', name: 'HbA1c', value: 5.4, unit: '%', lo: 4.0, hi: 5.6, status: 'optimal', history: [5.5, 5.4, 5.4] },
+      { id: 'hba1c', name: 'HbA1c', value: 4.9, unit: '%', lo: 4.0, hi: 5.6, status: 'optimal', history: [5.5, 5.4, 4.9] },
+      { id: 'eag', name: 'Estimated Avg Glucose', value: 93.93, unit: 'mg/dL', lo: 68, hi: 117, status: 'optimal' },
       { id: 'fbg', name: 'Fasting Glucose', value: 92, unit: 'mg/dL', lo: 70, hi: 100, status: 'optimal' },
     ],
   },
@@ -131,12 +138,17 @@ const DEFAULT_PANELS: LabPanel[] = [
     code: 'LIP',
     name: 'Lipid Profile',
     status: 'completed',
-    date: '18 Aug 2026',
+    date: '25 Oct 2026',
     markers: [
-      { id: 'chol', name: 'Total Cholesterol', value: 184, unit: 'mg/dL', lo: 120, hi: 200, status: 'optimal' },
-      { id: 'ldl', name: 'LDL Cholesterol', value: 108, unit: 'mg/dL', lo: 50, hi: 100, status: 'borderline' },
-      { id: 'hdl', name: 'HDL Cholesterol', value: 54, unit: 'mg/dL', lo: 40, hi: 90, status: 'optimal' },
-      { id: 'tg', name: 'Triglycerides', value: 112, unit: 'mg/dL', lo: 40, hi: 150, status: 'optimal' },
+      { id: 'chol', name: 'Total Cholesterol', value: 188, unit: 'mg/dL', lo: 120, hi: 200, status: 'optimal' },
+      { id: 'tg', name: 'Triglycerides', value: 85, unit: 'mg/dL', lo: 40, hi: 150, status: 'optimal' },
+      { id: 'hdl', name: 'HDL Cholesterol', value: 39, unit: 'mg/dL', lo: 40, hi: 90, status: 'low' },
+      { id: 'non_hdl', name: 'Non-HDL Cholesterol', value: 149, unit: 'mg/dL', lo: 50, hi: 130, status: 'high' },
+      { id: 'ldl', name: 'LDL Cholesterol', value: 132, unit: 'mg/dL', lo: 50, hi: 100, status: 'high' },
+      { id: 'vldl', name: 'VLDL Cholesterol', value: 17, unit: 'mg/dL', lo: 5, hi: 30, status: 'optimal' },
+      { id: 'chol_hdl', name: 'Chol / HDL Ratio', value: 4.82, unit: 'Ratio', lo: 0, hi: 5.0, status: 'optimal' },
+      { id: 'hdl_ldl', name: 'HDL / LDL Ratio', value: 0.3, unit: 'Ratio', lo: 0.5, hi: 3.0, status: 'low' },
+      { id: 'ldl_hdl', name: 'LDL / HDL Ratio', value: 3.38, unit: 'Ratio', lo: 0, hi: 3.0, status: 'high' },
     ],
   },
   {
@@ -153,10 +165,12 @@ const DEFAULT_PANELS: LabPanel[] = [
   {
     id: 'thyroid',
     code: 'THY',
-    name: 'Thyroid Profile (TSH/T3/T4)',
-    status: 'left',
-    dueLabel: 'Due in 12 days',
-    markers: [],
+    name: 'Thyroid Profile (TSH)',
+    status: 'completed',
+    date: '25 Oct 2026',
+    markers: [
+      { id: 'tsh', name: 'TSH (Ultrasensitive)', value: 1.68, unit: 'mIU/L', lo: 0.35, hi: 4.94, status: 'optimal' },
+    ],
   },
 ]
 
@@ -258,6 +272,68 @@ export function LabsRecordsView({
   const [manualVal, setManualVal] = useState('')
   const [manualUnit, setManualUnit] = useState('mg/dL')
   const [addMode, setAddMode] = useState<'menu' | 'manual' | 'plan'>('menu')
+  const pdfInputRef = useRef<HTMLInputElement>(null)
+  const [parsingPdf, setParsingPdf] = useState(false)
+
+  const handleCbcPdf = async (file: File | undefined) => {
+    if (!file) return
+    setParsingPdf(true)
+    try {
+      const bundle = await parseLabPdfFile(file)
+      const totalExtracted = bundle.markers.length + (bundle.cbcReport?.markerCount ?? 0)
+      if (totalExtracted === 0) {
+        toast('No recognizable lab values found in that PDF.')
+        return
+      }
+
+      if (bundle.cbcReport) saveCbcReport(bundle.cbcReport)
+
+      // Route every parsed marker into its matching panel card (adding missing ones automatically!)
+      const updated = panels.map((p) => {
+        if (p.id === 'cbc' && bundle.cbcReport) {
+          const nextMarkers = p.markers.map((m) => {
+            const parsed = bundle.cbcReport!.markers[m.id as keyof typeof bundle.cbcReport.markers]
+            if (!parsed) return m
+            const lo = parsed.lo ?? m.lo
+            const hi = parsed.hi ?? m.hi
+            const status: LabMarkerStatus = parsed.value > hi ? 'high' : parsed.value < lo ? 'low' : 'optimal'
+            return { ...m, value: parsed.value, lo, hi, status }
+          })
+          return { ...p, status: 'completed' as const, date: bundle.reportDate ?? 'Today', markers: nextMarkers }
+        }
+        const forPanel = bundle.markers.filter((m) => m.panelId === p.id)
+        if (!forPanel.length) return p
+        const byId = new Map(p.markers.map((m) => [m.id, m]))
+        for (const m of forPanel) {
+          const status: LabMarkerStatus = m.flagged ?? 'optimal'
+          const prev = byId.get(m.id)
+          byId.set(m.id, {
+            id: m.id,
+            name: m.name,
+            value: m.value,
+            unit: m.unit,
+            lo: m.lo,
+            hi: m.hi,
+            status,
+            history: prev?.history ? [...prev.history.slice(-2), m.value] : undefined,
+          })
+        }
+        return { ...p, status: 'completed' as const, date: bundle.reportDate ?? 'Today', markers: [...byId.values()] }
+      })
+
+      setPanels(updated)
+      savePanels(updated)
+      haptics.success()
+      toast(`Extracted ${totalExtracted} markers across ${bundle.panelsDetected.length} panel${bundle.panelsDetected.length === 1 ? '' : 's'}`)
+      onAddClose()
+      if (bundle.cbcReport && bundle.markers.length === 0) setCbcOpen(true)
+    } catch (e) {
+      toast(`Could not parse PDF: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally {
+      setParsingPdf(false)
+      if (pdfInputRef.current) pdfInputRef.current.value = ''
+    }
+  }
 
   const completed = panels.filter((p) => p.status === 'completed')
   const left = panels.filter((p) => p.status !== 'completed')
@@ -754,13 +830,27 @@ export function LabsRecordsView({
                   <RiCloseLine aria-hidden="true" className="size-5" />
                 </button>
               </div>
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                onChange={(e) => void handleCbcPdf(e.currentTarget.files?.[0])}
+              />
               {addMode === 'menu' && (
                 <div className="flex flex-col gap-2.5">
-                  <Button variant="secondary" onClick={() => { toast('AI PDF / photo lab parser ready'); onAddClose() }} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
+                  <Button
+                    variant="secondary"
+                    disabled={parsingPdf}
+                    onClick={() => pdfInputRef.current?.click()}
+                    className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start"
+                  >
                     <RiUploadCloud2Line aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--health-recovery, #2E947F)' }} />
                     <div className="flex flex-col leading-tight">
-                      <span className="text-body-2-semibold font-bold text-text-primary">Upload Lab PDF / Photo</span>
-                      <span className="mt-0.5 text-[11px] text-text-secondary">Auto-extract biomarkers, units &amp; reference ranges</span>
+                      <span className="text-body-2-semibold font-bold text-text-primary">
+                        {parsingPdf ? 'Extracting CBC locally…' : 'Upload Lab PDF (Local Auto-Parser)'}
+                      </span>
+                      <span className="mt-0.5 text-[11px] text-text-secondary">Runs 100% offline · extracts CBC markers, units &amp; ranges</span>
                     </div>
                   </Button>
                   <Button variant="secondary" onClick={() => setAddMode('manual')} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
