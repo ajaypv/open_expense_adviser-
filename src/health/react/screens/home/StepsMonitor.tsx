@@ -42,6 +42,28 @@ export function StepsMonitor({ data }: { data: AppData }) {
   const date = selected.date.toLocaleDateString([], { weekday: 'short', month: 'long', day: 'numeric' })
   const hourly = Array.from({ length: 24 }, (_, hour) => isToday && hour <= data.now.getHours() && walking && dayKey(new Date(walking.loadedAt)) === today ? walking.hourly[hour] ?? null : null)
   const hasHourly = hourly.some((steps) => steps !== null && steps > 0)
+  const hourlyStats = (() => {
+    let peakVal = 0
+    let peakHour = -1
+    let activeHrs = 0
+    let sum = 0
+    hourly.forEach((s, h) => {
+      if (s !== null && s > 0) {
+        activeHrs++
+        sum += s
+        if (s > peakVal) {
+          peakVal = s
+          peakHour = h
+        }
+      }
+    })
+    return {
+      peakVal,
+      peakLabel: peakHour >= 0 ? new Date(2000, 0, 1, peakHour).toLocaleTimeString([], { hour: 'numeric' }) : '–',
+      activeHrs,
+      sum,
+    }
+  })()
   const problems = data.problems.filter((problem) => problem.startsWith('Steps:'))
   const categories = week.map((item) => `${item.date.toLocaleDateString([], { weekday: 'short' })}\n${item.date.getDate()}`)
   const saveGoal = (next: number) => {
@@ -70,12 +92,55 @@ export function StepsMonitor({ data }: { data: AppData }) {
       </section>
       {problems.length > 0 && <Card className={CARD}><h2 className="text-body-semibold text-text-primary">Steps could not be fully loaded</h2>{problems.map((problem) => <p key={problem} className="text-body-2-regular text-text-secondary">{problem}</p>)}</Card>}
       <Card className={CARD}>
-        <h2 className="flex items-center gap-2 text-body-semibold text-text-primary"><RiFootprintLine aria-hidden="true" className="size-5" />Steps through the day</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-body-semibold text-text-primary"><RiFootprintLine aria-hidden="true" className="size-5" />Steps through the day</h2>
+          {hasHourly && (
+            <span className="tabular-nums rounded-full bg-background-secondary-default px-2.5 py-0.5 text-[10.5px] font-bold text-text-primary">
+              {integer(hourlyStats.sum)} steps
+            </span>
+          )}
+        </div>
         {hasHourly ? <>
-          <BarChart categories={hourly.map((_, hour) => `${String(hour).padStart(2, '0')}:00`)} series={[{ id: 'hourly-steps', name: 'Steps in this hour', color: 'var(--health-strain)', values: hourly }]} formatValue={(steps) => `${integer(steps)} steps`} label={`Hourly steps, ${selected.key}`}>
-            <BarChartPlot height={190} showGrid={false} showValueAxis={false} barSize={5} /><BarChartTooltip />
-          </BarChart>
-          <p className="text-caption-2-regular text-text-secondary">Hourly buckets for today. Future hours stay empty. Your daily total may come from a different source and need not equal these bars.</p>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-col rounded-2xl bg-background-secondary-default/60 px-3 py-2 text-center">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Peak hour</span>
+              <span className="tabular-nums mt-0.5 text-body-2-semibold font-bold text-text-primary">{integer(hourlyStats.peakVal)}</span>
+              <span className="text-[9.5px] text-text-secondary">{hourlyStats.peakLabel}</span>
+            </div>
+            <div className="flex flex-col rounded-2xl bg-background-secondary-default/60 px-3 py-2 text-center">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Active hrs</span>
+              <span className="tabular-nums mt-0.5 text-body-2-semibold font-bold text-text-primary">{hourlyStats.activeHrs}</span>
+              <span className="text-[9.5px] text-text-secondary">hrs moved</span>
+            </div>
+            <div className="flex flex-col rounded-2xl bg-background-secondary-default/60 px-3 py-2 text-center">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Avg / active</span>
+              <span className="tabular-nums mt-0.5 text-body-2-semibold font-bold text-text-primary">
+                {hourlyStats.activeHrs ? integer(hourlyStats.sum / hourlyStats.activeHrs) : '–'}
+              </span>
+              <span className="text-[9.5px] text-text-secondary">steps/hr</span>
+            </div>
+          </div>
+          <div className="overflow-x-auto pb-1">
+            <div className="min-w-[740px]">
+              <BarChart categories={hourly.map((_, hour) => `${String(hour).padStart(2, '0')}h`)} series={[{ id: 'hourly-steps', name: 'Steps', color: 'var(--health-strain)', values: hourly }]} formatValue={(steps) => integer(steps)} label={`Hourly steps, ${selected.key}`}>
+                <BarChartPlot height={200} showGrid showValueAxis={false} showValues barSize={16} />
+                <BarChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg">
+                  {({ category, rows }) => {
+                    const val = rows[0]?.value
+                    return (
+                      <div className="flex flex-col gap-0.5 whitespace-nowrap">
+                        <span className="text-[11px] font-semibold text-ink-2">{category}</span>
+                        <span className="tabular-nums text-xs font-bold text-ink">
+                          {val !== null && val !== undefined ? `${integer(val)} steps` : '–'}
+                        </span>
+                      </div>
+                    )
+                  }}
+                </BarChartTooltip>
+              </BarChart>
+            </div>
+          </div>
+          <p className="text-caption-2-regular text-text-secondary">Scroll horizontally to inspect each hour. Future hours stay empty.</p>
         </> : <p className="text-body-2-regular text-text-secondary">{!isToday ? 'Hourly history is only available for today. Your recorded daily total is shown above.' : value === null ? 'No step readings shared yet. Connect a step source and refresh after it syncs.' : 'No hourly breakdown has been shared yet. Your daily total is still shown above.'}</p>}
       </Card>
       <section aria-label="Seven-day step summary" className="grid grid-cols-2 gap-3">
@@ -89,7 +154,8 @@ export function StepsMonitor({ data }: { data: AppData }) {
           { id: 'below', name: 'Below current goal', color: 'var(--health-strain)', values: week.map((item) => item.steps !== null && item.steps < goal ? item.steps : null) },
           { id: 'reached', name: 'Current goal reached', color: 'var(--health-recovery)', values: week.map((item) => item.steps !== null && item.steps >= goal ? item.steps : null) },
         ]} layout="stacked" max={Math.max(goal, ...week.map((item) => item.steps ?? 0)) * 1.15} formatValue={(steps) => `${integer(steps)} steps`} label={`Daily steps, seven days ending ${selected.key}`}>
-          <BarChartPlot height={190} showGrid={false} showValueAxis={false} barSize={8} referenceValue={goal} /><BarChartTooltip />
+          <BarChartPlot height={200} showGrid showValueAxis={false} showValues barSize={20} referenceValue={goal} />
+          <BarChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg" />
         </BarChart> : <p className="text-body-2-regular text-text-secondary">No recorded daily totals in this period.</p>}
         <p className="text-caption-2-regular text-text-secondary">Dashed line: your current {integer(goal)}-step goal. Missing days stay empty. Use the day arrows to explore recorded totals.</p>
       </Card>

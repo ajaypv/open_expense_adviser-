@@ -31,6 +31,16 @@ export function WeightCard({ data, day }: { data: AppData; day: Date }) {
   const heightM = heightCm ? heightCm / 100 : null
   const idealKg = weightGoal() ?? (heightM ? r1(21.8 * heightM * heightM) : null)
 
+  // Dynamic zoomed Y-axis so gradual 1-2 kg shifts show a motivating slope instead of a 0-80 flatline
+  const chartDomain: [number, number] | undefined = (() => {
+    if (recent.length < 2) return undefined
+    const vals = recent.map((p) => p.kg)
+    if (idealKg !== null) vals.push(idealKg)
+    const min = Math.floor((Math.min(...vals) - 1.2) * 2) / 2
+    const max = Math.ceil((Math.max(...vals) + 1.2) * 2) / 2
+    return [Math.max(20, min), max]
+  })()
+
   const inHealthyRange = (() => {
     if (!latest || !heightM) return null
     const bmi = latest.kg / (heightM * heightM)
@@ -86,17 +96,30 @@ export function WeightCard({ data, day }: { data: AppData; day: Date }) {
                 {
                   id: 'weight',
                   name: 'Weight (kg)',
-                  color: 'var(--h-body, var(--health-strain))',
+                  color: 'var(--health-recovery, #10B981)',
                   values: recent.map((p) => p.kg),
                   formatValue: (v) => kgText(v),
                 },
               ]}
+              domain={chartDomain}
               variant="area"
               curve="linear"
               formatValue={(v) => `${kgText(v)}`}
               label="Recent weight history in kilograms"
             >
-              <LineChartPlot height={118} strokeWidth={2.4} showGrid showValueAxis showPointValues fadeEdges={false} />
+              <LineChartPlot
+                height={128}
+                strokeWidth={2.4}
+                showGrid
+                showValueAxis={false}
+                showPointValues
+                fadeEdges={false}
+                referenceLine={
+                  idealKg !== null
+                    ? { value: idealKg, label: `Goal ${Math.round(idealKg)} kg`, color: '#818CF8' }
+                    : undefined
+                }
+              />
               <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg">
                 {({ category, index }) => {
                   const pt = recent[index]

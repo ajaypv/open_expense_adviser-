@@ -3,7 +3,7 @@
  * Uses real bedtime target / suggested bedtime and sleep need.
  */
 import { useState } from 'react'
-import { RiMoonLine, RiTimeLine } from '@remixicon/react'
+import { RiArrowRightSLine, RiMoonLine, RiTimeLine } from '@remixicon/react'
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -27,7 +27,9 @@ function readAlarmOn(): boolean {
 
 function fmtClock(minutesFromMidnight: number) {
   const m = ((Math.round(minutesFromMidnight) % 1440) + 1440) % 1440
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const d = new Date()
+  d.setHours(Math.floor(m / 60), m % 60, 0, 0)
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 export function TonightSleepCard({ data }: { data: AppData }) {
@@ -113,6 +115,7 @@ export function TonightSleepCard({ data }: { data: AppData }) {
             >
               <RiTimeLine data-icon="inline-start" aria-hidden="true" className="text-text-secondary" />
               {fmtClock(wakeMinutes)}
+              <RiArrowRightSLine data-icon="inline-end" aria-hidden="true" className="size-4 text-text-secondary opacity-70 rtl:rotate-180" />
             </Button>
             <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
               Wake target

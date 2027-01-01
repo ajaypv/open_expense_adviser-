@@ -58,6 +58,8 @@ export interface LineChartPlotProps {
   showGrid?: boolean;
   showValueAxis?: boolean;
   showPointValues?: boolean;
+  /** Optional horizontal dashed reference line (no point dots or area fill). */
+  referenceLine?: { value: number; label?: string; color?: string };
   /** Fade lines and fills out toward the left and right edges of the plot. */
   fadeEdges?: boolean;
   /** Classes merged onto the root element. */
@@ -70,6 +72,7 @@ export function LineChartPlot({
   showGrid = true,
   showValueAxis = true,
   showPointValues = false,
+  referenceLine,
   fadeEdges = true,
   className,
 }: LineChartPlotProps) {
@@ -266,6 +269,31 @@ export function LineChartPlot({
                   reduce={reduce}
                 />
               ) : null}
+              {referenceLine ? (
+                <g pointerEvents="none">
+                  <line
+                    x1={AXIS}
+                    x2={AXIS + plotWidth}
+                    y1={y(Math.max(domain.min, Math.min(domain.max, referenceLine.value)))}
+                    y2={y(Math.max(domain.min, Math.min(domain.max, referenceLine.value)))}
+                    stroke={referenceLine.color ?? "var(--ink-2)"}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 5"
+                    strokeOpacity={0.85}
+                  />
+                  {referenceLine.label ? (
+                    <text
+                      x={AXIS + plotWidth}
+                      y={y(Math.max(domain.min, Math.min(domain.max, referenceLine.value))) - 5}
+                      textAnchor="end"
+                      fill={referenceLine.color ?? "var(--ink-2)"}
+                      className="text-[10px] font-semibold"
+                    >
+                      {referenceLine.label}
+                    </text>
+                  ) : null}
+                </g>
+              ) : null}
               {baselinePoint ? (
                 <g mask={`url(#${ids.mask})`}>
                   <motion.g
@@ -293,12 +321,32 @@ export function LineChartPlot({
                         dimmed={highlight !== null && highlight !== row.id}
                       />
                     ))}
-                    {showPointValues && visibleRows.map((row) => <g key={`labels-${row.id}`} fill={row.color}>
-                      {row.values.map((value, index) => value === null ? null : <g key={categories[index]}>
-                        <circle cx={x(index)} cy={y(value)} r={4} fill="var(--surface)" stroke={row.color} strokeWidth={1.5} />
-                        <text x={x(index)} y={y(value) - 12} textAnchor="middle" className="text-caption-2-medium">{(row.formatValue ?? formatValue)(value)}</text>
-                      </g>)}
-                    </g>)}
+                    {showPointValues && visibleRows.map((row) => {
+                      const labelStep = n <= 7 ? 1 : labelStride(n, plotWidth, 44);
+                      return (
+                        <g key={`labels-${row.id}`} fill={row.color}>
+                          {row.values.map((value, index) => {
+                            if (value === null) return null;
+                            const showLabel = index === 0 || (n - 1 - index) % labelStep === 0;
+                            return (
+                              <g key={categories[index]}>
+                                <circle cx={x(index)} cy={y(value)} r={n <= 7 ? 4 : 3.2} fill="var(--surface)" stroke={row.color} strokeWidth={1.5} />
+                                {showLabel && (
+                                  <text
+                                    x={x(index)}
+                                    y={y(value) - 12}
+                                    textAnchor={index === 0 ? "start" : index === n - 1 ? "end" : "middle"}
+                                    className="text-caption-2-medium"
+                                  >
+                                    {(row.formatValue ?? formatValue)(value)}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })}
                   </motion.g>
                 </g>
               ) : null}
@@ -428,7 +476,7 @@ export function LineChartPlot({
               (n - 1 - i) % stride === 0 ? (
                 <span
                   key={category}
-                  className={cx("absolute top-0.5 -translate-x-1/2 text-center text-caption-2-regular text-text-secondary transition-opacity duration-150", showPointValues && n <= 7 ? "whitespace-pre-line" : "whitespace-nowrap")}
+                  className={cx("absolute top-0.5 -translate-x-1/2 text-center text-caption-2-regular text-text-secondary transition-opacity duration-150", category.includes("\n") ? "whitespace-pre-line" : "whitespace-nowrap")}
                   style={{
                     left: x(i),
                     opacity: inspecting && Math.abs(x(i) - crossX) < PILL_CLEAR ? 0 : 1,

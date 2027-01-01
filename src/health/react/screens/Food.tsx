@@ -4,8 +4,9 @@
  * Uses real Food store entries, calorie goal, macro targets, and water log.
  */
 import { useMemo, useState } from 'react'
-import { RiAddLine, RiCameraLine, RiDropLine, RiFireLine } from '@remixicon/react'
+import { RiAddLine, RiCameraLine, RiDropLine, RiFireLine, RiTimeLine } from '@remixicon/react'
 import { FoodGoalProgress } from './FoodGoalProgress'
+import { DailyRhythmTimeline } from './food/DailyRhythmTimeline'
 import { DonutChart, DonutChartPlot } from '@/components/charts/donut-chart'
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +17,7 @@ import { dayKey, r0, startOfDay, time } from '../../core/util'
 import { dietBalanceOn } from '../../data/dietBalance'
 import { inRange, totalsOf } from '../../data/food'
 import { calorieGoal, macroTargets } from '../../data/goals'
+import { summarizeDailyTiming } from '../../data/mealTiming'
 import { WATER_GOAL, waterOn } from '../../data/water'
 import { useHealthUi } from '../HealthUi'
 import { useVersion } from '../kit/useVersion'
@@ -80,6 +82,7 @@ export default function FoodScreen() {
   const waterMl = waterOn(selectedDay)
   const run = streak()
   const balance = useMemo(() => dietBalanceOn(selectedDay), [selectedDay, meals.length, total.kcal])
+  const timing = useMemo(() => summarizeDailyTiming(meals), [meals])
   const scoreOutOf10 = balance.score !== null ? (balance.score / 10).toFixed(1) : null
   const scoreColor =
     balance.score === null
@@ -98,14 +101,14 @@ export default function FoodScreen() {
   }, [days, today])
 
   const donutSegments = [
-    { id: 'eaten', name: 'Consumed', value: Math.max(0, total.kcal), color: over ? 'var(--danger)' : 'var(--h-nutrition)' },
-    { id: 'left', name: 'Remaining', value: kcalLeft, color: 'var(--background-secondary-default, rgba(148,163,184,0.22))' },
+    { id: 'eaten', name: 'Consumed', value: Math.max(0, total.kcal), color: over ? 'var(--danger, #EF4444)' : 'var(--ink, #F8FAFC)' },
+    { id: 'left', name: 'Remaining', value: kcalLeft, color: 'rgba(148,163,184,0.22)' },
   ]
 
   const macros = [
-    { id: 'protein', label: 'Protein', eaten: total.protein, target: targets.protein, color: 'var(--health-sleep)' },
-    { id: 'carbs', label: 'Carbs', eaten: total.carbs, target: targets.carbs, color: 'var(--health-strain)' },
-    { id: 'fat', label: 'Fats', eaten: total.fat, target: targets.fat, color: 'var(--h-nutrition)' },
+    { id: 'protein', label: 'Protein', eaten: total.protein, target: targets.protein, color: '#F43F5E' },
+    { id: 'carbs', label: 'Carbs', eaten: total.carbs, target: targets.carbs, color: '#3B82F6' },
+    { id: 'fat', label: 'Fats', eaten: total.fat, target: targets.fat, color: '#F59E0B' },
   ]
 
   return (
@@ -236,7 +239,7 @@ export default function FoodScreen() {
                     <Progress
                       value={pct}
                       aria-label={`${m.label}: ${pct}%`}
-                      className="h-2 bg-background-secondary-default [&>[data-slot=progress-indicator]]:bg-current"
+                      className="h-2 bg-ink/15 [&>[data-slot=progress-indicator]]:bg-current"
                       style={{ color: m.color }}
                     />
                     <span className="tabular-nums text-[10px] text-text-secondary">
@@ -247,6 +250,9 @@ export default function FoodScreen() {
               )
             })}
           </div>
+
+          {/* Wake-up to Wind-down routine timeline (above Diet health score) */}
+          <DailyRhythmTimeline meals={meals} waterMl={waterMl} isToday={isToday} />
 
           {/* Diet Health Score card */}
           <Card className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5">
@@ -276,6 +282,67 @@ export default function FoodScreen() {
               />
               <p className="text-caption-2-regular leading-relaxed text-text-secondary">
                 {balance.reason}
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* Meal Timing & Circadian Window Card */}
+          <Card className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5">
+            <CardContent className="flex flex-col gap-3 px-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-body-2-semibold text-text-primary">
+                  <RiTimeLine aria-hidden="true" className="size-4 text-text-secondary" />
+                  Meal timing
+                </span>
+                {timing.eatingWindowHrs !== null && (
+                  <Badge
+                    variant="secondary"
+                    className="tabular-nums text-[10.5px] font-bold"
+                    style={{
+                      color:
+                        timing.eatingWindowHrs <= 11
+                          ? 'var(--health-recovery, #2E947F)'
+                          : 'var(--h-nutrition, #E07A2E)',
+                    }}
+                  >
+                    {timing.eatingWindowHrs}h window · {timing.overnightFastHrs}h fast
+                  </Badge>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {timing.slots.map((s) => {
+                  const st = s.actual?.status
+                  const color =
+                    st === 'optimal'
+                      ? 'var(--health-recovery, #2E947F)'
+                      : st === 'late' || st === 'early'
+                        ? 'var(--h-nutrition, #E07A2E)'
+                        : 'var(--ink-2)'
+                  return (
+                    <div
+                      key={s.key}
+                      className="flex flex-col gap-0.5 rounded-xl bg-background-secondary-default/55 px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10.5px] font-bold text-text-primary">{s.label}</span>
+                        <span className="text-[9.5px] font-bold" style={{ color }}>
+                          {s.actual ? s.actual.statusLabel : 'Pending'}
+                        </span>
+                      </div>
+                      <span className="tabular-nums text-[11.5px] font-semibold text-text-primary">
+                        {s.actual ? s.actual.timeLabel : '–'}
+                      </span>
+                      <span className="text-[9.5px] text-text-secondary">
+                        Ideal: {s.rangeLabel}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <p className="text-caption-2-regular leading-relaxed text-text-secondary">
+                {timing.headline}
               </p>
             </CardContent>
           </Card>

@@ -699,7 +699,7 @@ export function BodyCompView({
                 formatValue={(v) => `${r1(v)} kg`}
               >
                 <LineChartLegend />
-                <LineChartPlot height={132} showGrid strokeWidth={2.2} />
+                <LineChartPlot height={148} showGrid showValueAxis={false} showPointValues fadeEdges={false} strokeWidth={2.2} />
                 <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg" />
               </LineChart>
             </div>
@@ -840,7 +840,7 @@ export function BodyCompView({
                         ]}
                         formatValue={(val) => `${r1(val)} ${activeMetric.unit}`}
                       >
-                        <LineChartPlot height={100} showGrid strokeWidth={2.2} />
+                        <LineChartPlot height={116} showGrid showValueAxis={false} showPointValues fadeEdges={false} strokeWidth={2.2} />
                         <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg" />
                       </LineChart>
                     </div>

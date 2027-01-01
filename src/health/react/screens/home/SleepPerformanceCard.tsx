@@ -61,7 +61,7 @@ export function SleepPerformanceCard({ data }: { data: AppData }) {
               {
                 id: 'sleep',
                 name: 'Sleep performance',
-                color: 'var(--health-sleep)',
+                color: '#818CF8',
                 values,
               },
             ]}
@@ -69,7 +69,7 @@ export function SleepPerformanceCard({ data }: { data: AppData }) {
             formatValue={(v) => `${Math.round(v)}%`}
             label="Sleep performance for the last seven days"
           >
-            <BarChartPlot height={180} showGrid showValueAxis={false} showValues barSize={18} />
+            <BarChartPlot height={180} showGrid showValueAxis={false} showValues barSize={18} referenceValue={85} />
             <BarChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg">
               {({ category, index, rows }) => {
                 const value = rows[0]?.value
@@ -88,7 +88,7 @@ export function SleepPerformanceCard({ data }: { data: AppData }) {
                         <span
                           aria-hidden="true"
                           className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: 'var(--health-sleep)' }}
+                          style={{ backgroundColor: '#818CF8' }}
                         />
                         Sleep
                       </span>

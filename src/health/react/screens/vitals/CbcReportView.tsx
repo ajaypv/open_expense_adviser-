@@ -224,10 +224,10 @@ const CBC_MARKERS: CbcMarker[] = [
 ]
 
 const DIFFERENTIAL = [
-  { id: 'neut', label: 'Neutrophils', pct: 61, color: 'var(--health-strain, #2168C1)' },
-  { id: 'lymph', label: 'Lymphocytes', pct: 35, color: 'var(--health-recovery, #2E947F)' },
-  { id: 'eos', label: 'Eosinophils', pct: 3, color: 'var(--h-nutrition, #E07A2E)' },
-  { id: 'mono', label: 'Monocytes', pct: 1, color: 'var(--health-sleep, #A75D33)' },
+  { id: 'neut', label: 'Neutrophils', pct: 61, color: '#3B82F6' },
+  { id: 'lymph', label: 'Lymphocytes', pct: 35, color: '#10B981' },
+  { id: 'eos', label: 'Eosinophils', pct: 3, color: '#F59E0B' },
+  { id: 'mono', label: 'Monocytes', pct: 1, color: '#A855F7' },
   { id: 'baso', label: 'Basophils', pct: 0, color: 'var(--ink-2)' },
 ]
 

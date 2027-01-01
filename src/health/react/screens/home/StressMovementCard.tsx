@@ -134,7 +134,7 @@ export function StressMovementCard({ data }: { data: AppData }) {
                 formatValue={(v) => v.toFixed(1)}
                 label="Today's hourly stress estimate on a 0 to 3 scale"
               >
-                <LineChartPlot height={148} showGrid showValueAxis={false} fadeEdges={false} />
+                <LineChartPlot height={148} showGrid showValueAxis={false} showPointValues fadeEdges={false} />
                 <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg">
                   {({ category, rows }) => {
                     const val = rows[0]?.value

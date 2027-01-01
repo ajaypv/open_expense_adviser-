@@ -42,7 +42,7 @@ function ScanButton({ onScan }: { onScan: () => void }) {
         onScan()
       }}
       aria-label="Scan food"
-      className="ai-scope relative h-12 w-12 shrink-0 border-0 bg-surface text-ink shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)] short:h-11 short:w-11"
+      className="ai-scope relative h-12 w-12 shrink-0 border-0 bg-surface/90 text-ink backdrop-blur-xl shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--health-recovery,#2E947F)_55%,transparent),0_10px_28px_rgb(0_0_0/0.45)] short:h-11 short:w-11"
     >
       <HealthIcon name="scan" size={24} />
       <HealthIcon name="plus" size={11} className="absolute" />
@@ -75,11 +75,11 @@ export function HealthBottomNav({
   return (
     <nav
       aria-label="Main"
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-bg via-bg/85 to-transparent pt-8 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
     >
       <div className={`pointer-events-auto mx-auto flex w-fit max-w-full items-center justify-center gap-2 ${swipe.className}`} {...swipe.handlers}>
         <div
-          className="flex min-w-0 max-w-[22rem] items-center rounded-full bg-surface p-1 shadow-[0_0_0_1px_var(--ring),0_6px_18px_rgb(0_0_0/0.12)]"
+          className="flex min-w-0 max-w-[22rem] items-center rounded-full bg-surface/90 p-1 backdrop-blur-xl shadow-[0_0_0_1px_var(--ring),0_10px_30px_rgb(0_0_0/0.45)]"
         >
           <Tabs
               className="ai-scope min-w-0"

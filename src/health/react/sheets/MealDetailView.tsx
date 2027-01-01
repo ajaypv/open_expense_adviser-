@@ -19,6 +19,7 @@ import {
   RiSubtractLine,
   RiAddLine,
   RiRestaurantLine,
+  RiTimeLine,
 } from '@remixicon/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/motion/button/base'
@@ -33,6 +34,7 @@ import { r0 } from '../../core/util'
 import * as Food from '../../data/food'
 import { newPhotoId, savePhoto } from '../../data/foodPhotos'
 import { photoToJpeg } from '../../data/gemini'
+import { evaluateMealTiming } from '../../data/mealTiming'
 import { useBackClose } from '../../../ui/backStack'
 import { usePhoto } from '../usePhoto'
 
@@ -94,6 +96,8 @@ export function MealDetailView({
 
   const score = mealHealthScore({ ...entry, kcal: scaled.kcal, protein: scaled.protein })
   const scoreColor = score >= 7 ? 'var(--health-recovery, #2E947F)' : score >= 5 ? 'var(--h-nutrition, #E07A2E)' : 'var(--danger, #EF4444)'
+  const timing = evaluateMealTiming(entry.at)
+  const timingColor = timing.status === 'optimal' ? 'var(--health-recovery, #2E947F)' : 'var(--h-nutrition, #E07A2E)'
 
   const pickPhoto = async (input: HTMLInputElement) => {
     const file = input.files?.[0]
@@ -346,6 +350,46 @@ export function MealDetailView({
                   className="hatched-progress h-2.5 rounded-md [&>[data-slot=progress-indicator]]:rounded-md [&>[data-slot=progress-indicator]]:bg-current"
                   style={{ color: scoreColor }}
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Meal timing & physiological effect */}
+          <Card
+            className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5"
+            style={
+              timing.status !== 'optimal'
+                ? { borderColor: `color-mix(in srgb, ${timingColor} 40%, transparent)` }
+                : undefined
+            }
+          >
+            <CardContent className="flex items-start gap-3 px-4">
+              <span
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-background-secondary-default"
+                style={{ color: timingColor }}
+              >
+                <RiTimeLine className="size-5" />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-body-2-semibold text-text-primary">
+                    Eaten {timing.timeLabel}
+                  </span>
+                  <Badge
+                    variant="secondary"
+                    className="text-[10.5px] font-bold"
+                    style={{
+                      color: timingColor,
+                      backgroundColor: `color-mix(in srgb, ${timingColor} 14%, transparent)`,
+                    }}
+                  >
+                    {timing.statusLabel} · Ideal {timing.window.rangeLabel}
+                  </Badge>
+                </div>
+                <p className="text-caption-2-regular leading-relaxed text-text-secondary">
+                  {timing.explanation}
+                </p>
               </div>
             </CardContent>
           </Card>

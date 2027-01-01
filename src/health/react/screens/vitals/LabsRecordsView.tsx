@@ -6,6 +6,7 @@
  * 4. Full-width bottom action button to jump straight into the 13-marker CBC report
  */
 import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   RiAddLine,
@@ -19,7 +20,8 @@ import {
   RiFilePdf2Line,
   RiFileTextLine,
   RiFlaskLine,
-  RiHeartPulseLine,
+  RiLockLine,
+  RiShieldCheckLine,
   RiSparklingLine,
   RiTimeLine,
   RiUploadCloud2Line,
@@ -37,6 +39,7 @@ import { saveCbcReport } from '../../../data/cbcParser'
 import { parseLabPdfFile } from '../../../data/labPdfParser'
 import type { AppData } from '../../../data/health'
 import { vitals } from '../../../data/vitals'
+import { useHealthUi } from '../../HealthUi'
 import { CbcReportView } from './CbcReportView'
 import { RangeSlider } from './RangeSlider'
 
@@ -83,6 +86,25 @@ function parseLabDate(raw?: string): Date | null {
   const d = new Date(raw.replace(/\//g, ' '))
   return Number.isNaN(d.getTime()) ? null : d
 }
+
+function fmtDisplayDate(raw?: string): string {
+  if (!raw) return ''
+  return raw.replace(/\//g, ' ')
+}
+
+/** 3-tier clinical severity so mild elevations stay Amber consistently across every screen. */
+function markerSeverity(m: LabMarker): 'optimal' | 'borderline' | 'critical' {
+  if (m.status === 'optimal') return 'optimal'
+  const span = Math.max(0.1, m.hi - m.lo)
+  const dev = m.value > m.hi ? m.value - m.hi : m.value < m.lo ? m.lo - m.value : 0
+  return dev / span > 0.8 ? 'critical' : 'borderline'
+}
+
+const SEV_COLOR = {
+  optimal: '#10B981',
+  borderline: '#F59E0B',
+  critical: '#F43F5E',
+} as const
 
 const monthYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
 
@@ -305,6 +327,7 @@ export function LabsRecordsView({
   addOpen: boolean
   onAddClose: () => void
 }) {
+  const { setTab } = useHealthUi()
   const reduce = useReducedMotion() ?? false
   const [panels, setPanels] = useState<LabPanel[]>(loadPanels)
   const [vault, setVault] = useState<VaultRecord[]>(loadVault)
@@ -575,7 +598,10 @@ export function LabsRecordsView({
             <div className="relative size-20 shrink-0">
               <DonutChart segments={ringSegments}>
                 <DonutChartPlot>
-                  <span className="tabular-nums text-body-semibold font-bold text-text-primary">{pct}%</span>
+                  <div className="flex flex-col items-center leading-none">
+                    <span className="tabular-nums text-body-2-semibold font-bold text-text-primary">{pct}%</span>
+                    <span className="mt-0.5 text-[8.5px] font-bold uppercase tracking-wider text-text-secondary">Tracked</span>
+                  </div>
                 </DonutChartPlot>
               </DonutChart>
             </div>
@@ -586,19 +612,17 @@ export function LabsRecordsView({
       {/* 2. 2x2 Bento Grid of Key Biomarkers (Live Vitals rhythm — crisp & scannable!) */}
       <section aria-label="Key lab biomarkers" className="grid grid-cols-2 gap-3">
         {spotlightMarkers.map(({ panelId, code, marker }) => {
-          const isOptimal = marker.status === 'optimal'
-          const isOut = marker.status === 'high' || marker.status === 'low'
-          const tone = isOptimal ? 'good' : isOut ? 'bad' : 'warn'
-          const accent = isOptimal
-            ? 'var(--health-recovery, #2E947F)'
-            : isOut
-              ? 'var(--danger, #EF4444)'
-              : 'var(--h-nutrition, #E07A2E)'
+          const sev = markerSeverity(marker)
+          const isOptimal = sev === 'optimal'
+          const tone = sev === 'optimal' ? 'good' : sev === 'critical' ? 'bad' : 'warn'
+          const accent = SEV_COLOR[sev]
           const badgeText = isOptimal
             ? `within ${marker.lo}–${marker.hi}`
             : marker.status === 'low'
               ? `below ${marker.lo}–${marker.hi}`
               : `above ${marker.lo}–${marker.hi}`
+          const hist = marker.history
+          const prevDelta = hist && hist.length >= 2 ? hist[hist.length - 1] - hist[hist.length - 2] : null
 
           return (
             <Card
@@ -629,11 +653,16 @@ export function LabsRecordsView({
                     </span>
                     <span className="text-[9.5px] font-bold text-text-secondary">{code}</span>
                   </div>
-                  <div className="mt-2.5 flex items-baseline gap-1">
+                  <div className="mt-2.5 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
                     <span className="tabular-nums text-[28px] font-bold leading-none text-text-primary">
                       {marker.value}
                     </span>
                     <span className="text-[12px] font-medium text-text-secondary">{marker.unit}</span>
+                    {prevDelta !== null && prevDelta !== 0 && (
+                      <span className="tabular-nums ml-0.5 text-[10.5px] font-semibold text-text-secondary">
+                        {prevDelta > 0 ? '↑' : '↓'}{Math.abs(Math.round(prevDelta * 10) / 10)}
+                      </span>
+                    )}
                   </div>
                   <div className="mt-2.5 w-full">
                     <RangeSlider value={marker.value} lo={marker.lo} hi={marker.hi} tone={tone} />
@@ -656,46 +685,73 @@ export function LabsRecordsView({
         })}
       </section>
 
-      {/* Subtle Wearable + Lab Cross-Link */}
+      {/* Actionable Wearable + Lab Cross-Link */}
       {ferritin && rhr && (
-        <div
-          className="flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5"
-          style={{
-            borderColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 28%, transparent)',
-            backgroundColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 6%, transparent)',
-          }}
-        >
-          <RiSparklingLine aria-hidden="true" className="size-4 shrink-0" style={{ color: 'var(--h-nutrition, #E07A2E)' }} />
-          <p className="text-[11.5px] leading-snug text-text-primary">
-            Low Ferritin ({ferritin.value} {ferritin.unit}) may correlate with resting HR ({Math.round(rhr.value)} bpm).
-          </p>
-        </div>
-      )}
-
-      {/* 3. Single Clean Switcher: Panels | Vault */}
-      <div className="flex items-center justify-between pt-0.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-secondary">
-          {mode === 'panel' ? `All panels (${panels.length})` : `Medical vault (${vault.length})`}
-        </span>
         <button
           type="button"
           onClick={() => {
             haptics.select()
-            setMode((m) => (m === 'panel' ? 'vault' : 'panel'))
+            setTab('ai')
           }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-bold text-text-primary transition active:scale-95"
+          className="flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start transition active:scale-[0.99]"
+          style={{
+            borderColor: 'color-mix(in srgb, #F59E0B 30%, transparent)',
+            backgroundColor: 'color-mix(in srgb, #F59E0B 7%, transparent)',
+          }}
         >
-          {mode === 'panel' ? (
-            <>
-              <RiFileTextLine aria-hidden="true" className="size-3.5 text-text-secondary" />
-              Vault
-            </>
-          ) : (
-            <>
-              <RiFlaskLine aria-hidden="true" className="size-3.5 text-text-secondary" />
-              Panels
-            </>
-          )}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <RiSparklingLine aria-hidden="true" className="size-4 shrink-0" style={{ color: '#F59E0B' }} />
+            <p className="text-[11.5px] leading-snug text-text-primary">
+              Low Ferritin ({ferritin.value} {ferritin.unit}) may affect resting HR ({Math.round(rhr.value)} bpm
+              {rhr.range ? ` vs ${Math.round(rhr.range.lo)}–${Math.round(rhr.range.hi)} baseline` : ''}).
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-bold" style={{ color: '#F59E0B' }}>
+            Ask
+            <RiArrowRightSLine aria-hidden="true" className="size-3.5" />
+          </span>
+        </button>
+      )}
+
+      {/* 3. Segmented Switcher: Panels (N) | PDF Vault (N) */}
+      <div
+        role="tablist"
+        aria-label="Labs view mode"
+        className="grid grid-cols-2 gap-1 rounded-2xl border border-line/70 bg-surface/85 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'panel'}
+          onClick={() => {
+            haptics.select()
+            setMode('panel')
+          }}
+          className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[11.5px] font-bold transition ${
+            mode === 'panel'
+              ? 'border border-line bg-ink/12 text-text-primary shadow-sm'
+              : 'text-text-secondary'
+          }`}
+        >
+          <RiFlaskLine aria-hidden="true" className="size-3.5" />
+          Panels ({panels.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'vault'}
+          onClick={() => {
+            haptics.select()
+            setMode('vault')
+          }}
+          className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[11.5px] font-bold transition ${
+            mode === 'vault'
+              ? 'border border-line bg-ink/12 text-text-primary shadow-sm'
+              : 'text-text-secondary'
+          }`}
+        >
+          <RiFileTextLine aria-hidden="true" className="size-3.5" />
+          PDF Vault ({vault.length})
         </button>
       </div>
 
@@ -746,13 +802,13 @@ export function LabsRecordsView({
             }
 
             const issueCount = p.markers.filter((m) => m.status !== 'optimal').length
-            const hasOut = p.markers.some((m) => m.status === 'high' || m.status === 'low')
+            const hasCritical = p.markers.some((m) => markerSeverity(m) === 'critical')
             const isOpen = !!expanded[p.id]
-            const toneColor = hasOut
-              ? 'var(--danger, #EF4444)'
+            const toneColor = hasCritical
+              ? SEV_COLOR.critical
               : issueCount > 0
-                ? 'var(--h-nutrition, #E07A2E)'
-                : 'var(--health-recovery, #2E947F)'
+                ? SEV_COLOR.borderline
+                : SEV_COLOR.optimal
 
             return (
               <Card key={p.id} className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3">
@@ -769,7 +825,8 @@ export function LabsRecordsView({
                         <div className="flex min-w-0 flex-col leading-tight">
                           <span className="truncate text-body-2-semibold font-bold text-text-primary">{p.name}</span>
                           <span className="mt-0.5 text-[11px] text-text-secondary">
-                            {p.date} · {p.markers.length - issueCount}/{p.markers.length} optimal
+                            {fmtDisplayDate(p.date)} · {p.markers.length - issueCount}/{p.markers.length} optimal
+                            {p.id === 'cbc' ? ' (key)' : ''}
                           </span>
                         </div>
                       </div>
@@ -780,7 +837,7 @@ export function LabsRecordsView({
                           style={{ color: toneColor, backgroundColor: `color-mix(in srgb, ${toneColor} 13%, transparent)` }}
                         >
                           {issueCount > 0 ? <RiErrorWarningLine aria-hidden="true" className="size-3" /> : <RiCheckLine aria-hidden="true" className="size-3" />}
-                          {issueCount > 0 ? `${issueCount} flag` : 'Optimal'}
+                          {issueCount > 0 ? `${issueCount} ${issueCount === 1 ? 'flag' : 'flags'}` : 'Optimal'}
                         </Badge>
                         <RiArrowDownSLine aria-hidden="true" className={`size-4 text-text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                       </div>
@@ -788,6 +845,11 @@ export function LabsRecordsView({
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <div className="mt-3 flex flex-col gap-2.5 border-t border-line/50 px-3.5 pt-3">
+                      {p.id === 'cbc' && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                          Key markers ({p.markers.length} of 13 shown)
+                        </span>
+                      )}
                       {p.markers.map((m) => (
                         <MarkerRow key={m.id} marker={m} />
                       ))}
@@ -820,7 +882,7 @@ export function LabsRecordsView({
                     <CardContent className="flex flex-col gap-2 px-4">
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary" className="text-[10px] font-bold">{r.date}</Badge>
+                          <Badge variant="secondary" className="text-[10px] font-bold">{fmtDisplayDate(r.date)}</Badge>
                           <Badge variant="secondary" className="text-[10px] font-semibold">{r.kind}</Badge>
                         </div>
                         <span className="text-body-2-semibold font-bold text-text-primary">{r.title}</span>
@@ -837,15 +899,33 @@ export function LabsRecordsView({
                           {r.summary.map((s) => <li key={s}>• {s}</li>)}
                         </ul>
                       </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => (r.id === 'v0' ? setCbcOpen(true) : toast(`Opening ${r.title}`))}
-                        className="h-8 w-fit rounded-xl border border-line text-[11px]"
-                      >
-                        <RiFilePdf2Line data-icon="inline-start" aria-hidden="true" />
-                        {r.id === 'v0' ? 'Open structured CBC' : 'View original PDF'}
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            if (r.id === 'v0') setCbcOpen(true)
+                            else {
+                              setMode('panel')
+                              const targetPanel = r.id === 'v1' ? 'lft' : r.id === 'v2' ? 'lipid' : 'cbc'
+                              setExpanded((prev) => ({ ...prev, [targetPanel]: true }))
+                            }
+                          }}
+                          className="h-8 flex-1 justify-center rounded-xl border border-line text-[11px] font-bold"
+                        >
+                          <RiFlaskLine data-icon="inline-start" aria-hidden="true" />
+                          Open structured results
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          aria-label={`View original PDF for ${r.title}`}
+                          onClick={() => toast(`Opening ${r.title} PDF`)}
+                          className="size-8 shrink-0 rounded-xl border border-line text-text-secondary"
+                        >
+                          <RiFilePdf2Line aria-hidden="true" className="size-4" />
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 ))}
@@ -855,138 +935,180 @@ export function LabsRecordsView({
         </div>
       )}
 
-      {/* 4. Full-width bottom action button (matching Live's bottom report button) */}
-      <Button
-        variant="secondary"
-        onClick={() => {
-          haptics.tap()
-          setCbcOpen(true)
-        }}
-        className="health-reference-card h-13 w-full justify-between rounded-2xl border border-border-button-default px-4 text-xs font-bold uppercase tracking-[0.12em] text-text-primary"
-      >
-        <span className="inline-flex items-center gap-2.5">
-          <RiFlaskLine aria-hidden="true" className="size-4.5" style={{ color: 'var(--health-strain, #2168C1)' }} />
-          Full CBC report (13 markers)
-        </span>
-        <RiArrowRightSLine aria-hidden="true" className="size-4 text-text-secondary" />
-      </Button>
-
       <AnimatePresence>
         {cbcOpen && <CbcReportView data={data} onClose={() => setCbcOpen(false)} />}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {addOpen && (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Add lab or record"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50"
-            onClick={() => { setAddMode('menu'); onAddClose() }}
-          >
-            <motion.div
-              initial={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
-              animate={reduce ? { opacity: 1 } : { y: 0, opacity: 1 }}
-              exit={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={(e) => e.stopPropagation()}
-              className="health-overview ai-scope w-full max-w-xl rounded-t-[28px] border-t border-line bg-bg px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-2xl"
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-body-semibold font-bold text-text-primary">
-                  {addMode === 'manual' ? 'Log single marker' : addMode === 'plan' ? 'Plan future tests' : 'Add lab or record'}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Close"
-                  onClick={() => { setAddMode('menu'); onAddClose() }}
-                  className="flex size-9 items-center justify-center rounded-full bg-background-secondary-default text-text-primary"
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {addOpen && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Add lab or record"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 backdrop-blur-[4px]"
+                onClick={() => { setAddMode('menu'); onAddClose() }}
+              >
+                <motion.div
+                  initial={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
+                  animate={reduce ? { opacity: 1 } : { y: 0, opacity: 1 }}
+                  exit={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="health-overview ai-scope w-full max-w-xl rounded-t-[28px] border-t border-line bg-bg px-5 pt-2.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-2xl"
                 >
-                  <RiCloseLine aria-hidden="true" className="size-5" />
-                </button>
-              </div>
-              <input
-                ref={pdfInputRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr-only"
-                onChange={(e) => void handleCbcPdf(e.currentTarget.files?.[0])}
-              />
-              {addMode === 'menu' && (
-                <div className="flex flex-col gap-2.5">
-                  <Button
-                    variant="secondary"
-                    disabled={parsingPdf}
-                    onClick={() => pdfInputRef.current?.click()}
-                    className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start"
-                  >
-                    <RiUploadCloud2Line aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--health-recovery, #2E947F)' }} />
-                    <div className="flex flex-col leading-tight">
-                      <span className="text-body-2-semibold font-bold text-text-primary">
-                        {parsingPdf ? 'Extracting CBC locally…' : 'Upload Lab PDF (Local Auto-Parser)'}
-                      </span>
-                      <span className="mt-0.5 text-[11px] text-text-secondary">Runs 100% offline · extracts CBC markers, units &amp; ranges</span>
-                    </div>
-                  </Button>
-                  <Button variant="secondary" onClick={() => setAddMode('manual')} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
-                    <RiAddLine aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--health-strain, #2168C1)' }} />
-                    <div className="flex flex-col leading-tight">
-                      <span className="text-body-2-semibold font-bold text-text-primary">Log single marker manually</span>
-                      <span className="mt-0.5 text-[11px] text-text-secondary">SGPT, HbA1c, TSH, Hemoglobin, Ferritin</span>
-                    </div>
-                  </Button>
-                  <Button variant="secondary" onClick={() => setAddMode('plan')} className="h-auto justify-start gap-3 rounded-2xl p-3.5 text-start">
-                    <RiHeartPulseLine aria-hidden="true" className="size-5 shrink-0" style={{ color: 'var(--h-nutrition, #E07A2E)' }} />
-                    <div className="flex flex-col leading-tight">
-                      <span className="text-body-2-semibold font-bold text-text-primary">Plan future tests checklist</span>
-                      <span className="mt-0.5 text-[11px] text-text-secondary">Tick doctor-ordered tests for your Left/Due ring</span>
-                    </div>
-                  </Button>
-                </div>
-              )}
-              {addMode === 'manual' && (
-                <form onSubmit={submitManual} className="flex flex-col gap-3">
-                  <Input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Marker name (e.g. TSH, Ferritin)" required />
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Input type="number" step="any" value={manualVal} onChange={(e) => setManualVal(e.target.value)} placeholder="Value" required />
-                    <Input value={manualUnit} onChange={(e) => setManualUnit(e.target.value)} placeholder="Unit" />
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="button" variant="secondary" className="flex-1 rounded-xl" onClick={() => setAddMode('menu')}>Back</Button>
-                    <Button type="submit" variant="primary" className="flex-1 rounded-xl">Save marker</Button>
-                  </div>
-                </form>
-              )}
-              {addMode === 'plan' && (
-                <div className="flex flex-col gap-2">
-                  {panels.filter((p) => p.status !== 'completed').map((p) => (
-                    <button key={p.id} type="button" onClick={() => togglePlanTest(p.id)} className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-start">
-                      <span className="text-body-2-semibold font-semibold text-text-primary">{p.name}</span>
-                      <Badge variant="secondary" className="text-[10px] font-bold">{p.status === 'scheduled' ? 'Planned ✓' : 'Tap to plan'}</Badge>
+                  <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/25" />
+                  <div className="mb-3.5 flex items-center justify-between">
+                    <span className="text-body-semibold font-bold text-text-primary">
+                      {addMode === 'manual' ? 'Log single marker' : addMode === 'plan' ? 'Plan upcoming lab tests' : 'Add lab or record'}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Close"
+                      onClick={() => { setAddMode('menu'); onAddClose() }}
+                      className="flex size-9 items-center justify-center rounded-full bg-background-secondary-default text-text-primary"
+                    >
+                      <RiCloseLine aria-hidden="true" className="size-5" />
                     </button>
-                  ))}
-                  <Button variant="primary" className="mt-2 rounded-xl" onClick={() => { setAddMode('menu'); onAddClose() }}>Done</Button>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
+                  </div>
+                  <input
+                    ref={pdfInputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="sr-only"
+                    onChange={(e) => void handleCbcPdf(e.currentTarget.files?.[0])}
+                  />
+                  {addMode === 'menu' && (
+                    <div className="flex flex-col gap-2.5">
+                      <button
+                        type="button"
+                        disabled={parsingPdf}
+                        onClick={() => pdfInputRef.current?.click()}
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-start transition active:scale-[0.99] disabled:opacity-60"
+                        style={{
+                          borderColor: 'color-mix(in srgb, #10B981 35%, transparent)',
+                          backgroundColor: 'color-mix(in srgb, #10B981 7%, transparent)',
+                        }}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#10B981' }}
+                          >
+                            <RiShieldCheckLine aria-hidden="true" className="size-5" />
+                          </span>
+                          <div className="flex min-w-0 flex-col leading-tight">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-body-2-semibold font-bold text-text-primary">
+                                {parsingPdf ? 'Extracting markers…' : 'Import Lab PDF'}
+                              </span>
+                              <span
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold"
+                                style={{ backgroundColor: 'rgba(16, 185, 129, 0.16)', color: '#10B981' }}
+                              >
+                                <RiLockLine aria-hidden="true" className="size-2.5" />
+                                Offline
+                              </span>
+                            </div>
+                            <span className="mt-0.5 text-[11px] text-text-secondary">
+                              Processed 100% on-device · Auto-extracts markers, units &amp; ranges
+                            </span>
+                          </div>
+                        </div>
+                        <RiArrowRightSLine aria-hidden="true" className="size-4.5 shrink-0 text-text-secondary opacity-70" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setAddMode('manual')}
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface/65 p-3.5 text-start transition active:scale-[0.99]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: 'rgba(59, 130, 246, 0.14)', color: '#3B82F6' }}
+                          >
+                            <RiAddLine aria-hidden="true" className="size-5" />
+                          </span>
+                          <div className="flex min-w-0 flex-col leading-tight">
+                            <span className="truncate text-body-2-semibold font-bold text-text-primary">
+                              Log single marker manually
+                            </span>
+                            <span className="mt-0.5 text-[11px] text-text-secondary">
+                              SGPT, HbA1c, TSH, Hemoglobin, Ferritin
+                            </span>
+                          </div>
+                        </div>
+                        <RiArrowRightSLine aria-hidden="true" className="size-4.5 shrink-0 text-text-secondary opacity-70" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setAddMode('plan')}
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface/65 p-3.5 text-start transition active:scale-[0.99]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: 'rgba(245, 158, 11, 0.14)', color: '#F59E0B' }}
+                          >
+                            <RiCalendarCheckLine aria-hidden="true" className="size-5" />
+                          </span>
+                          <div className="flex min-w-0 flex-col leading-tight">
+                            <span className="truncate text-body-2-semibold font-bold text-text-primary">
+                              Plan upcoming lab tests
+                            </span>
+                            <span className="mt-0.5 text-[11px] text-text-secondary">
+                              Track doctor-ordered panels &amp; retest reminders
+                            </span>
+                          </div>
+                        </div>
+                        <RiArrowRightSLine aria-hidden="true" className="size-4.5 shrink-0 text-text-secondary opacity-70" />
+                      </button>
+                    </div>
+                  )}
+                  {addMode === 'manual' && (
+                    <form onSubmit={submitManual} className="flex flex-col gap-3">
+                      <Input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Marker name (e.g. TSH, Ferritin)" required />
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <Input type="number" step="any" value={manualVal} onChange={(e) => setManualVal(e.target.value)} placeholder="Value" required />
+                        <Input value={manualUnit} onChange={(e) => setManualUnit(e.target.value)} placeholder="Unit" />
+                      </div>
+                      <div className="flex gap-2">
+                        <Button type="button" variant="secondary" className="flex-1 rounded-xl" onClick={() => setAddMode('menu')}>Back</Button>
+                        <Button type="submit" variant="primary" className="flex-1 rounded-xl">Save marker</Button>
+                      </div>
+                    </form>
+                  )}
+                  {addMode === 'plan' && (
+                    <div className="flex flex-col gap-2">
+                      {panels.filter((p) => p.status !== 'completed').map((p) => (
+                        <button key={p.id} type="button" onClick={() => togglePlanTest(p.id)} className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-start">
+                          <span className="text-body-2-semibold font-semibold text-text-primary">{p.name}</span>
+                          <Badge variant="secondary" className="text-[10px] font-bold">{p.status === 'scheduled' ? 'Planned ✓' : 'Tap to plan'}</Badge>
+                        </button>
+                      ))}
+                      <Button variant="primary" className="mt-2 rounded-xl" onClick={() => { setAddMode('menu'); onAddClose() }}>Done</Button>
+                    </div>
+                  )}
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   )
 }
 
 function MarkerRow({ marker }: { marker: LabMarker }) {
-  const tone = marker.status === 'optimal' ? 'good' : marker.status === 'borderline' ? 'warn' : 'bad'
-  const valColor =
-    tone === 'good'
-      ? 'var(--health-recovery, #2E947F)'
-      : tone === 'warn'
-        ? 'var(--h-nutrition, #E07A2E)'
-        : 'var(--danger, #EF4444)'
+  const sev = markerSeverity(marker)
+  const tone = sev === 'optimal' ? 'good' : sev === 'critical' ? 'bad' : 'warn'
+  const valColor = SEV_COLOR[sev]
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-[12px]">

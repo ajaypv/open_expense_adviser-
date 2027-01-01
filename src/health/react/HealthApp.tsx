@@ -125,8 +125,8 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
     <div className="health-root mode-root font-gsans relative mx-auto flex h-dvh w-full max-w-xl flex-col md:max-w-2xl" style={{ viewTransitionName: 'tab' }}>
       <main
         ref={main}
-        className={cx('relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-[env(safe-area-inset-top)] ps-[max(1.25rem,env(safe-area-inset-left))] pe-[max(1.25rem,env(safe-area-inset-right))]',
-          tab === 'ai' && typing ? 'pb-2' : home || tab === 'ai' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]')}
+        className={cx('relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-[env(safe-area-inset-top)] ps-[max(1.25rem,env(safe-area-inset-left))] pe-[max(1.25rem,env(safe-area-inset-right))]',
+          tab === 'ai' && typing ? 'pb-2' : home || tab === 'ai' ? 'pb-[calc(6.75rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]')}
       >
         <HealthSky />
         <header className="pt-3">

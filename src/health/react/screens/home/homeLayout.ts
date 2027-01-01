@@ -5,16 +5,21 @@
 import { useSyncExternalStore } from 'react'
 
 // Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
-export type HomeKey = 'rings' | 'pager' | 'tonightSleep' | 'quick' | 'stress' | 'strainRecovery' | 'weight' | 'sleepPerf' | 'week' | 'vitality' | 'body'
+export type HomeKey = 'rings' | 'monitors' | 'pager' | 'todayMeals' | 'tonightSleep' | 'quick' | 'stress' | 'strainRecovery' | 'weight' | 'bodyComp' | 'liveVitals' | 'labsSummary' | 'sleepPerf' | 'week' | 'vitality' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
-  { key: 'rings', label: 'Today', sub: 'Daily scores and vitals' },
-  { key: 'pager', label: 'Food and water', sub: 'Nutrition, meals and hydration' },
+  { key: 'rings', label: 'Today', sub: 'Sleep, recovery and strain scores' },
+  { key: 'monitors', label: 'Monitors', sub: 'Health monitor, stress, steps and heart rate' },
+  { key: 'pager', label: 'Food and water', sub: 'Nutrition, macros and hydration' },
+  { key: 'todayMeals', label: "Today's meals", sub: 'Logged meals with slot filters' },
   { key: 'tonightSleep', label: "Tonight's sleep", sub: 'Recommended bedtime and wake target' },
   { key: 'quick', label: 'My day', sub: 'Sleep, workouts and walk tracker' },
   { key: 'stress', label: 'Stress & movement', sub: 'Hourly stress curve, zone bars and steps' },
   { key: 'strainRecovery', label: 'Strain & recovery', sub: '7-day dual trend chart' },
   { key: 'weight', label: 'Weight', sub: 'Latest weight, trend and quick log' },
+  { key: 'bodyComp', label: 'Body composition', sub: 'Fat, visceral, muscle and water snapshot' },
+  { key: 'liveVitals', label: 'Live vitals', sub: 'HR, RHR, HRV and SpO₂ snapshot' },
+  { key: 'labsSummary', label: 'Labs', sub: 'Checkup panel ring and flagged markers' },
   { key: 'sleepPerf', label: 'Sleep performance', sub: '7-day sleep bars and average' },
   { key: 'week', label: 'Weekly trends', sub: 'Steps, heart and breathing' },
   { key: 'vitality', label: 'Score & body age', sub: 'Estimates and fitness tests' },
@@ -29,12 +34,15 @@ export interface HomeLayout {
 }
 
 const ALL = HOME_PARTS.map((p) => p.key)
+const DEFAULT_HIDDEN: HomeKey[] = ['monitors', 'todayMeals', 'week', 'strainRecovery', 'stress', 'vitality']
 const isKey = (k: unknown): k is HomeKey => ALL.includes(k as HomeKey)
 
 /** Preserve saved positions, inserting new sections after their default predecessor. */
 export function readLayout(): HomeLayout {
   try {
-    const o = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY) ?? 'null') as Partial<HomeLayout> | null
+    const raw = localStorage.getItem(HOME_LAYOUT_KEY)
+    if (!raw) return { order: [...ALL], hidden: [...DEFAULT_HIDDEN] }
+    const o = JSON.parse(raw) as Partial<HomeLayout> | null
     const order = (o?.order ?? []).filter(isKey).filter((k, i, a) => a.indexOf(k) === i)
     for (const [i, k] of ALL.entries()) {
       if (order.includes(k)) continue
@@ -43,7 +51,7 @@ export function readLayout(): HomeLayout {
     }
     return { order, hidden: (o?.hidden ?? []).filter(isKey) }
   } catch {
-    return { order: [...ALL], hidden: [] }
+    return { order: [...ALL], hidden: [...DEFAULT_HIDDEN] }
   }
 }
 
@@ -71,7 +79,7 @@ export function saveLayout(l: HomeLayout) {
   for (const fn of listeners) fn()
 }
 
-export const resetLayout = () => saveLayout({ order: [...ALL], hidden: [] })
+export const resetLayout = () => saveLayout({ order: [...ALL], hidden: [...DEFAULT_HIDDEN] })
 
 const subscribe = (fn: () => void) => {
   listeners.add(fn)

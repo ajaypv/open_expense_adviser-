@@ -12,16 +12,20 @@ import { currentWalking, statsFor, stepGoal } from '../../data/walking'
 import { celebrate } from '../body/celebrate'
 import { useHealth } from '../HealthProvider'
 import { HealthNotice, HomeSkeleton } from '../Notices'
-import { FoodAndWater } from './home/FoodAndWater'
+import { FoodAndWater, TodayMealsCard } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
 import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
+import { BodyCompCard } from './home/BodyCompCard'
+import { LabsSummaryCard } from './home/LabsSummaryCard'
+import { LiveVitalsCard } from './home/LiveVitalsCard'
 import { WeightCard } from './home/WeightCard'
 import { VitalityCard } from './home/VitalityCard'
 import { NextUp } from './home/NextUp'
 import { TodayCard } from './home/TodayCard'
 import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
+import { OverviewSnapshot } from './home/OverviewSnapshot'
 import { OverviewWeek } from './home/OverviewWeek'
 import { SleepPerformanceCard } from './home/SleepPerformanceCard'
 import { StrainRecoveryCard } from './home/StrainRecoveryCard'
@@ -132,6 +136,7 @@ export default function HomeScreen() {
   const run = walk ? statsFor(walk.days, stepGoal()).streak : 0
   const shown: Record<HomeKey, ReactNode> = {
     rings: isToday ? <TodayCard data={data} onOpen={setDeep} /> : null,
+    monitors: isToday ? <div className="mb-3"><OverviewSnapshot data={data} /></div> : null,
     // The day's own cards (what is left of it, the quick things to log) only make sense for today.
     week: isToday ? <DetailRow title="Weekly trends" icon={RiBarChartLine}><OverviewWeek data={data} /></DetailRow> : null,
     quick: isToday ? <OverviewQuick data={data} /> : null,
@@ -140,8 +145,12 @@ export default function HomeScreen() {
     sleepPerf: isToday ? <SleepPerformanceCard data={data} /> : null,
     vitality: isToday ? <DetailRow title="Score & body age" icon={RiHeartPulseLine}><VitalityCard data={data} /></DetailRow> : null,
     pager: <FoodAndWater day={day} isToday={isToday} />,
+    todayMeals: <TodayMealsCard day={day} isToday={isToday} />,
     tonightSleep: isToday ? <TonightSleepCard data={data} /> : null,
     weight: <WeightCard data={data} day={day} />,
+    bodyComp: isToday ? <BodyCompCard data={data} /> : null,
+    liveVitals: isToday ? <LiveVitalsCard data={data} /> : null,
+    labsSummary: isToday ? <LabsSummaryCard /> : null,
     body: null,
   }
   const order = homeOrder(layout)

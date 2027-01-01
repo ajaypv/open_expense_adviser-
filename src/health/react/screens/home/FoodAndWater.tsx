@@ -74,8 +74,6 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
   const [, redraw] = useReducer((n: number) => n + 1, 0)
   const [error, setError] = useState('')
   const [showRemaining, setShowRemaining] = useState(false)
-  const [mealFilter, setMealFilter] = useState<MealSlot>('All')
-  const [mealsOpen, setMealsOpen] = useState(true)
 
   const meals = isToday ? inRange(startOfDay(day).getTime()) : mealsOf(day)
   const total = totalsOf(meals)
@@ -84,8 +82,6 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
   const ml = waterOn(day)
   const kcalLeft = Math.max(0, Math.round(goal - total.kcal))
   const over = total.kcal > goal
-
-  const filteredMeals = mealFilter === 'All' ? meals : meals.filter((m) => slotOf(m) === mealFilter)
 
   const change = (by: number) => {
     const expected = Math.max(0, waterOn(day) + by)
@@ -101,14 +97,14 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
   }
 
   const macros = [
-    { label: 'Protein', eaten: total.protein, target: targets.protein, color: 'var(--health-sleep)' },
-    { label: 'Carbs', eaten: total.carbs, target: targets.carbs, color: 'var(--health-strain)' },
-    { label: 'Fats', eaten: total.fat, target: targets.fat, color: 'var(--h-nutrition)' },
+    { label: 'Protein', eaten: total.protein, target: targets.protein, color: '#F43F5E' },
+    { label: 'Carbs', eaten: total.carbs, target: targets.carbs, color: '#3B82F6' },
+    { label: 'Fats', eaten: total.fat, target: targets.fat, color: '#F59E0B' },
   ]
 
   const donutSegments = [
-    { id: 'eaten', name: 'Consumed', value: Math.max(0, total.kcal), color: over ? 'var(--danger)' : 'var(--h-nutrition)' },
-    { id: 'left', name: 'Remaining', value: kcalLeft, color: 'var(--background-secondary-default, rgba(148,163,184,0.22))' },
+    { id: 'eaten', name: 'Consumed', value: Math.max(0, total.kcal), color: over ? 'var(--danger, #EF4444)' : 'var(--ink, #F8FAFC)' },
+    { id: 'left', name: 'Remaining', value: kcalLeft, color: 'rgba(148,163,184,0.22)' },
   ]
 
   return (
@@ -116,30 +112,42 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
       {/* NUTRITION & FUEL */}
       <Card aria-label="Food and water" className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
         <CardHeader className="gap-1 px-4 pb-3">
-          <CardTitle className="text-xs font-bold uppercase tracking-widest text-text-primary">
-            Nutrition &amp; fuel
-          </CardTitle>
-          <CardAction className="flex items-center gap-1.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowRemaining((v) => !v)}
-              className="h-7 rounded-full px-2.5 text-[11px]"
-            >
-              {showRemaining ? 'Remaining' : 'Consumed'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
+          <div className="flex flex-col">
+            <button
+              type="button"
               aria-label="Meals: open food log"
               aria-haspopup="dialog"
-              aria-description={`${meals.length} meals, ${r0(total.kcal)} of ${r0(goal)} kcal`}
               onClick={() => openSheet('food', { dietBalance: true })}
-              className="h-7 gap-0.5 px-1.5 text-[11px] text-text-secondary"
+              className="inline-flex items-center gap-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
-              Details
-              <RiArrowRightSLine data-icon="inline-end" aria-hidden="true" className="rtl:rotate-180" />
-            </Button>
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-text-primary">
+                Nutrition &amp; fuel
+              </CardTitle>
+              <RiArrowRightSLine aria-hidden="true" className="size-4 text-text-secondary rtl:rotate-180" />
+            </button>
+            <span className="tabular-nums mt-0.5 text-[11px] text-text-secondary">
+              {goal > 0 ? `${Math.min(100, Math.round((total.kcal / goal) * 100))}% of daily goal` : 'Daily energy'}
+            </span>
+          </div>
+          <CardAction>
+            <div role="group" aria-label="Show eaten or left" className="inline-flex rounded-full border border-line/60 bg-background-secondary-default p-0.5">
+              <button
+                type="button"
+                aria-pressed={!showRemaining}
+                onClick={() => setShowRemaining(false)}
+                className={`rounded-full px-3 py-1 text-[10.5px] font-bold transition ${!showRemaining ? 'border border-line bg-surface text-text-primary shadow-sm' : 'text-text-secondary'}`}
+              >
+                Eaten
+              </button>
+              <button
+                type="button"
+                aria-pressed={showRemaining}
+                onClick={() => setShowRemaining(true)}
+                className={`rounded-full px-3 py-1 text-[10.5px] font-bold transition ${showRemaining ? 'border border-line bg-surface text-text-primary shadow-sm' : 'text-text-secondary'}`}
+              >
+                Left
+              </button>
+            </div>
           </CardAction>
         </CardHeader>
 
@@ -147,60 +155,135 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
           <div className="flex items-center gap-4">
             {/* Calorie ring */}
             <div className="flex shrink-0 flex-col items-center">
-              <div className="relative size-24">
+              <div className="relative size-26">
                 <DonutChart segments={donutSegments} formatValue={(v) => `${r0(v)} kcal`}>
                   <DonutChartPlot>
                     <div className="flex flex-col items-center justify-center text-center leading-none">
-                      <span className="tabular-nums text-body-semibold font-bold text-text-primary">
+                      <span className="tabular-nums text-title-3-semibold font-bold text-text-primary">
                         {over ? r0(total.kcal - goal) : r0(showRemaining ? kcalLeft : total.kcal)}
                       </span>
-                      <span className="mt-1 text-[9px] font-bold uppercase tracking-wider text-text-secondary">
-                        {over ? 'over' : showRemaining ? 'kcal left' : 'kcal'}
+                      <span className="mt-1 text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">
+                        {over ? 'over' : showRemaining ? 'left' : 'eaten'}
                       </span>
                     </div>
                   </DonutChartPlot>
                 </DonutChart>
               </div>
-              <span className="tabular-nums mt-1.5 text-caption-2-regular text-text-secondary">
-                {r0(total.kcal)} / {r0(goal)} kcal
+              <span className="tabular-nums mt-1.5 text-[11px] font-medium text-text-secondary">
+                Goal {r0(goal)} kcal
               </span>
             </div>
 
-            {/* Macro progress bars */}
-            <button
-              type="button"
-              onClick={() => setShowRemaining((v) => !v)}
-              className="flex min-w-0 flex-1 flex-col gap-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-              aria-label="Toggle consumed or remaining macros"
-            >
+            {/* Clean macro progress rows */}
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
               {macros.map((m) => {
                 const pct = m.target > 0 ? Math.min(100, Math.round((m.eaten / m.target) * 100)) : 0
                 const shownVal = showRemaining ? Math.max(0, m.target - m.eaten) : m.eaten
                 return (
                   <div key={m.label} className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-bold uppercase tracking-wider text-text-primary">{m.label}</span>
-                      <span className="tabular-nums text-text-secondary">
-                        <strong className="text-text-primary">{r0(shownVal)}</strong>
-                        {showRemaining ? 'g left' : ` / ${r0(m.target)}g`}
+                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+                        <i aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: m.color }} />
+                        {m.label}
+                      </span>
+                      <span className="tabular-nums text-[11px] text-text-secondary">
+                        <strong className="text-text-primary">{r0(shownVal)}g</strong>
+                        {showRemaining ? ' left' : ` / ${r0(m.target)}g · ${pct}%`}
                       </span>
                     </div>
                     <Progress
                       value={pct}
                       aria-label={`${m.label}: ${pct}%`}
-                      className="h-1.5 bg-background-secondary-default [&>[data-slot=progress-indicator]]:bg-current"
+                      className="h-2 rounded-full bg-ink/15 [&>[data-slot=progress-indicator]]:rounded-full [&>[data-slot=progress-indicator]]:bg-current"
                       style={{ color: m.color }}
                     />
                   </div>
                 )
               })}
-            </button>
+            </div>
           </div>
           {over && (
             <p className="text-caption-1-regular text-text-secondary">
               {r0(total.kcal - goal)} kcal over goal
             </p>
           )}
+
+          <Separator />
+
+          {/* Hydration strip moved into Nutrition & Fuel */}
+          <section aria-label="Water" className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                aria-label="Water log"
+                aria-description={`${r0(ml)} of ${r0(WATER_GOAL)} ml`}
+                aria-haspopup="dialog"
+                onClick={() => openSheet('water', { day: day.getTime() })}
+                className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-2.5 rounded-xl px-0 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              >
+                <Badge
+                  className="tabular-nums h-8 min-w-18 shrink-0 justify-center rounded-lg px-2 text-xs font-bold transition-colors"
+                  style={
+                    ml > 0
+                      ? { backgroundColor: 'var(--h-water)', color: '#fff' }
+                      : {
+                          backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                          color: '#38BDF8',
+                          boxShadow: 'inset 0 0 0 1px rgba(56, 189, 248, 0.25)',
+                        }
+                  }
+                >
+                  <RiDropLine data-icon="inline-start" aria-hidden="true" />
+                  {(ml / 1000).toFixed(1)} L
+                </Badge>
+                <div className="flex min-w-0 flex-col leading-tight">
+                  <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-text-primary">
+                    Hydration
+                    <RiArrowRightSLine aria-hidden="true" className="size-3.5 text-text-secondary rtl:rotate-180" />
+                  </span>
+                  <span aria-live="polite" className="tabular-nums text-caption-2-regular text-text-secondary">
+                    {r0(ml)} / {r0(WATER_GOAL)} ml{ml >= WATER_GOAL ? ' · Goal reached' : ''}
+                  </span>
+                </div>
+              </Button>
+              {ml > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${WATER_STEP} ml of water`}
+                  onClick={() => change(-WATER_STEP)}
+                  className="size-8 shrink-0 rounded-full text-text-secondary"
+                >
+                  <RiSubtractLine aria-hidden="true" />
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={`Add ${WATER_STEP} ml of water`}
+                onClick={() => change(WATER_STEP)}
+                className="min-h-10 shrink-0 rounded-full px-3 text-[11px] font-semibold"
+              >
+                +{WATER_STEP}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label="Add 500 ml of water"
+                onClick={() => change(500)}
+                className="min-h-10 shrink-0 rounded-full px-3 text-[11px] font-semibold"
+              >
+                +500
+              </Button>
+            </div>
+            <Progress
+              value={Math.min(100, Math.round((ml / WATER_GOAL) * 100))}
+              aria-label={`Water, ${r0(ml)} of ${r0(WATER_GOAL)} ml`}
+              className="h-2 rounded-full bg-ink/15 [&>[data-slot=progress-indicator]]:rounded-full [&>[data-slot=progress-indicator]]:bg-current"
+              style={{ color: 'var(--h-water)' }}
+            />
+            {error && <p role="alert" className="text-caption-1-regular text-text-error-primary">{error}</p>}
+          </section>
         </CardContent>
 
         {isToday && (
@@ -225,140 +308,90 @@ export function FoodAndWater({ day, isToday }: { day: Date; isToday: boolean }) 
           </CardFooter>
         )}
       </Card>
-
-      {/* TODAY'S MEALS (collapsible) + Hydration */}
-      <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-3">
-        <Collapsible open={mealsOpen} onOpenChange={setMealsOpen}>
-          <CollapsibleTrigger asChild>
-            <Button
-              variant="ghost"
-              className="flex h-auto min-h-10 w-full items-center justify-between gap-2 rounded-2xl px-4 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-widest text-text-primary">
-                  Today&apos;s meals
-                </span>
-                <Badge variant="secondary" className="tabular-nums">
-                  {r0(total.kcal)} kcal
-                </Badge>
-              </div>
-              <RiArrowDownSLine
-                aria-hidden="true"
-                className={`size-4 text-text-secondary transition-transform ${mealsOpen ? 'rotate-180' : ''}`}
-              />
-            </Button>
-          </CollapsibleTrigger>
-
-          <CollapsibleContent className="px-4 pt-2">
-            {/* Slot filter chips */}
-            <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {SLOTS.map((slot) => (
-                <Button
-                  key={slot}
-                  variant={mealFilter === slot ? 'secondary' : 'ghost'}
-                  size="sm"
-                  onClick={() => setMealFilter(slot)}
-                  className="h-7 shrink-0 rounded-full px-3 text-[11px]"
-                >
-                  {slot}
-                </Button>
-              ))}
-            </div>
-
-            {/* Meal rows */}
-            <div className="flex flex-col gap-2">
-              {filteredMeals.length > 0 ? (
-                filteredMeals.map((m) => (
-                  <Button
-                    key={m.id}
-                    variant="ghost"
-                    onClick={() => openSheet('meal', { id: m.id })}
-                    className="h-auto min-h-13 w-full justify-between gap-3 rounded-2xl bg-background-secondary-default px-2.5 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <MealThumb photo={m.photo} kcal={m.kcal} name={m.name} />
-                      <div className="flex min-w-0 flex-col leading-tight">
-                        <span className="truncate text-xs font-bold text-text-primary">{m.name}</span>
-                        <span className="truncate text-caption-2-regular text-text-secondary">
-                          {m.photo ? `${r0(m.kcal)} kcal · ` : ''}{r0(m.protein)}g P · {r0(m.carbs)}g C · {r0(m.fat)}g F
-                        </span>
-                      </div>
-                    </div>
-                    <span className="tabular-nums shrink-0 text-caption-2-regular text-text-secondary">
-                      {time(new Date(m.at).toISOString())}
-                    </span>
-                  </Button>
-                ))
-              ) : (
-                <p className="rounded-xl bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-secondary">
-                  {meals.length ? `No ${mealFilter.toLowerCase()} logged.` : 'No meals logged yet.'}
-                </p>
-              )}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-
-        <Separator className="my-3" />
-
-        {/* Compact Water / Hydration strip */}
-        <section aria-label="Water" className="flex flex-col gap-2 px-4">
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              aria-label="Water log"
-              aria-description={`${r0(ml)} of ${r0(WATER_GOAL)} ml`}
-              aria-haspopup="dialog"
-              onClick={() => openSheet('water', { day: day.getTime() })}
-              className="h-auto min-h-11 min-w-0 flex-1 justify-start gap-2.5 rounded-xl px-0 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-            >
-              <Badge
-                className="tabular-nums h-8 min-w-18 shrink-0 justify-center rounded-lg px-2 text-xs font-bold text-white"
-                style={{ backgroundColor: 'var(--h-water)' }}
-              >
-                <RiDropLine data-icon="inline-start" aria-hidden="true" />
-                {(ml / 1000).toFixed(1)} L
-              </Badge>
-              <div className="flex min-w-0 flex-col leading-tight">
-                <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-text-primary">
-                  Hydration
-                  <RiArrowRightSLine aria-hidden="true" className="size-3.5 text-text-secondary rtl:rotate-180" />
-                </span>
-                <span aria-live="polite" className="tabular-nums text-caption-2-regular text-text-secondary">
-                  {r0(ml)} / {r0(WATER_GOAL)} ml{ml >= WATER_GOAL ? ' · Goal reached' : ''}
-                </span>
-              </div>
-            </Button>
-            {ml > 0 && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove ${WATER_STEP} ml of water`}
-                onClick={() => change(-WATER_STEP)}
-                className="size-9 shrink-0 rounded-full text-text-secondary"
-              >
-                <RiSubtractLine aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-label={`Add ${WATER_STEP} ml of water`}
-              onClick={() => change(WATER_STEP)}
-              className="h-9 shrink-0 rounded-full px-3"
-            >
-              <RiAddLine data-icon="inline-start" aria-hidden="true" />
-              {WATER_STEP} ml
-            </Button>
-          </div>
-          <Progress
-            value={Math.min(100, Math.round((ml / WATER_GOAL) * 100))}
-            aria-label={`Water, ${r0(ml)} of ${r0(WATER_GOAL)} ml`}
-            className="h-1.5 bg-background-secondary-default [&>[data-slot=progress-indicator]]:bg-current"
-            style={{ color: 'var(--h-water)' }}
-          />
-          {error && <p role="alert" className="text-caption-1-regular text-text-error-primary">{error}</p>}
-        </section>
-      </Card>
     </div>
+  )
+}
+
+/** Separate collapsible Today's meals card (hidden by default on Home; re-enable in Customise Home). */
+export function TodayMealsCard({ day, isToday }: { day: Date; isToday: boolean }) {
+  useVersion()
+  const { openSheet } = useHealthUi()
+  const [mealFilter, setMealFilter] = useState<MealSlot>('All')
+  const [mealsOpen, setMealsOpen] = useState(true)
+
+  const meals = isToday ? inRange(startOfDay(day).getTime()) : mealsOf(day)
+  const total = totalsOf(meals)
+  const filteredMeals = mealFilter === 'All' ? meals : meals.filter((m) => slotOf(m) === mealFilter)
+
+  return (
+    <Card className="health-reference-card mb-3 gap-0 rounded-3xl border-border-button-default py-3">
+      <Collapsible open={mealsOpen} onOpenChange={setMealsOpen}>
+        <CollapsibleTrigger asChild>
+          <Button
+            variant="ghost"
+            className="flex h-auto min-h-10 w-full items-center justify-between gap-2 rounded-2xl px-4 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-widest text-text-primary">
+                Today&apos;s meals
+              </span>
+              <Badge variant="secondary" className="tabular-nums">
+                {r0(total.kcal)} kcal
+              </Badge>
+            </div>
+            <RiArrowDownSLine
+              aria-hidden="true"
+              className={`size-4 text-text-secondary transition-transform ${mealsOpen ? 'rotate-180' : ''}`}
+            />
+          </Button>
+        </CollapsibleTrigger>
+
+        <CollapsibleContent className="px-4 pt-2">
+          <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {SLOTS.map((slot) => (
+              <Button
+                key={slot}
+                variant={mealFilter === slot ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setMealFilter(slot)}
+                className="h-7 shrink-0 rounded-full px-3 text-[11px]"
+              >
+                {slot}
+              </Button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {filteredMeals.length > 0 ? (
+              filteredMeals.map((m) => (
+                <Button
+                  key={m.id}
+                  variant="ghost"
+                  onClick={() => openSheet('meal', { id: m.id })}
+                  className="h-auto min-h-13 w-full justify-between gap-3 rounded-2xl bg-background-secondary-default px-2.5 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <MealThumb photo={m.photo} kcal={m.kcal} name={m.name} />
+                    <div className="flex min-w-0 flex-col leading-tight">
+                      <span className="truncate text-xs font-bold text-text-primary">{m.name}</span>
+                      <span className="truncate text-caption-2-regular text-text-secondary">
+                        {m.photo ? `${r0(m.kcal)} kcal · ` : ''}{r0(m.protein)}g P · {r0(m.carbs)}g C · {r0(m.fat)}g F
+                      </span>
+                    </div>
+                  </div>
+                  <span className="tabular-nums shrink-0 text-caption-2-regular text-text-secondary">
+                    {time(new Date(m.at).toISOString())}
+                  </span>
+                </Button>
+              ))
+            ) : (
+              <p className="rounded-xl bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-secondary">
+                {meals.length ? `No ${mealFilter.toLowerCase()} logged.` : 'No meals logged yet.'}
+              </p>
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   )
 }

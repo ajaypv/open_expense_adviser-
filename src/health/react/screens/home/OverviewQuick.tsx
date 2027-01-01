@@ -2,7 +2,18 @@
  * My day / Today's activities card built with shadcn/ui (Card, Badge, Separator) and beUI (Button).
  * Keeps the "My day" review trigger and "Start walk" button accessible names.
  */
-import { RiArrowDownSLine, RiArrowRightSLine, RiArrowUpSLine, RiMoonLine, RiRunLine, RiWalkLine } from '@remixicon/react'
+import {
+  RiArrowDownSLine,
+  RiArrowRightSLine,
+  RiArrowUpSLine,
+  RiBikeLine,
+  RiFlashlightLine,
+  RiHeartPulseLine,
+  RiMentalHealthLine,
+  RiMoonLine,
+  RiRunLine,
+  RiWalkLine,
+} from '@remixicon/react'
 import { useState } from 'react'
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
@@ -17,12 +28,29 @@ import { WorkoutRow } from '../../kit/insights'
 import { HSheet } from '../../ui'
 import { stepsOn } from './homeData'
 
-const DEFAULT_VISIBLE = 6
+const DEFAULT_VISIBLE = 5
 
 function fmtDurationBadge(minutes: number) {
-  const h = Math.floor(minutes / 60)
-  const m = Math.round(minutes % 60)
-  return `${h}:${String(m).padStart(2, '0')}`
+  const total = Math.max(1, Math.round(minutes))
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (h === 0) return `${m}m`
+  if (m === 0) return `${h}h`
+  return `${h}h ${m}m`
+}
+
+function workoutMeta(workoutType: string): { Icon: typeof RiRunLine; bg: string } {
+  const t = workoutType.toLowerCase()
+  if (t.includes('walk') || t.includes('hik')) return { Icon: RiWalkLine, bg: '#3B82F6' }
+  if (t.includes('cycl') || t.includes('bike') || t.includes('spin')) return { Icon: RiBikeLine, bg: '#3B82F6' }
+  if (t.includes('stretch') || t.includes('yoga') || t.includes('pilates') || t.includes('mobil') || t.includes('mind') || t.includes('breath') || t.includes('medit')) {
+    return { Icon: RiMentalHealthLine, bg: '#7C3AED' }
+  }
+  if (t.includes('strength') || t.includes('weight') || t.includes('push') || t.includes('pull') || t.includes('squat') || t.includes('gym') || t.includes('core') || t.includes('lift') || t.includes('calisthen')) {
+    return { Icon: RiFlashlightLine, bg: '#10B981' }
+  }
+  if (t.includes('run') || t.includes('jog') || t.includes('sprint')) return { Icon: RiRunLine, bg: '#3B82F6' }
+  return { Icon: RiHeartPulseLine, bg: '#0EA5E9' }
 }
 
 export function OverviewQuick({ data }: { data: AppData }) {
@@ -32,7 +60,10 @@ export function OverviewQuick({ data }: { data: AppData }) {
   const today = dayKey(data.now)
   const sleep = data.sleep.find((night) => dayKey(night.end) === today)
   const sleepScore = data.insights?.sleep?.score
-  const workouts = data.workouts.filter((workout) => dayKey(workout.startDate) === today)
+  const workouts = data.workouts
+    .filter((workout) => dayKey(workout.startDate) === today)
+    .slice()
+    .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
   const steps = stepsOn(data, data.now, data.now)
   const minutes = workouts.reduce((total, workout) => total + workout.duration / 60, 0)
   const maxWorkouts = expanded ? workouts.length : Math.max(0, DEFAULT_VISIBLE - (sleep ? 1 : 0))
@@ -78,11 +109,14 @@ export function OverviewQuick({ data }: { data: AppData }) {
           <Button
             variant="ghost"
             onClick={() => open('sleep')}
-            className="h-auto min-h-14 w-full justify-between gap-3 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+            className="h-auto min-h-14 w-full justify-between gap-2.5 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <Badge className="tabular-nums h-8 min-w-18 justify-center rounded-lg px-2 text-xs font-bold text-white" style={{ backgroundColor: 'var(--health-sleep)' }}>
-                <RiMoonLine data-icon="inline-start" aria-hidden="true" />
+              <Badge
+                className="tabular-nums h-8 min-w-19 justify-center gap-1 rounded-lg px-2 text-xs font-bold text-white"
+                style={{ backgroundColor: '#4F46E5' }}
+              >
+                <RiMoonLine data-icon="inline-start" aria-hidden="true" className="size-3.5" />
                 {fmtDurationBadge(sleep.asleepMinutes)}
               </Badge>
               <div className="flex min-w-0 flex-col leading-tight">
@@ -92,9 +126,11 @@ export function OverviewQuick({ data }: { data: AppData }) {
                 </span>
               </div>
             </div>
-            <div className="tabular-nums flex shrink-0 flex-col text-end text-caption-2-regular text-text-secondary">
-              <span>{time(sleep.start)}</span>
-              <span>{time(sleep.end)}</span>
+            <div className="flex shrink-0 items-center gap-1 text-caption-2-regular text-text-secondary">
+              <span className="tabular-nums whitespace-nowrap">
+                {time(sleep.start)} – {time(sleep.end)}
+              </span>
+              <RiArrowRightSLine aria-hidden="true" className="size-4 opacity-60 rtl:rotate-180" />
             </div>
           </Button>
         )}
@@ -103,16 +139,20 @@ export function OverviewQuick({ data }: { data: AppData }) {
           const det = data.insights?.workouts.get(session.startDate)
           const mins = session.duration / 60
           const end = new Date(new Date(session.startDate).getTime() + session.duration * 1000)
+          const { Icon, bg } = workoutMeta(session.workoutType)
           return (
             <Button
               key={`${session.startDate}-${session.workoutType}`}
               variant="ghost"
               onClick={() => open('activity')}
-              className="h-auto min-h-14 w-full justify-between gap-3 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              className="h-auto min-h-14 w-full justify-between gap-2.5 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <Badge className="tabular-nums h-8 min-w-18 justify-center rounded-lg px-2 text-xs font-bold text-white" style={{ backgroundColor: 'var(--health-strain)' }}>
-                  <RiRunLine data-icon="inline-start" aria-hidden="true" />
+                <Badge
+                  className="tabular-nums h-8 min-w-19 justify-center gap-1 rounded-lg px-2 text-xs font-bold text-white"
+                  style={{ backgroundColor: bg }}
+                >
+                  <Icon data-icon="inline-start" aria-hidden="true" className="size-3.5" />
                   {fmtDurationBadge(mins)}
                 </Badge>
                 <div className="flex min-w-0 flex-col leading-tight">
@@ -124,9 +164,11 @@ export function OverviewQuick({ data }: { data: AppData }) {
                   </span>
                 </div>
               </div>
-              <div className="tabular-nums flex shrink-0 flex-col text-end text-caption-2-regular text-text-secondary">
-                <span>{time(session.startDate)}</span>
-                <span>{time(end.toISOString())}</span>
+              <div className="flex shrink-0 items-center gap-1 text-caption-2-regular text-text-secondary">
+                <span className="tabular-nums whitespace-nowrap">
+                  {time(session.startDate)} – {time(end.toISOString())}
+                </span>
+                <RiArrowRightSLine aria-hidden="true" className="size-4 opacity-60 rtl:rotate-180" />
               </div>
             </Button>
           )
@@ -157,7 +199,7 @@ export function OverviewQuick({ data }: { data: AppData }) {
                 </>
               ) : (
                 <>
-                  Show {hiddenCount} more
+                  Show {hiddenCount} more {hiddenCount === 1 ? 'activity' : 'activities'}
                   <RiArrowDownSLine data-icon="inline-end" aria-hidden="true" />
                 </>
               )}

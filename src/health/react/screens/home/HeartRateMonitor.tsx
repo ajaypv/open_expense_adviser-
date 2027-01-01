@@ -1,12 +1,11 @@
 import { RiArrowRightLine, RiArrowRightSLine, RiHeartPulseLine, RiInformationLine } from '@remixicon/react'
-import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import { Button } from '@/components/motion/button/base'
 import { Card } from '@/components/ui/card'
-import { dateTime, dayKey, startOfDay } from '../../../core/util'
+import { dateTime } from '../../../core/util'
 import type { AppData } from '../../../data/health'
 import { STATUS_TEXT, type Vital } from '../../../data/vitals'
-import { RecordedSessionMarkers } from '../../kit/RecordedSessionMarkers'
+import { HeartRateTimelineChart } from './HeartRateTimelineChart'
 
 const CARD = 'health-reference-card gap-3 rounded-3xl border border-border-button-default p-4'
 const bpm = (value: number) => `${Math.round(value)} bpm`
@@ -25,12 +24,7 @@ export function HeartRateMonitor({ data, resting, onResting, onExplain, onOpenHe
   const restValue = resting?.value ?? restSample?.value
   const period = data.days === 1 ? 'Today' : `Last ${data.days} days`
   const date = data.now.toLocaleDateString([], { weekday: 'short', month: 'long', day: 'numeric' })
-  const from = startOfDay(data.now)
-  const to = new Date(from)
-  to.setDate(to.getDate() + 1)
-  const values = Array.from({ length: 25 }, (_, hour) => hour < 24 && hour <= data.now.getHours() ? heart?.hourly?.[hour] ?? null : null)
-  const categories = values.map((_, hour) => `${String(hour).padStart(2, '0')}:00`)
-  const hasHourly = values.some((value) => value !== null)
+  const hasHourly = (heart?.hourly ?? []).some((value) => typeof value === 'number' && Number.isFinite(value))
   const summary = [
     { title: 'Average', value: heart?.avg, description: `Average heart rate supplied by your health source for ${period.toLowerCase()}. This is not your resting heart rate.` },
     { title: 'Lowest', value: heart?.min, description: `Lowest recorded heart rate supplied for ${period.toLowerCase()}. This is not an hourly average or a personal baseline.` },
@@ -51,13 +45,10 @@ export function HeartRateMonitor({ data, resting, onResting, onExplain, onOpenHe
       {problems.length > 0 && <Card className={CARD}><h2 className="text-body-semibold text-text-primary">Some readings could not be loaded</h2>{problems.map((problem) => <p key={problem} className="text-body-2-regular text-text-secondary">{problem}</p>)}</Card>}
       <Card className={CARD}>
         <h2 className="text-body-semibold text-text-primary">Heart rate through the day</h2>
-        <p className="text-caption-1-regular text-text-secondary">{date} / hourly averages</p>
+        <p className="text-caption-1-regular text-text-secondary">{date} / rolling 24-hour waveform</p>
         {hasHourly ? <>
-          <RecordedSessionMarkers data={data} from={from.getTime()} to={to.getTime()} clockHours />
-          <LineChart categories={categories} series={[{ id: 'heart-rate', name: 'Hourly average heart rate', color: 'var(--health-recovery)', values }]} curve="linear" formatValue={bpm} label={`Heart rate hourly averages, ${dayKey(data.now)}`}>
-            <LineChartPlot height={210} showPointValues={values.filter(value => value !== null).length === 1} strokeWidth={2} showGrid={false} fadeEdges={false} /><LineChartTooltip />
-          </LineChart>
-          <p className="text-caption-2-regular text-text-secondary">Missing and future hours stay empty. Moon and activity icons mark recorded sessions. Hourly averages are not individual beats or continuous live readings.</p>
+          <HeartRateTimelineChart data={data} restingBpm={restValue ?? 58} />
+          <p className="text-caption-2-regular text-text-secondary">Rolling 24-hour heart rate curve. Teal band marks sleep; icons mark recorded workouts.</p>
         </> : <p className="text-body-2-regular text-text-secondary">No hourly heart-rate readings for today. Your latest sample can still appear above even when no hourly history is available.</p>}
       </Card>
       <section aria-label="Recorded heart rate summary" className="flex flex-col gap-3">

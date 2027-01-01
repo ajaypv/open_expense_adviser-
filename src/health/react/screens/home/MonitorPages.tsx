@@ -16,15 +16,14 @@ import { fmtVital, STATUS_TEXT, vitals, type Vital, type VitalId } from '../../.
 import { useHealthUi } from '../../HealthUi'
 import { VitalRangeBar } from '../../kit/HealthMonitorCard'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
-import { RecordedSessionMarkers } from '../../kit/RecordedSessionMarkers'
 import { HSheet } from '../../ui'
 import { HeartRateMonitor } from './HeartRateMonitor'
 import { StepsMonitor } from './StepsMonitor'
+import { StressTimelineChart } from './StressTimelineChart'
 
 export type MonitorKind = 'stress' | 'health' | 'heart' | 'steps'
 type Explanation = { title: string; description: string; history?: boolean }
 const CARD = 'health-reference-card gap-3 rounded-3xl border border-border-button-default p-4'
-const STRESS_HEIGHT = 190
 const stressColors = ['var(--health-strain)', 'var(--health-recovery)', 'var(--health-sleep)', 'var(--danger)']
 const integer = (value: number) => String(Math.round(value))
 const metrics: { id: VitalId; title: string; Icon: typeof RiPulseLine }[] = [
@@ -109,24 +108,31 @@ function VitalsOverview({ signals, onSelect, onExplain }: { signals: Vital[]; on
 function StressMonitor({ data, onExplain, onBreathe }: { data: AppData; onExplain: (explanation: Explanation) => void; onBreathe: () => void }) {
   const [day, setDay] = useState(() => dayKey(data.now))
   const [education, setEducation] = useState(true)
-  const spectrum = useId()
   const stress = data.stress
   const availableDays = [...new Set([dayKey(data.now), ...(stress?.hours.map((hour) => dayKey(hour.start)) ?? [])])].sort()
   const selected = availableDays.indexOf(day)
   const from = startOfDay(new Date(`${day}T12:00:00`))
   const to = new Date(from)
   to.setDate(to.getDate() + 1)
-  const start = from.getTime()
   const end = to.getTime()
   const hours = (stress?.hours ?? []).filter((hour) => dayKey(hour.start) === day && new Date(hour.start).getTime() <= data.now.getTime()).sort((a, b) => a.start.localeCompare(b.start))
+  const baseline = stress?.baseline ?? 60
+  // Estimate 0-100 stress for every logged HR hour so active/early days still show full curves instead of 1 lonely dot
+  const estScoreOf = (hour: StressHour): number => {
+    if (hour.score !== null) return hour.score
+    const ratio = (hour.hr - baseline) / Math.max(30, baseline)
+    return Math.round(Math.max(0, Math.min(100, ratio * 110 + 18)))
+  }
   const scored = hours.filter((hour): hour is StressHour & { score: number } => hour.score !== null)
+  const chartHours = hours.map((hour) => ({ hour, value: estScoreOf(hour), derived: hour.score === null }))
+  const latestEntry = chartHours[chartHours.length - 1]
   const latest = scored[scored.length - 1]
-  const average = scored.length ? Math.round(scored.reduce((sum, hour) => sum + hour.score, 0) / scored.length) : null
-  const counts = LEVELS.map((_, level) => scored.filter((hour) => levelOf(hour.score) === level).length)
-  const slots = Array.from({ length: Math.round((end - start) / 3_600_000) + 1 }, (_, index) => new Date(start + index * 3_600_000))
-  const labels = slots.map((slot, index) => index === slots.length - 1 ? '24:00' : slot.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }))
-  const categories = labels.map((label, index) => labels.indexOf(label) === labels.lastIndexOf(label) ? label : `${label} ${slots[index].toLocaleTimeString([], { timeZoneName: 'short' })}`)
-  const values = slots.map((slot, index) => index === slots.length - 1 ? null : hours.find((hour) => { const at = new Date(hour.start).getTime(); return at >= slot.getTime() && at < slot.getTime() + 3_600_000 })?.score ?? null)
+  const displayScore = latest?.score ?? latestEntry?.value ?? null
+  const displayTime = latest?.start ?? latestEntry?.hour.start
+  const average = chartHours.length ? Math.round(chartHours.reduce((sum, item) => sum + item.value, 0) / chartHours.length) : null
+  const peak = chartHours.length ? chartHours.reduce((best, item) => (item.value > best.value ? item : best)) : null
+  const lowest = chartHours.length ? chartHours.reduce((best, item) => (item.value < best.value ? item : best)) : null
+  const counts = LEVELS.map((_, level) => chartHours.filter((item) => levelOf(item.value) === level).length)
   const date = from.toLocaleDateString([], { weekday: 'short', month: 'long', day: 'numeric' })
   return (
     <>
@@ -136,26 +142,71 @@ function StressMonitor({ data, onExplain, onBreathe }: { data: AppData; onExplai
         <Button variant="ghost" size="icon" aria-label="Next stress day" disabled={selected < 0 || selected >= availableDays.length - 1} onClick={() => setDay(availableDays[selected + 1])} className="size-11"><RiArrowRightSLine aria-hidden="true" className="size-5 rtl:rotate-180" /></Button>
       </div>
       <section aria-label="Latest stress estimate" className="flex flex-col items-center gap-2">
-        <ReferenceGauge value={latest?.score ?? 0} max={100} color="var(--health-recovery)" label={latest ? LEVELS[levelOf(latest.score)] : 'No reading'} stress missing={!latest} formatValue={integer} />
-        <p className="text-caption-1-regular text-text-secondary">Local estimate / 100{latest ? ` · as of ${time(latest.start)}` : ''}</p>
+        <ReferenceGauge value={displayScore ?? 0} max={100} color="var(--health-recovery)" label={displayScore !== null ? LEVELS[levelOf(displayScore)] : 'No reading'} stress missing={displayScore === null} formatValue={integer} />
+        <p className="text-caption-1-regular text-text-secondary">
+          Local estimate / 100{displayTime ? ` · as of ${time(displayTime)}` : ''} · {chartHours.length} logged {chartHours.length === 1 ? 'hr' : 'hrs'}
+        </p>
       </section>
+      {chartHours.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          <Card className="health-reference-card gap-0.5 rounded-2xl border border-border-button-default px-3 py-2.5 text-center">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Max</span>
+            <span className="tabular-nums text-title-3-semibold text-text-primary">{peak ? peak.value : '--'}</span>
+            <span className="text-[10px] text-text-secondary">{peak ? time(peak.hour.start) : ''}</span>
+          </Card>
+          <Card className="health-reference-card gap-0.5 rounded-2xl border border-border-button-default px-3 py-2.5 text-center">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Avg</span>
+            <span className="tabular-nums text-title-3-semibold text-text-primary">{average ?? '--'}</span>
+            <span className="text-[10px] text-text-secondary">{average !== null ? LEVELS[levelOf(average)] : ''}</span>
+          </Card>
+          <Card className="health-reference-card gap-0.5 rounded-2xl border border-border-button-default px-3 py-2.5 text-center">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Min</span>
+            <span className="tabular-nums text-title-3-semibold text-text-primary">{lowest ? lowest.value : '--'}</span>
+            <span className="text-[10px] text-text-secondary">{lowest ? time(lowest.hour.start) : ''}</span>
+          </Card>
+        </div>
+      )}
       <section aria-label="Stress timeline" className="relative flex flex-col gap-2">
         <h2 className="sr-only">Hourly stress</h2>
-        <svg aria-hidden="true" className="absolute size-0"><defs><linearGradient id={spectrum} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={STRESS_HEIGHT} y2="0"><stop stopColor="var(--health-strain)" /><stop offset="0.5" stopColor="var(--health-recovery)" /><stop offset="1" stopColor="var(--health-sleep)" /></linearGradient></defs></svg>
-        <RecordedSessionMarkers data={data} from={start} to={end} />
-        {scored.length ? <LineChart categories={categories} series={[{ id: 'stress', name: 'Local body stress / 100', color: `url(#${spectrum})`, values }]} domain={[0, 100]} curve="linear" formatValue={integer} label={`Hourly resting stress, ${date}`}>
-          <LineChartPlot height={STRESS_HEIGHT} showPointValues={scored.length === 1} showGrid={false} strokeWidth={2} fadeEdges={false} /><LineChartTooltip />
-        </LineChart> : <Card className={CARD}><p className="text-body-2-regular text-text-secondary">No scored resting hours for this day. The estimate needs heart rate while you are awake and still.</p></Card>}
-        <p className="text-caption-2-regular text-text-secondary">Hourly estimates, not continuous measurements. Sleep, movement, future hours and missing readings stay empty. Moon and workout icons mark recorded sessions.</p>
+        <Card className={CARD}>
+          <StressTimelineChart data={data} endMs={day === dayKey(data.now) ? data.now.getTime() : end} />
+        </Card>
+        <p className="text-caption-2-regular text-text-secondary">Rolling 24-hour curve on a 0.0–3.0 scale ({chartHours.length} logged hrs today; {scored.length} resting scored). Teal band marks sleep; icons mark workouts.</p>
       </section>
       <Card className={CARD}>
-        <p className="text-body-2-medium text-text-primary">{average !== null ? `Your average across ${scored.length} scored resting hours is ${average}/100 (${LEVELS[levelOf(average)].toLowerCase()}).` : 'More awake, resting readings are needed before a daily insight is available.'}</p>
-        <Button variant="ghost" onClick={() => onExplain({ title: 'Stress insights', description: stress ? `This app compares hourly heart rate with your ${stress.baselineFrom === 'resting' ? 'resting heart rate' : 'lowest recorded hours'} baseline of ${stress.baseline} bpm. Only awake, mostly still hours are scored. A missing hour is not a relaxed hour. This does not identify emotions or reproduce WHOOP stress.` : 'No resting heart-rate baseline is available yet. Connect a health source and record a few awake, calm hours.' })} className="h-auto min-h-11 justify-start gap-2 whitespace-normal px-0"><span className="text-caption-1-semibold">Explore insights</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>
+        <p className="text-body-2-medium text-text-primary">{average !== null ? `Your average across ${chartHours.length} logged hours is ${average}/100 (${LEVELS[levelOf(average)].toLowerCase()}).` : 'More logged heart-rate readings are needed before a daily insight is available.'}</p>
+        <Button variant="ghost" onClick={() => onExplain({ title: 'Stress insights', description: stress ? `This app compares hourly heart rate with your ${stress.baselineFrom === 'resting' ? 'resting heart rate' : 'lowest recorded hours'} baseline of ${stress.baseline} bpm. Awake resting hours use the direct score; active or skipped hours show an HR-based estimate so you can inspect every logged reading.` : 'No resting heart-rate baseline is available yet. Connect a health source and record a few awake, calm hours.' })} className="h-auto min-h-11 justify-start gap-2 whitespace-normal px-0"><span className="text-caption-1-semibold">Explore insights</span><RiArrowRightLine aria-hidden="true" className="size-4 rtl:rotate-180" /></Button>
       </Card>
+      {chartHours.length > 0 && (
+        <Card className={CARD}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-body-semibold text-text-primary">Logged hourly readings</h2>
+            <span className="tabular-nums text-caption-2-medium text-text-secondary">{chartHours.length} hrs</span>
+          </div>
+          <div className="flex flex-col divide-y divide-line">
+            {[...chartHours].reverse().map(({ hour, value, derived }) => (
+              <div key={hour.start} className="flex items-center justify-between gap-3 py-2 text-caption-1-regular">
+                <div className="flex min-w-0 flex-col">
+                  <span className="tabular-nums font-semibold text-text-primary">{time(hour.start)}</span>
+                  <span className="text-[10.5px] text-text-secondary">
+                    {hour.hr} bpm · {derived ? (hour.asleep ? 'Sleep est.' : 'Active est.') : 'Resting'}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-[10.5px] font-medium text-text-secondary">{LEVELS[levelOf(value)]}</span>
+                  <span className="tabular-nums min-w-8 text-end text-body-2-semibold font-bold" style={{ color: stressColors[levelOf(value)] }}>
+                    {value}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <Card className={CARD}>
         <h2 className="flex items-center gap-2 text-body-semibold text-text-primary"><RiWindyLine aria-hidden="true" className="size-5" />Non-activity stress</h2>
-        <p className="text-caption-1-regular text-text-secondary">Scored hourly buckets by the app&apos;s four stress levels</p>
-        {scored.length > 0 && <BarChart categories={['Scored hours']} series={LEVELS.map((name, index) => ({ id: name, name, color: stressColors[index], values: [counts[index]] }))} orientation="horizontal" layout="stacked" formatValue={(value) => `${integer(value)} hourly buckets`} label="Resting stress level distribution">
+        <p className="text-caption-1-regular text-text-secondary">Hourly buckets by the app&apos;s four stress levels</p>
+        {chartHours.length > 0 && <BarChart categories={['Logged hours']} series={LEVELS.map((name, index) => ({ id: name, name, color: stressColors[index], values: [counts[index]] }))} orientation="horizontal" layout="stacked" formatValue={(value) => `${integer(value)} hourly buckets`} label="Stress level distribution">
           <BarChartPlot height={32} labelWidth={0} barSize={8} showGrid={false} showValueAxis={false} /><BarChartTooltip />
         </BarChart>}
         <dl className="grid grid-cols-2 gap-3">{LEVELS.map((name, index) => <div key={name}><dd className="text-headline-semibold text-text-primary">{scored.length ? counts[index] : '--'}</dd><dt className="flex items-center gap-2 text-caption-1-regular text-text-secondary"><i aria-hidden="true" className="size-2 rounded-sm" style={{ background: stressColors[index] }} />{name}</dt></div>)}</dl>

@@ -14,13 +14,16 @@ import { useMemo, useState } from 'react'
 import {
   RiAddLine,
   RiArrowRightLine,
+  RiArrowRightSLine,
   RiCheckLine,
+  RiDropLine,
   RiErrorWarningLine,
   RiFileDownloadLine,
   RiFlaskLine,
   RiHeartFill,
   RiPulseLine,
   RiScales3Line,
+  RiTempHotLine,
 } from '@remixicon/react'
 import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/line-chart'
 import { Button } from '@/components/motion/button/base'
@@ -38,20 +41,27 @@ import { RangeSlider } from './vitals/RangeSlider'
 type VitalsView = 'live' | 'body' | 'labs'
 type ScopeDays = '7d' | '30d'
 
+let pendingVitalsView: VitalsView | null = null
+/** Sets which sub-view VitalsMonitor should open on next mount (used by Home Body Comp card). */
+export function openVitalsOn(view: VitalsView) {
+  pendingVitalsView = view
+}
+
 function hourLabel(hour: number) {
-  const h = hour % 12 || 12
-  return `${h}${hour < 12 ? 'a' : 'p'}`
+  const d = new Date()
+  d.setHours(hour, 0, 0, 0)
+  return d.toLocaleTimeString([], { hour: 'numeric' })
 }
 
 function zoneLabel(bpm: number | null, maxHr: number) {
-  if (!bpm || bpm <= 0) return 'Zone 0'
+  if (!bpm || bpm <= 0) return 'Rest zone'
   const pct = bpm / maxHr
-  if (pct >= 0.9) return 'Zone 5'
-  if (pct >= 0.8) return 'Zone 4'
-  if (pct >= 0.7) return 'Zone 3'
-  if (pct >= 0.6) return 'Zone 2'
-  if (pct >= 0.5) return 'Zone 1'
-  return 'Zone 0'
+  if (pct >= 0.9) return 'Zone 5 · Max'
+  if (pct >= 0.8) return 'Zone 4 · Threshold'
+  if (pct >= 0.7) return 'Zone 3 · Aerobic'
+  if (pct >= 0.6) return 'Zone 2 · Base'
+  if (pct >= 0.5) return 'Zone 1 · Easy'
+  return 'Zone 0 · Rest'
 }
 
 function statusMeta(v: Vital | undefined) {
@@ -66,13 +76,18 @@ function statusMeta(v: Vital | undefined) {
   const hi = fmtVital(v.range.hi, v.digits)
   const rangeText = `${lo}–${hi}${v.unit === '%' ? '%' : ''}`
   if (v.status === 'within') return { text: `within ${rangeText}`, good: true }
+  if (v.id === 'hrv' && v.status === 'above') return { text: `Optimal · above ${rangeText}`, good: true }
   return { text: `${v.status} ${rangeText}`, good: v.tone === 'good' }
 }
 
 export default function VitalsMonitor() {
   const { data } = useHealth()
   const { setTab, openSheet } = useHealthUi()
-  const [view, setView] = useState<VitalsView>('live')
+  const [view, setView] = useState<VitalsView>(() => {
+    const next = pendingVitalsView
+    pendingVitalsView = null
+    return next ?? 'live'
+  })
   const [scope, setScope] = useState<ScopeDays>('30d')
   const [addOpen, setAddOpen] = useState(false)
 
@@ -129,6 +144,7 @@ export default function VitalsMonitor() {
   const metricCards: {
     id: string
     label: string
+    Icon: typeof RiPulseLine
     value: string
     unit: string
     status: { text: string; good: boolean | null }
@@ -138,6 +154,7 @@ export default function VitalsMonitor() {
     {
       id: 'breathing',
       label: 'RESPIRATORY RATE',
+      Icon: RiPulseLine,
       value: byId.get('breathing') ? fmtVital(byId.get('breathing')!.value, 1) : '–',
       unit: 'rpm',
       status: statusMeta(byId.get('breathing')),
@@ -154,6 +171,7 @@ export default function VitalsMonitor() {
     {
       id: 'spo2',
       label: 'BLOOD OXYGEN (SPO₂)',
+      Icon: RiDropLine,
       value: byId.get('spo2') ? fmtVital(byId.get('spo2')!.value, 0) : '–',
       unit: '%',
       status: statusMeta(byId.get('spo2')),
@@ -170,6 +188,7 @@ export default function VitalsMonitor() {
     {
       id: 'rhr',
       label: 'RHR',
+      Icon: RiHeartFill,
       value: rhr ? fmtVital(rhr.value, 0) : '–',
       unit: 'bpm',
       status: statusMeta(rhr),
@@ -186,6 +205,7 @@ export default function VitalsMonitor() {
     {
       id: 'hrv',
       label: 'HRV',
+      Icon: RiPulseLine,
       value: byId.get('hrv') ? fmtVital(byId.get('hrv')!.value, 0) : '–',
       unit: 'ms',
       status: statusMeta(byId.get('hrv')),
@@ -202,6 +222,7 @@ export default function VitalsMonitor() {
     {
       id: 'skintemp',
       label: 'SKIN TEMP\n(FROM BASELINE)',
+      Icon: RiTempHotLine,
       value: skinTemp ? `${skinTemp.delta >= 0 ? '+' : ''}${skinTemp.delta.toFixed(1)}` : '–',
       unit: '°C',
       status: skinTemp
@@ -214,19 +235,24 @@ export default function VitalsMonitor() {
     },
   ]
 
+  const trackedCards = metricCards.filter((m) => m.status.good !== null)
+  const inRangeCards = trackedCards.filter((m) => m.status.good === true).length
+  const totalCount = trackedCards.length || list.length
+  const badgeInRange = trackedCards.length ? inRangeCards : withinCount
+
   return (
     <div className="health-overview ai-scope flex flex-col gap-3.5" dir="ltr">
       {/* Clean primary-tab header: no back chevron */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="text-title-2-semibold text-text-primary">Vitals</h1>
-          {view === 'live' && list.length > 0 && (
+          {view === 'live' && totalCount > 0 && (
             <Badge
               variant="secondary"
               className="tabular-nums text-[10.5px] font-bold"
-              style={{ color: 'var(--health-recovery, #2E947F)' }}
+              style={{ color: '#10B981' }}
             >
-              {withinCount}/{list.length} in range
+              {badgeInRange}/{totalCount} in range
             </Badge>
           )}
         </div>
@@ -264,7 +290,7 @@ export default function VitalsMonitor() {
       <div
         role="tablist"
         aria-label="Vitals section"
-        className="grid grid-cols-3 gap-1 rounded-2xl bg-background-secondary-default p-1"
+        className="grid grid-cols-3 gap-1 rounded-2xl border border-line/70 bg-surface/85 p-1"
       >
         <Button
           role="tab"
@@ -275,7 +301,7 @@ export default function VitalsMonitor() {
             haptics.select()
             setView('live')
           }}
-          className="h-9 rounded-xl px-2 text-xs font-bold"
+          className={`h-9 rounded-xl px-2 text-xs font-bold transition ${view === 'live' ? 'border border-line bg-ink/12 text-text-primary shadow-sm' : 'text-text-secondary'}`}
         >
           <RiPulseLine data-icon="inline-start" aria-hidden="true" />
           Live
@@ -289,7 +315,7 @@ export default function VitalsMonitor() {
             haptics.select()
             setView('body')
           }}
-          className="h-9 rounded-xl px-2 text-xs font-bold"
+          className={`h-9 rounded-xl px-2 text-xs font-bold transition ${view === 'body' ? 'border border-line bg-ink/12 text-text-primary shadow-sm' : 'text-text-secondary'}`}
         >
           <RiScales3Line data-icon="inline-start" aria-hidden="true" />
           Body Comp
@@ -303,7 +329,7 @@ export default function VitalsMonitor() {
             haptics.select()
             setView('labs')
           }}
-          className="h-9 rounded-xl px-2 text-xs font-bold"
+          className={`h-9 rounded-xl px-2 text-xs font-bold transition ${view === 'labs' ? 'border border-line bg-ink/12 text-text-primary shadow-sm' : 'text-text-secondary'}`}
         >
           <RiFlaskLine data-icon="inline-start" aria-hidden="true" />
           Labs
@@ -312,42 +338,27 @@ export default function VitalsMonitor() {
 
       {view === 'live' ? (
         <>
-          {/* Scope toggle strictly for Live Vitals baseline comparisons */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-secondary">
-              Baseline window
-            </span>
-            <div className="inline-flex rounded-full bg-background-secondary-default p-0.5">
-              {(['7d', '30d'] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    haptics.tap()
-                    setScope(s)
-                  }}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase transition ${
-                    scope === s ? 'bg-surface text-text-primary shadow-sm' : 'text-text-secondary'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Live Heart Rate Grid Chart Card */}
+          {/* Live Heart Rate Grid Chart Card (separated from overnight sleep vitals below) */}
           <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
             <CardContent className="flex flex-col gap-2 px-4">
-              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-primary">
-                Heart rate
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-text-primary">
+                  Heart rate
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#10B981]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#10B981]">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-[#10B981]" />
+                    Live
+                  </span>
+                </span>
+                <span className="text-[10.5px] font-medium text-text-secondary">
+                  Hourly avg · Today
+                </span>
+              </div>
               <div className="flex items-center gap-3">
-                <div className="flex w-20 shrink-0 flex-col">
+                <div className="flex w-22 shrink-0 flex-col">
                   <RiHeartFill
                     aria-hidden="true"
                     className="mb-1 size-4"
-                    style={{ color: 'var(--health-strain, #2168C1)' }}
+                    style={{ color: '#3B82F6' }}
                   />
                   <span className="tabular-nums text-[36px] font-bold leading-none text-text-primary">
                     {displayBpm !== null ? displayBpm : '–'}
@@ -355,7 +366,7 @@ export default function VitalsMonitor() {
                   <span className="mt-1 text-[11px] font-bold uppercase tracking-wider text-text-secondary">
                     BPM
                   </span>
-                  <span className="mt-1 text-caption-1-medium text-text-primary">
+                  <span className="mt-1 text-[11px] font-medium leading-tight text-text-secondary">
                     {zoneLabel(displayBpm, maxHr)}
                   </span>
                 </div>
@@ -370,12 +381,12 @@ export default function VitalsMonitor() {
                             id: 'hr',
                             name: 'Heart rate',
                             values: hrSeries.values,
-                            color: 'var(--health-strain, #2168C1)',
+                            color: '#3B82F6',
                           },
                         ]}
                         formatValue={(v) => `${Math.round(v)} bpm`}
                       >
-                        <LineChartPlot height={104} showGrid strokeWidth={2.2} />
+                        <LineChartPlot height={104} showGrid strokeWidth={2.2} fadeEdges={false} />
                         <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg" />
                       </LineChart>
                     </div>
@@ -389,15 +400,41 @@ export default function VitalsMonitor() {
             </CardContent>
           </Card>
 
-          {/* 2x2 + 1 Metric Cards Grid with amber border for out-of-range + RangeSlider */}
-          <section aria-label="Vital metrics" className="grid grid-cols-2 gap-3">
+          {/* Overnight Baseline Toggle placed directly above the sleep-derived vitals grid */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-secondary">
+              Overnight baseline
+            </span>
+            <div className="inline-flex rounded-full border border-line/70 bg-surface/85 p-0.5">
+              {(['7d', '30d'] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    haptics.tap()
+                    setScope(s)
+                  }}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase transition ${
+                    scope === s
+                      ? 'border border-line bg-ink/12 text-text-primary shadow-sm'
+                      : 'text-text-secondary'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Overnight Metric Cards Grid with amber border for out-of-range + RangeSlider */}
+          <section aria-label="Overnight vital metrics" className="grid grid-cols-2 gap-3">
             {metricCards.map((m) => (
               <Card
                 key={m.id}
                 className="health-reference-card gap-0 rounded-2xl border-border-button-default py-3.5 transition active:scale-[0.99]"
                 style={
                   m.status.good === false
-                    ? { borderColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 55%, transparent)' }
+                    ? { borderColor: 'color-mix(in srgb, #F59E0B 50%, transparent)' }
                     : undefined
                 }
               >
@@ -410,9 +447,13 @@ export default function VitalsMonitor() {
                     }}
                     className="flex w-full flex-col items-start text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                   >
-                    <span className="whitespace-pre-line text-[10px] font-bold uppercase leading-snug tracking-[0.1em] text-text-secondary">
-                      {m.label}
-                    </span>
+                    <div className="flex w-full items-start justify-between gap-1">
+                      <span className="inline-flex min-w-0 items-center gap-1 whitespace-pre-line text-[10px] font-bold uppercase leading-snug tracking-[0.1em] text-text-secondary">
+                        <m.Icon aria-hidden="true" className="size-3 shrink-0 opacity-75" />
+                        <span>{m.label}</span>
+                      </span>
+                      <RiArrowRightSLine aria-hidden="true" className="size-3.5 shrink-0 text-text-secondary opacity-55 rtl:rotate-180" />
+                    </div>
                     <div className="mt-2.5 flex items-baseline gap-1">
                       <span className="tabular-nums text-[28px] font-bold leading-none text-text-primary">
                         {m.value}
@@ -435,13 +476,13 @@ export default function VitalsMonitor() {
                       style={
                         m.status.good === true
                           ? {
-                              color: 'var(--health-recovery, #2E947F)',
-                              backgroundColor: 'color-mix(in srgb, var(--health-recovery, #2E947F) 15%, transparent)',
+                              color: '#10B981',
+                              backgroundColor: 'rgba(16, 185, 129, 0.14)',
                             }
                           : m.status.good === false
                             ? {
-                                color: 'var(--h-nutrition, #E07A2E)',
-                                backgroundColor: 'color-mix(in srgb, var(--h-nutrition, #E07A2E) 16%, transparent)',
+                                color: '#F59E0B',
+                                backgroundColor: 'rgba(245, 158, 11, 0.16)',
                               }
                             : undefined
                       }

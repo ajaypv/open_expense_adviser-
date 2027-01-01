@@ -7,7 +7,6 @@ import { STRAIN_WORDS, recoveryWords, recoveryZone } from '../../../data/perform
 import { stepGoal } from '../../../data/walking'
 import { recoveryScoreColor, sleepScoreColor, strainScoreColor } from '../../kit/tones'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
-import { OverviewSnapshot } from './OverviewSnapshot'
 import type { DeepKind } from './DeepDive'
 
 export interface Reading {
@@ -44,11 +43,11 @@ export function readingsOf(d: AppData): Reading[] {
   return [sleep, recovery, activity]
 }
 
-/** The dials sit directly on the page above the four standalone monitor cards. */
+/** The dials sit directly on the page. */
 export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: DeepKind) => void }) {
   const readings = readingsOf(d)
   return (
-    <section aria-label="Today" className="mb-3 flex flex-col gap-4">
+    <section aria-label="Today" className="mb-3">
       <div className="grid grid-cols-3 gap-1">
         {readings.map((r) => {
           const title = r.kind === 'sleep' ? 'Sleep' : r.kind === 'recovery' ? 'Recovery' : d.insights?.strain ? 'Strain' : 'Activity'
@@ -71,12 +70,13 @@ export function TodayCard({ data: d, onOpen }: { data: AppData; onOpen: (k: Deep
                 <ReferenceGauge value={r.pct * max} max={max} color={r.color} label={title} compact replay={false} missing={r.value === '–'} formatValue={format} />
               </span>
               <span aria-hidden="true" className="text-body-2-semibold">{title}</span>
-              <span aria-hidden="true" className="text-caption-2-regular text-text-secondary text-pretty">{r.kind === 'activity' && d.insights?.strain ? STRAIN_WORDS[d.insights.strain.zone] : r.sub}</span>
+              <span aria-hidden="true" className="text-caption-2-regular text-text-secondary text-pretty">
+                {r.kind === 'activity' && d.insights?.strain ? `${STRAIN_WORDS[d.insights.strain.zone]} (0–21)` : r.sub}
+              </span>
             </Button>
           )
         })}
       </div>
-      <OverviewSnapshot data={d} />
     </section>
   )
 }
