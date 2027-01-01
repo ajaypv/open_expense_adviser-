@@ -168,7 +168,7 @@ function ConnectShell({ onReady }: { onReady?: () => void }) {
       )}
       <main
         ref={main}
-        className={`relative z-[2] flex-1 pt-[env(safe-area-inset-top)] overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${onMap ? 'pointer-events-none' : ''}`}
+        className={`relative z-[2] flex-1 pt-[max(0.75rem,env(safe-area-inset-top))] overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${onMap ? 'pointer-events-none' : ''}`}
       >
         {/* The weather widget's moving clouds. They are part of the page, so they scroll away with it, and a sky that has scrolled out of sight stops
             drawing. It is drawn at a little over half resolution and 24 frames a second, which a soft sky does not miss, and not at all on the Map tab, where

@@ -7,6 +7,7 @@ import { haptics } from '../../health/core/haptics'
 import { sounds } from '../../health/core/sounds'
 import { dayLabel, INTERESTS, PEOPLE, PLANS, personById, type InterestId } from '../data'
 import { PeopleField } from '../PeopleField'
+import { SquadBearStage } from '../SquadBearStage'
 const RoutesBoard = lazy(() => import('../RoutesBoard').then((m) => ({ default: m.RoutesBoard })))
 import { useConnect } from '../store'
 import { Block, InterestTag, PersonAvatar } from '../ui'
@@ -45,6 +46,8 @@ export default function Nearby() {
           ))}
         </TabsList>
       </Tabs>
+
+      <SquadBearStage friends={ranked} onOpenPerson={(id) => openSheet('person', id)} />
 
       <PeopleField people={people} />
 

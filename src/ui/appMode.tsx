@@ -2,12 +2,12 @@ import { createContext, startTransition, useCallback, useContext, useEffect, use
 import { DEMO } from '../health/core/util'
 
 /**
- * The app does four jobs: Money (the expense tracker), Health (Health Connect, sleep, heart, food), Connect (finding people nearby to walk,
- * run, practise yoga or go to the gym with) and Style (the swipe-to-dress outfit mixer). One is shown at a time, in this order, which is also
- * the order of the switch at the top.
+ * The app does five jobs: Money (the expense tracker), Health (Health Connect, sleep, heart, food), Connect (finding people nearby to walk,
+ * run, practise yoga or go to the gym with), Walk (live illustrated neighborhood map, friends, leaderboard, chats & badges) and Style
+ * (the swipe-to-dress outfit mixer). One is shown at a time, in this order, which is also the order of the switch at the top.
  */
-export type AppMode = 'money' | 'health' | 'connect' | 'dress'
-export const MODES: AppMode[] = ['money', 'health', 'connect', 'dress']
+export type AppMode = 'money' | 'health' | 'connect' | 'walk' | 'dress'
+export const MODES: AppMode[] = ['money', 'health', 'connect', 'walk', 'dress']
 
 const KEY = 'app.mode'
 const PARTS_KEY = 'app.parts'
@@ -59,7 +59,7 @@ function saved(): AppMode {
   if (DEMO) return 'health'
   try {
     const v = localStorage.getItem(KEY)
-    return v === 'health' || v === 'connect' || v === 'dress' ? v : 'money'
+    return v === 'health' || v === 'connect' || v === 'walk' || v === 'dress' ? v : 'money'
   } catch {
     return 'money'
   }

@@ -1,4 +1,4 @@
-import { HeartPulse, Shirt, Users, Wallet } from 'lucide-react'
+import { Footprints, HeartPulse, Shirt, Users, Wallet } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
@@ -25,18 +25,21 @@ export function ModeSwitch() {
         setMode(next)
       }}
     >
-      <TabsList aria-label="Money, Health, Connect or Style" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
-        {on.includes('money') && <TabsTrigger value="money" aria-label="Money" title="Money" className="min-h-10 px-3">
-          <Wallet size={17} aria-hidden="true" />
+      <TabsList aria-label="Money, Health, Connect, Walk or Style" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
+        {on.includes('money') && <TabsTrigger value="money" aria-label="Money" title="Money" className="min-h-10 px-2.5">
+          <Wallet size={16} aria-hidden="true" />
         </TabsTrigger>}
-        {on.includes('health') && <TabsTrigger value="health" aria-label="Health" title="Health" className="min-h-10 px-3">
-          <HeartPulse size={17} aria-hidden="true" />
+        {on.includes('health') && <TabsTrigger value="health" aria-label="Health" title="Health" className="min-h-10 px-2.5">
+          <HeartPulse size={16} aria-hidden="true" />
         </TabsTrigger>}
-        {on.includes('connect') && <TabsTrigger value="connect" aria-label="Connect" title="Connect" className="min-h-10 px-3">
-          <Users size={17} aria-hidden="true" />
+        {on.includes('connect') && <TabsTrigger value="connect" aria-label="Connect" title="Connect" className="min-h-10 px-2.5">
+          <Users size={16} aria-hidden="true" />
         </TabsTrigger>}
-        {on.includes('dress') && <TabsTrigger value="dress" aria-label="Style" title="Style" className="min-h-10 px-3">
-          <Shirt size={17} aria-hidden="true" />
+        {on.includes('walk') && <TabsTrigger value="walk" aria-label="Walk" title="Walk" className="min-h-10 px-2.5">
+          <Footprints size={16} aria-hidden="true" />
+        </TabsTrigger>}
+        {on.includes('dress') && <TabsTrigger value="dress" aria-label="Style" title="Style" className="min-h-10 px-2.5">
+          <Shirt size={16} aria-hidden="true" />
         </TabsTrigger>}
       </TabsList>
     </Tabs>

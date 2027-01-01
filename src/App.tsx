@@ -93,6 +93,8 @@ const CashFlowPage = lazy(() => import('./ui/CashFlowPage').then((m) => ({ defau
 const HealthApp = lazy(() => import('./health/react/HealthApp'))
 // Connect (people nearby to exercise with) likewise, the first time it is switched on.
 const ConnectApp = lazy(() => import('./connect/ConnectApp'))
+// Walk (illustrated neighborhood map, friends, leaderboard, chats & badges) likewise.
+const WalkApp = lazy(() => import('./connect/WalkingConnectApp'))
 // Style (swipe-to-dress wardrobe mixer) likewise.
 const DressApp = lazy(() => import('./dress/DressApp'))
 
@@ -157,6 +159,13 @@ function Gate({ onReady }: StartupProps) {
     return (
       <Suspense fallback={<ScreenSkeleton label="Connect" />}>
         <ConnectApp onReady={onReady} />
+      </Suspense>
+    )
+  }
+  if (mode === 'walk') {
+    return (
+      <Suspense fallback={<ScreenSkeleton label="Walk" />}>
+        <WalkApp onReady={onReady} />
       </Suspense>
     )
   }

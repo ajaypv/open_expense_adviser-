@@ -9,6 +9,7 @@ const PARTS: { id: AppMode; label: string; detail: string; icon: IconName }[] = 
   { id: 'money', label: 'Money', detail: 'Log spending by typing it, budgets, insights and a map of where it went. Always on.', icon: 'card' },
   { id: 'health', label: 'Health', detail: 'Steps, sleep, heart and food, read from Health Connect on this phone.', icon: 'heart' },
   { id: 'connect', label: 'Connect', detail: 'Find people nearby to walk, run or work out with, and plan it together.', icon: 'pin' },
+  { id: 'walk', label: 'Walk', detail: 'Live illustrated neighborhood map, walking friends, leaderboard, chats and badges.', icon: 'bolt' },
   { id: 'dress', label: 'Style', detail: 'Swipe to mix and match tops, bottoms and shoes from your wardrobe.', icon: 'spark' },
 ]
 
