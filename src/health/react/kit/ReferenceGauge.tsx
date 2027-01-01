@@ -20,7 +20,7 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   const shown = visible || reduce || !replay
   const fraction = Math.min(1, Math.max(0, value / max))
   const path = stress ? stressPath : ringPath
-  const duration = reduce || !replay ? 0 : GAUGE_DURATION
+  const duration = reduce || !replay ? 0 : stress ? 0.85 : GAUGE_DURATION
   const intro = wide && borderMode === 'intro'
   const strokeFraction = intro ? 1 : fraction
   const [introComplete, setIntroComplete] = useState(false)
@@ -30,7 +30,7 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
   const format = formatValue ?? ((current: number) => `${max === 21 || stress ? current.toFixed(1) : Math.round(current)}${max === 100 ? '%' : ''}`)
   const reading = (
     <span style={{ transform: 'scaleX(0.82)' }} className={cx('inline-block tabular-nums', compact ? 'text-title-2-bold' : 'text-display-1-bold')}>
-      {missing ? '--' : shown ? <AnimatedNumber value={value} duration={duration} ease="linear" startOnView={false} format={format} /> : format(0)}
+      {missing ? '--' : shown ? <AnimatedNumber value={value} duration={duration} ease={stress ? 'easeOut' : 'linear'} startOnView={false} format={format} /> : format(0)}
     </span>
   )
 
@@ -64,7 +64,7 @@ export function ReferenceGauge({ value, max = 100, color, label, compact = false
           initial={{ pathLength: reduce || !replay ? fraction : 0 }}
           animate={{ pathLength: shown ? fraction : 0 }}
           transition={{ duration, ease: 'linear' }} />}
-        {stress && !missing && <motion.g initial={false} animate={{ rotate: shown ? -90 + fraction * 180 : -90 }} style={{ transformOrigin: '100px 112px' }} transition={{ duration, ease: 'linear' }}>
+        {stress && !missing && <motion.g initial={duration ? { rotate: -90 } : false} animate={{ rotate: shown ? -90 + fraction * 180 : -90 }} style={{ transformBox: 'view-box', originX: '100px', originY: '112px' }} transition={{ duration, ease: 'easeOut' }}>
           <path d="M100 65 L100 20" stroke={`url(#${needle})`} strokeWidth="5" strokeLinecap="round" />
         </motion.g>}
       </svg>

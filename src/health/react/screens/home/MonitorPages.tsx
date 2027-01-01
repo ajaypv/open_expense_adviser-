@@ -144,7 +144,7 @@ function StressMonitor({ data, onExplain, onBreathe }: { data: AppData; onExplai
         <svg aria-hidden="true" className="absolute size-0"><defs><linearGradient id={spectrum} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={STRESS_HEIGHT} y2="0"><stop stopColor="var(--health-strain)" /><stop offset="0.5" stopColor="var(--health-recovery)" /><stop offset="1" stopColor="var(--health-sleep)" /></linearGradient></defs></svg>
         <RecordedSessionMarkers data={data} from={start} to={end} />
         {scored.length ? <LineChart categories={categories} series={[{ id: 'stress', name: 'Local body stress / 100', color: `url(#${spectrum})`, values }]} domain={[0, 100]} curve="linear" formatValue={integer} label={`Hourly resting stress, ${date}`}>
-          <LineChartPlot height={STRESS_HEIGHT} showGrid={false} strokeWidth={1.5} fadeEdges={false} /><LineChartTooltip />
+          <LineChartPlot height={STRESS_HEIGHT} showPointValues={scored.length === 1} showGrid={false} strokeWidth={2} fadeEdges={false} /><LineChartTooltip />
         </LineChart> : <Card className={CARD}><p className="text-body-2-regular text-text-secondary">No scored resting hours for this day. The estimate needs heart rate while you are awake and still.</p></Card>}
         <p className="text-caption-2-regular text-text-secondary">Hourly estimates, not continuous measurements. Sleep, movement, future hours and missing readings stay empty. Moon and workout icons mark recorded sessions.</p>
       </section>

@@ -55,7 +55,7 @@ export function HeartRateMonitor({ data, resting, onResting, onExplain, onOpenHe
         {hasHourly ? <>
           <RecordedSessionMarkers data={data} from={from.getTime()} to={to.getTime()} clockHours />
           <LineChart categories={categories} series={[{ id: 'heart-rate', name: 'Hourly average heart rate', color: 'var(--health-recovery)', values }]} curve="linear" formatValue={bpm} label={`Heart rate hourly averages, ${dayKey(data.now)}`}>
-            <LineChartPlot height={210} strokeWidth={1.5} showGrid={false} fadeEdges={false} /><LineChartTooltip />
+            <LineChartPlot height={210} showPointValues={values.filter(value => value !== null).length === 1} strokeWidth={2} showGrid={false} fadeEdges={false} /><LineChartTooltip />
           </LineChart>
           <p className="text-caption-2-regular text-text-secondary">Missing and future hours stay empty. Moon and activity icons mark recorded sessions. Hourly averages are not individual beats or continuous live readings.</p>
         </> : <p className="text-body-2-regular text-text-secondary">No hourly heart-rate readings for today. Your latest sample can still appear above even when no hourly history is available.</p>}
