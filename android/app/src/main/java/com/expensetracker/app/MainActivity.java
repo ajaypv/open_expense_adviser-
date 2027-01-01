@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FileSaverPlugin.class);
         registerPlugin(JournalPlugin.class);
         registerPlugin(ScreenTimePlugin.class);
+        registerPlugin(OnDeviceOcrPlugin.class);
         registerPlugin(VoiceRemindersPlugin.class);
         registerPlugin(BreakRemindersPlugin.class);
         registerPlugin(OvernightPlugin.class);

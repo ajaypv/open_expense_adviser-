@@ -35,6 +35,8 @@
         <!-- The graphics chip, for the model (libraries Android lists as optional). -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <!-- Google ML Kit on-device OCR model (auto-downloaded via Play Services at install). -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
 
         <service
             android:name=".WalkRecorderService"

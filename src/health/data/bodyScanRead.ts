@@ -3,9 +3,11 @@
  * example "EXCELLENT"). The AI only copies what is printed; it is told not to work anything out. The person checks the numbers before the scan
  * is saved. Sent with the person's own key, like the food photos.
  */
+import { OnDeviceOcr, onDeviceOcrSupported } from '../../native/onDeviceOcr';
 import { DEMO } from '../core/util';
 import { SCAN_FIELDS, SCAN_KEYS, cleanValues } from './bodyScan';
 import type { BodyScan, ScanKey, ScanValues } from './bodyScan';
+import { parseBodyScanOcr } from './bodyScanOcr';
 import { GeminiError, askParsed, chatKey } from './gemini';
 import type { Part } from './gemini';
 
@@ -57,8 +59,21 @@ export function parseScan(raw: string): ScanReading {
   };
 }
 
-/** Reads the screenshot (a JPEG as base64). In the demo, without a key, gives a made-up report. */
+/**
+ * Reads a smart-scale body composition screenshot (JPEG/PNG as base64).
+ * - On Android: runs 100% offline Google ML Kit Text Recognition v2 FIRST (zero network, no API key needed).
+ * - Falls back to Gemini vision only when on-device OCR finds < 3 fields and a key is configured.
+ */
 export async function readBodyScan(base64: string): Promise<ScanReading> {
+  if (onDeviceOcrSupported() && !DEMO) {
+    try {
+      const ocr = await OnDeviceOcr.recognizeBase64({ base64 });
+      const parsed = parseBodyScanOcr(ocr);
+      if (parsed && Object.keys(parsed.values).length >= 3) return parsed;
+    } catch {
+      // Fall through to Gemini fallback (if a key is set) or report error
+    }
+  }
   const key = chatKey();
   if (DEMO && !key) {
     await new Promise((r) => setTimeout(r, 900));
@@ -69,6 +84,9 @@ export async function readBodyScan(base64: string): Promise<ScanReading> {
       obesityGrade: 'Pre-obesity',
       about: { age: 38, height: '5.7', gender: 'male' },
     };
+  }
+  if (!key) {
+    throw new GeminiError('On-device OCR could not find enough body measurements. Try a clearer, straight-on screenshot.', 0);
   }
   const parts: Part[] = [{ text: PROMPT }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }];
   const r = await askParsed(key, parts, true, parseScan);

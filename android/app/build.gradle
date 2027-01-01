@@ -19,8 +19,8 @@ android {
         applicationId "com.opendots.lifebook"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 73
-        versionName "2.61"
+        versionCode 74
+        versionName "2.62"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -74,6 +74,8 @@ dependencies {
     // Overnight insights (beta): MedGemma 2 on the phone. 0.20.1 is the first version that runs it.
     implementation 'com.google.ai.edge.litertlm:litertlm-android:0.21.0'
     implementation 'com.google.android.gms:play-services-location:21.0.1'
+    // 100% offline on-device OCR via Google ML Kit Text Recognition v2 (unbundled via Play Services).
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
     kapt 'androidx.room:room-compiler:2.8.4'
     // Room's processor must read the newer Kotlin metadata that LiteRT-LM brings in.
     kapt 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0'
