@@ -21,6 +21,15 @@ interface RowItem {
   good: boolean
 }
 
+function calcDir(todayVal: number, mid: number | null, digits: number): 'up' | 'down' | null {
+  if (mid === null) return null
+  const scale = 10 ** digits
+  const roundedToday = Math.round(todayVal * scale) / scale
+  const roundedMid = Math.round(mid * scale) / scale
+  if (roundedToday === roundedMid) return null
+  return roundedToday > roundedMid ? 'up' : 'down'
+}
+
 export function RecoveryBreakdown({ data }: { data: AppData }) {
   const list = vitals(data)
   const hrv = list.find((v) => v.id === 'hrv')
@@ -36,13 +45,13 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
 
   if (hrv) {
     const mid = hrv.range ? (hrv.range.lo + hrv.range.hi) / 2 : null
-    const dir = mid !== null ? (hrv.value >= mid ? 'up' : 'down') : null
+    const dir = calcDir(hrv.value, mid, hrv.digits)
     rows.push({
       id: 'hrv',
       label: 'Heart rate variability',
       Icon: RiPulseLine,
-      today: fmtVital(hrv.value, hrv.digits),
-      baseline: mid !== null ? fmtVital(mid, hrv.digits) : null,
+      today: `${fmtVital(hrv.value, hrv.digits)} ms`,
+      baseline: mid !== null ? `avg ${fmtVital(mid, hrv.digits)}` : null,
       dir,
       good: dir === 'up',
     })
@@ -50,13 +59,13 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
 
   if (rhr) {
     const mid = rhr.range ? (rhr.range.lo + rhr.range.hi) / 2 : null
-    const dir = mid !== null ? (rhr.value >= mid ? 'up' : 'down') : null
+    const dir = calcDir(rhr.value, mid, rhr.digits)
     rows.push({
       id: 'rhr',
       label: 'Resting heart rate',
       Icon: RiHeartLine,
-      today: fmtVital(rhr.value, rhr.digits),
-      baseline: mid !== null ? fmtVital(mid, rhr.digits) : null,
+      today: `${fmtVital(rhr.value, rhr.digits)} bpm`,
+      baseline: mid !== null ? `avg ${fmtVital(mid, rhr.digits)}` : null,
       dir,
       good: dir === 'down', // Lower RHR is favorable
     })
@@ -64,26 +73,26 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
 
   if (resp) {
     const mid = resp.range ? (resp.range.lo + resp.range.hi) / 2 : null
-    const dir = mid !== null ? (resp.value >= mid ? 'up' : 'down') : null
+    const dir = calcDir(resp.value, mid, resp.digits)
     rows.push({
       id: 'resp',
       label: 'Respiratory rate',
       Icon: RiLungsLine,
-      today: fmtVital(resp.value, resp.digits),
-      baseline: mid !== null ? fmtVital(mid, resp.digits) : null,
+      today: `${fmtVital(resp.value, resp.digits)} rpm`,
+      baseline: mid !== null ? `avg ${fmtVital(mid, resp.digits)}` : null,
       dir,
       good: resp.status === 'within',
     })
   }
 
   if (sleepInsight) {
-    const dir = sleepAvgPct !== null ? (sleepInsight.score >= sleepAvgPct ? 'up' : 'down') : null
+    const dir = calcDir(sleepInsight.score, sleepAvgPct, 0)
     rows.push({
       id: 'sleep',
       label: 'Sleep performance',
       Icon: RiMoonLine,
       today: `${sleepInsight.score}%`,
-      baseline: sleepAvgPct !== null ? `${sleepAvgPct}%` : null,
+      baseline: sleepAvgPct !== null ? `avg ${sleepAvgPct}%` : null,
       dir,
       good: dir === 'up',
     })
@@ -104,7 +113,7 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
         <CardContent className="flex flex-col px-4">
           {rows.map((row, idx) => {
             const Icon = row.Icon
-            const arrowColor = row.good ? 'var(--health-recovery, #2E947F)' : 'var(--h-nutrition, #E07A2E)'
+            const arrowColor = row.good ? '#10B981' : '#F59E0B'
             return (
               <div key={row.id}>
                 {idx > 0 && <Separator />}
@@ -131,7 +140,7 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
                       className="w-3 text-center text-[10px] leading-none"
                       style={{ color: row.dir ? arrowColor : 'var(--ink-2)' }}
                     >
-                      {row.dir === 'up' ? '▲' : row.dir === 'down' ? '▼' : '–'}
+                      {row.dir === 'up' ? '▲' : row.dir === 'down' ? '▼' : '—'}
                     </span>
                   </div>
                 </div>
@@ -139,14 +148,17 @@ export function RecoveryBreakdown({ data }: { data: AppData }) {
             )
           })}
 
-          <div className="mt-1 mb-2 flex items-center gap-2 rounded-xl bg-background-secondary-default px-3 py-2 text-caption-2-regular text-text-secondary">
-            <span className="flex items-center gap-0.5 text-[9px] leading-none" aria-hidden="true">
-              <span style={{ color: 'var(--health-recovery, #2E947F)' }}>▲</span>
-              <span style={{ color: 'var(--h-nutrition, #E07A2E)' }}>▼</span>
+          <div className="mt-1 mb-2 flex items-center justify-between gap-2 rounded-xl bg-background-secondary-default px-3 py-2 text-caption-2-regular text-text-secondary">
+            <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-0.5 text-[9px] leading-none" aria-hidden="true">
+                <span style={{ color: '#10B981' }}>▲</span>
+                <span style={{ color: '#F59E0B' }}>▼</span>
+              </span>
+              <span>
+                <strong className="text-text-primary">Today</strong> vs. 30-day baseline
+              </span>
             </span>
-            <span>
-              <strong className="text-text-primary">Today</strong> vs. last 30 days
-            </span>
+            <span className="text-[10px] text-[#10B981]">Green = favorable</span>
           </div>
         </CardContent>
       </Card>

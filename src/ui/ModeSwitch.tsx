@@ -1,4 +1,4 @@
-import { HeartPulse, Users, Wallet } from 'lucide-react'
+import { HeartPulse, Shirt, Users, Wallet } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '../components/motion/tabs'
 import { haptics } from '../health/core/haptics'
 import { sounds } from '../health/core/sounds'
@@ -25,7 +25,7 @@ export function ModeSwitch() {
         setMode(next)
       }}
     >
-      <TabsList aria-label="Money, Health or Connect" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
+      <TabsList aria-label="Money, Health, Connect or Style" className="bg-surface-2 shadow-[inset_0_0_0_1px_var(--ring)]">
         {on.includes('money') && <TabsTrigger value="money" aria-label="Money" title="Money" className="min-h-10 px-3">
           <Wallet size={17} aria-hidden="true" />
         </TabsTrigger>}
@@ -34,6 +34,9 @@ export function ModeSwitch() {
         </TabsTrigger>}
         {on.includes('connect') && <TabsTrigger value="connect" aria-label="Connect" title="Connect" className="min-h-10 px-3">
           <Users size={17} aria-hidden="true" />
+        </TabsTrigger>}
+        {on.includes('dress') && <TabsTrigger value="dress" aria-label="Style" title="Style" className="min-h-10 px-3">
+          <Shirt size={17} aria-hidden="true" />
         </TabsTrigger>}
       </TabsList>
     </Tabs>

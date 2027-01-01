@@ -1,0 +1,15 @@
+.garment-shadow {
+  filter: drop-shadow(0 10px 14px rgba(20, 18, 15, 0.12));
+}
+
+.garment-shadow-soft {
+  filter: drop-shadow(0 6px 8px rgba(20, 18, 15, 0.08));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
