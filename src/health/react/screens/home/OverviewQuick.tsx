@@ -7,6 +7,9 @@ import {
   RiArrowRightSLine,
   RiArrowUpSLine,
   RiBikeLine,
+  RiCloseLine,
+  RiContractLine,
+  RiExpandDiagonalLine,
   RiFlashlightLine,
   RiHeartPulseLine,
   RiMentalHealthLine,
@@ -15,17 +18,19 @@ import {
   RiWalkLine,
 } from '@remixicon/react'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
+import { useClockFormat } from '../../../core/clockFormat'
 import { haptics } from '../../../core/haptics'
 import { dayKey, prettify, time } from '../../../core/util'
 import type { AppData } from '../../../data/health'
 import { fmtMinutes } from '../../../data/metrics'
 import { useHealthUi } from '../../HealthUi'
-import { WorkoutRow } from '../../kit/insights'
-import { HSheet } from '../../ui'
+import { stepGoal } from '../../../data/walking'
 import { stepsOn } from './homeData'
 
 const DEFAULT_VISIBLE = 5
@@ -54,9 +59,13 @@ function workoutMeta(workoutType: string): { Icon: typeof RiRunLine; bg: string 
 }
 
 export function OverviewQuick({ data }: { data: AppData }) {
+  useClockFormat()
+  const reduce = useReducedMotion() ?? false
   const { openSheet, setTab } = useHealthUi()
   const [review, setReview] = useState(false)
+  const [fullScreen, setFullScreen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [dayFilter, setDayFilter] = useState<'all' | 'workouts' | 'sleep'>('all')
   const today = dayKey(data.now)
   const sleep = data.sleep.find((night) => dayKey(night.end) === today)
   const sleepScore = data.insights?.sleep?.score
@@ -208,43 +217,267 @@ export function OverviewQuick({ data }: { data: AppData }) {
         </>
       )}
 
-      {review && (
-        <HSheet open onClose={() => setReview(false)} title="My day" className="ai-scope">
-          <p className="text-body-2-regular text-text-secondary">
-            {steps !== null ? `${Math.round(steps).toLocaleString()} steps` : 'No steps recorded'}
-            {workouts.length > 0 && ` · ${fmtMinutes(minutes)} of workouts`}
-          </p>
-          <ul aria-label="Today's activities" className="my-3 divide-y divide-separator-border">
-            {sleep && (
-              <li>
-                <Button variant="ghost" onClick={() => open('sleep')} className="h-auto min-h-16 w-full justify-start gap-3 rounded-xl px-0 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-                  <span className="health-reference-badge flex size-11 shrink-0 items-center justify-center rounded-full">
-                    <RiMoonLine aria-hidden="true" className="size-5 text-text-primary" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-body-2-semibold text-text-primary">Sleep</span>
-                    <span className="block text-caption-1-regular text-text-secondary">{fmtMinutes(sleep.asleepMinutes)} asleep</span>
-                  </span>
-                  <span className="shrink-0 text-end text-caption-2-regular text-text-secondary">
-                    <span className="block">{time(sleep.start)}</span>
-                    <span className="block">{time(sleep.end)}</span>
-                  </span>
-                  <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-                </Button>
-              </li>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {review && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="My day"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className={`fixed inset-0 z-[100] flex justify-center bg-black/65 backdrop-blur-[4px] ${fullScreen ? 'items-stretch' : 'items-end'}`}
+                onClick={() => { setReview(false); setFullScreen(false) }}
+              >
+                <motion.div
+                  initial={reduce ? { opacity: 0 } : { y: 36, opacity: 0 }}
+                  animate={reduce ? { opacity: 1 } : { y: 0, opacity: 1 }}
+                  exit={reduce ? { opacity: 0 } : { y: 36, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`health-overview ai-scope flex w-full max-w-xl flex-col bg-bg text-ink shadow-2xl ${
+                    fullScreen
+                      ? 'h-dvh px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]'
+                      : 'max-h-[84dvh] rounded-t-[28px] border-t border-line px-5 pt-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))]'
+                  }`}
+                >
+                  {!fullScreen && (
+                    <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-ink/25" />
+                  )}
+                  <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-body-semibold font-bold text-text-primary">My day</span>
+                      <span className="tabular-nums text-caption-2-regular text-text-secondary">
+                        {steps !== null ? `${Math.round(steps).toLocaleString()} steps` : 'No steps recorded'}
+                        {workouts.length > 0 ? ` · ${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'} · ${fmtMinutes(minutes)}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
+                        onClick={() => {
+                          haptics.tap()
+                          setFullScreen((v) => !v)
+                        }}
+                        className="flex size-9 items-center justify-center rounded-full bg-background-secondary-default text-text-primary transition active:scale-95"
+                      >
+                        {fullScreen ? <RiContractLine aria-hidden="true" className="size-4.5" /> : <RiExpandDiagonalLine aria-hidden="true" className="size-4.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Close"
+                        onClick={() => { setReview(false); setFullScreen(false) }}
+                        className="flex size-9 items-center justify-center rounded-full bg-background-secondary-default text-text-primary transition active:scale-95"
+                      >
+                        <RiCloseLine aria-hidden="true" className="size-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Hero summary stats + step goal bar */}
+                  <div className="mb-3 flex shrink-0 flex-col gap-2.5 rounded-3xl border border-line bg-surface/65 p-3.5">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-2xl bg-bg/70 p-2.5">
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Sleep</span>
+                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#818CF8]">
+                          {sleep ? fmtDurationBadge(sleep.asleepMinutes) : '–'}
+                        </span>
+                        {sleepScore !== undefined && (
+                          <span className="tabular-nums text-[10px] text-text-secondary">{sleepScore}% perf</span>
+                        )}
+                      </div>
+                      <div className="rounded-2xl bg-bg/70 p-2.5">
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Workouts</span>
+                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#10B981]">
+                          {workouts.length > 0 ? fmtDurationBadge(minutes) : '0m'}
+                        </span>
+                        <span className="tabular-nums text-[10px] text-text-secondary">
+                          {workouts.length} {workouts.length === 1 ? 'session' : 'sessions'}
+                        </span>
+                      </div>
+                      <div className="rounded-2xl bg-bg/70 p-2.5">
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Steps</span>
+                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#38BDF8]">
+                          {steps !== null ? Math.round(steps).toLocaleString() : '–'}
+                        </span>
+                        <span className="tabular-nums text-[10px] text-text-secondary">
+                          /{stepGoal().toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                    {steps !== null && (
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink/12">
+                        <div
+                          className="h-full rounded-full bg-[#38BDF8] transition-all"
+                          style={{ width: `${Math.min(100, Math.round((steps / Math.max(1, stepGoal())) * 100))}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Filter pills */}
+                  {(sleep || workouts.length > 0) && (
+                    <div role="tablist" aria-label="Filter day timeline" className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-line/70 bg-surface/80 p-1">
+                      {([
+                        { id: 'all', label: `All (${(sleep ? 1 : 0) + workouts.length})` },
+                        { id: 'workouts', label: `Workouts (${workouts.length})` },
+                        { id: 'sleep', label: `Sleep (${sleep ? 1 : 0})` },
+                      ] as const).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={dayFilter === f.id}
+                          onClick={() => {
+                            haptics.tap()
+                            setDayFilter(f.id)
+                          }}
+                          className={`tabular-nums h-8 rounded-lg text-[11px] font-bold transition ${
+                            dayFilter === f.id ? 'border border-line bg-ink/12 text-text-primary shadow-sm' : 'text-text-secondary'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Connected vertical timeline */}
+                  <div className="flex flex-1 flex-col overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {(() => {
+                      const timelineItems = [
+                        ...(sleep && (dayFilter === 'all' || dayFilter === 'sleep')
+                          ? [{ kind: 'sleep' as const, key: 'sleep', startIso: sleep.start, endIso: sleep.end, mins: sleep.asleepMinutes }]
+                          : []),
+                        ...((dayFilter === 'all' || dayFilter === 'workouts')
+                          ? workouts.map((session) => ({
+                              kind: 'workout' as const,
+                              key: `${session.startDate}-${session.workoutType}`,
+                              session,
+                              startIso: session.startDate,
+                              endIso: new Date(new Date(session.startDate).getTime() + session.duration * 1000).toISOString(),
+                              mins: session.duration / 60,
+                            }))
+                          : []),
+                      ]
+
+                      if (timelineItems.length === 0) {
+                        return (
+                          <p className="rounded-2xl border border-dashed border-line bg-surface/40 px-4 py-6 text-center text-body-2-regular text-text-secondary">
+                            No {dayFilter === 'all' ? 'activities' : dayFilter} recorded today.
+                          </p>
+                        )
+                      }
+
+                      return timelineItems.map((item, idx) => {
+                        const isLast = idx === timelineItems.length - 1
+                        if (item.kind === 'sleep') {
+                          return (
+                            <div key={item.key} className="flex items-stretch gap-3">
+                              <span className="tabular-nums w-14 shrink-0 pt-3 text-end text-[10.5px] font-semibold text-text-secondary">
+                                {time(item.startIso)}
+                              </span>
+                              <div className="flex w-9 shrink-0 flex-col items-center">
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-1.5 flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+                                  style={{ backgroundColor: '#4F46E5' }}
+                                >
+                                  <RiMoonLine className="size-4" />
+                                </span>
+                                {!isLast && <div aria-hidden="true" className="min-h-4 flex-1 border-l-2 border-dashed border-line" />}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => { setFullScreen(false); open('sleep') }}
+                                className="mb-2.5 flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface/75 px-3.5 py-3 text-start transition active:scale-[0.99]"
+                              >
+                                <div className="min-w-0 leading-tight">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-bold uppercase tracking-wider text-text-primary">Sleep</span>
+                                    <Badge variant="secondary" className="tabular-nums text-[10px] font-bold" style={{ color: '#818CF8' }}>
+                                      {fmtDurationBadge(item.mins)}
+                                    </Badge>
+                                  </div>
+                                  <span className="mt-1 block text-[11px] text-text-secondary">
+                                    {sleepScore !== undefined ? `${sleepScore}% performance · ` : ''}{time(item.startIso)} – {time(item.endIso)}
+                                  </span>
+                                </div>
+                                <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary opacity-65 rtl:rotate-180" />
+                              </button>
+                            </div>
+                          )
+                        }
+
+                        const det = data.insights?.workouts.get(item.session.startDate)
+                        const { Icon, bg } = workoutMeta(item.session.workoutType)
+                        return (
+                          <div key={item.key} className="flex items-stretch gap-3">
+                            <span className="tabular-nums w-14 shrink-0 pt-3 text-end text-[10.5px] font-semibold text-text-secondary">
+                              {time(item.startIso)}
+                            </span>
+                            <div className="flex w-9 shrink-0 flex-col items-center">
+                              <span
+                                aria-hidden="true"
+                                className="mt-1.5 flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+                                style={{ backgroundColor: bg }}
+                              >
+                                <Icon className="size-4" />
+                              </span>
+                              {!isLast && <div aria-hidden="true" className="min-h-4 flex-1 border-l-2 border-dashed border-line" />}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => { setFullScreen(false); open('activity') }}
+                              className="mb-2.5 flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface/75 px-3.5 py-3 text-start transition active:scale-[0.99]"
+                            >
+                              <div className="min-w-0 leading-tight">
+                                <div className="flex items-center gap-2">
+                                  <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">
+                                    {prettify(item.session.workoutType)}
+                                  </span>
+                                  <Badge variant="secondary" className="tabular-nums shrink-0 text-[10px] font-bold" style={{ color: bg }}>
+                                    {fmtDurationBadge(item.mins)}
+                                  </Badge>
+                                </div>
+                                <span className="mt-1 block text-[11px] text-text-secondary">
+                                  {det ? `${Math.round(det.avg)} bpm avg · ` : ''}{time(item.startIso)} – {time(item.endIso)}
+                                </span>
+                              </div>
+                              <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary opacity-65 rtl:rotate-180" />
+                            </button>
+                          </div>
+                        )
+                      })
+                    })()}
+                  </div>
+
+                  <div className="flex shrink-0 gap-2 pt-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => { setReview(false); setFullScreen(false); openSheet('walk') }}
+                      className="min-h-11 flex-1 rounded-xl border border-line"
+                    >
+                      <RiWalkLine data-icon="inline-start" aria-hidden="true" />
+                      Start walk
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => { setFullScreen(false); open('activity') }}
+                      className="min-h-11 flex-1 rounded-xl"
+                    >
+                      View Activity
+                    </Button>
+                  </div>
+                </motion.div>
+              </motion.div>
             )}
-            {workouts.map((session) => (
-              <WorkoutRow key={`${session.startDate}-${session.workoutType}`} w={session} det={data.insights?.workouts.get(session.startDate)} />
-            ))}
-          </ul>
-          {!sleep && workouts.length === 0 && (
-            <p className="mb-4 text-body-2-regular text-text-secondary">No sleep or workouts recorded today.</p>
-          )}
-          <Button variant="secondary" onClick={() => open('activity')} className="min-h-11 w-full px-2 text-body-2-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-            View Activity
-          </Button>
-        </HSheet>
-      )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </Card>
   )
 }

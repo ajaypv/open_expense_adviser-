@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { getClockFormat } from './clockFormat';
 
 export const NATIVE = Capacitor.isNativePlatform();
 /**
@@ -18,9 +19,9 @@ export const dayKey = (d: Date | string) => {
   const x = typeof d === 'string' ? new Date(d) : d;
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 };
-export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: getClockFormat() === '12h' });
 export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: getClockFormat() === '12h' });
 export const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 export const r0 = (v: number) => Math.round(v).toLocaleString();
 

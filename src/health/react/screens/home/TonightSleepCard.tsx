@@ -8,6 +8,7 @@ import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
+import { formatClockMinutes, useClockFormat } from '../../../core/clockFormat'
 import { haptics } from '../../../core/haptics'
 import { bedtimeTarget } from '../../../data/bedtime'
 import type { AppData } from '../../../data/health'
@@ -26,13 +27,11 @@ function readAlarmOn(): boolean {
 }
 
 function fmtClock(minutesFromMidnight: number) {
-  const m = ((Math.round(minutesFromMidnight) % 1440) + 1440) % 1440
-  const d = new Date()
-  d.setHours(Math.floor(m / 60), m % 60, 0, 0)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return formatClockMinutes(minutesFromMidnight)
 }
 
 export function TonightSleepCard({ data }: { data: AppData }) {
+  useClockFormat()
   const { setTab } = useHealthUi()
   const [alarmOn, setAlarmOn] = useState<boolean>(readAlarmOn)
 

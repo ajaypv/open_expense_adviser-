@@ -4,6 +4,8 @@ import { Icon } from '../../../ui/Icon'
 import { ProfileHero } from '../../../ui/ProfileHero'
 import { clearStartPart, startsOnPart } from '../../../ui/profileLink'
 import { useBackClose } from '../../../ui/backStack'
+import { setClockFormat, useClockFormat } from '../../core/clockFormat'
+import { haptics } from '../../core/haptics'
 import MoreScreen from './More'
 import { HealthSettings } from './more/HealthSettings'
 
@@ -15,6 +17,7 @@ import { HealthSettings } from './more/HealthSettings'
  */
 export default function ProfileScreen() {
   const [part, setPart] = useState(startsOnPart)
+  const clockFmt = useClockFormat()
   useEffect(clearStartPart, [])
   useBackClose(part, () => setPart(false))
   if (part) {
@@ -35,6 +38,33 @@ export default function ProfileScreen() {
     <div className="pb-24">
       <ProfileHero />
       <AreaCards current="health" onOpen={() => setPart(true)} />
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
+        <div className="flex flex-col leading-tight">
+          <span className="text-sm font-semibold text-ink">Time format</span>
+          <span className="mt-0.5 text-xs text-ink-2">
+            {clockFmt === '12h' ? '12-hour (e.g. 9:30 PM)' : '24-hour (e.g. 21:30)'}
+          </span>
+        </div>
+        <div role="tablist" aria-label="Time format" className="inline-flex rounded-full border border-line/70 bg-bg p-0.5">
+          {(['12h', '24h'] as const).map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              role="tab"
+              aria-selected={clockFmt === fmt}
+              onClick={() => {
+                haptics.select()
+                setClockFormat(fmt)
+              }}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                clockFmt === fmt ? 'bg-ink/15 text-ink shadow-sm' : 'text-ink-2'
+              }`}
+            >
+              {fmt === '12h' ? '12h' : '24h'}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

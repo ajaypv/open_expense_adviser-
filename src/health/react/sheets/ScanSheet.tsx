@@ -24,6 +24,7 @@ import type { ScanReading } from '../../data/bodyScanRead'
 import { newPhotoId, savePhoto } from '../../data/foodPhotos'
 import { chatKey, photoToJpeg } from '../../data/gemini'
 import { KeyBox } from '../food/KeyBox'
+import { onDeviceOcrSupported } from '../../../native/onDeviceOcr'
 import { aiError, keyRefused } from '../food/aiError'
 import { HealthIcon } from '../../ui/HealthIcon'
 import type { IconName } from '../../ui/icons'
@@ -260,7 +261,7 @@ export default function ScanSheet({ onClose, props }: SheetViewProps) {
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
-    if (!DEMO && !chatKey()) return setNeedKey(true)
+    if (!DEMO && !onDeviceOcrSupported() && !chatKey()) return setNeedKey(true)
     setBusy(true)
     setMsg('Reading your report…')
     try {

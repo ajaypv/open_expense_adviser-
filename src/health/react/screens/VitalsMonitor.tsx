@@ -29,6 +29,7 @@ import { LineChart, LineChartPlot, LineChartTooltip } from '@/components/charts/
 import { Button } from '@/components/motion/button/base'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
+import { formatHourTick, useClockFormat } from '../../core/clockFormat'
 import { haptics } from '../../core/haptics'
 import { myAge } from '../../data/profile'
 import { fmtVital, vitals, type Vital, type VitalId } from '../../data/vitals'
@@ -48,9 +49,7 @@ export function openVitalsOn(view: VitalsView) {
 }
 
 function hourLabel(hour: number) {
-  const d = new Date()
-  d.setHours(hour, 0, 0, 0)
-  return d.toLocaleTimeString([], { hour: 'numeric' })
+  return formatHourTick(hour)
 }
 
 function zoneLabel(bpm: number | null, maxHr: number) {
@@ -81,6 +80,7 @@ function statusMeta(v: Vital | undefined) {
 }
 
 export default function VitalsMonitor() {
+  useClockFormat()
   const { data } = useHealth()
   const { setTab, openSheet } = useHealthUi()
   const [view, setView] = useState<VitalsView>(() => {

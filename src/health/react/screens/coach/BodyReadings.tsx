@@ -30,17 +30,83 @@ import { useHealthUi } from '../../HealthUi'
 const action = 'h-auto min-h-11 gap-2 whitespace-normal rounded-xl px-2 py-2 text-body-2-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring'
 const scanDate = (day: string, year = true) => new Date(day + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: year ? 'numeric' : undefined })
 
+function cmToFtIn(cm: number): { ft: number; inches: number } {
+  const totalIn = cm / 2.54
+  let ft = Math.floor(totalIn / 12)
+  let inches = Math.round(totalIn % 12)
+  if (inches === 12) {
+    ft += 1
+    inches = 0
+  }
+  return { ft, inches }
+}
+
+function ftInToCm(ft: number, inches: number): number {
+  return Math.round((ft * 12 + inches) * 2.54 * 10) / 10
+}
+
 function ProfileForm({ height, close }: { height: number | null; close: () => void }) {
+  const initialCm = myHeight()
+  const initFtIn = initialCm !== null ? cmToFtIn(initialCm) : null
   const [years, setYears] = useState(() => String(myAge() ?? ''))
-  const [cm, setCm] = useState(() => String(myHeight() ?? ''))
+  const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm')
+  const [cm, setCm] = useState(() => (initialCm !== null ? String(Math.round(initialCm * 10) / 10) : ''))
+  const [feet, setFeet] = useState(() => (initFtIn ? String(initFtIn.ft) : ''))
+  const [inches, setInches] = useState(() => (initFtIn ? String(initFtIn.inches) : ''))
   const [error, setError] = useState('')
+
+  const switchUnit = (next: 'cm' | 'ft') => {
+    if (next === heightUnit) return
+    setError('')
+    if (next === 'ft') {
+      const val = Number(cm.replace(',', '.'))
+      if (cm.trim() && Number.isFinite(val) && val > 0) {
+        const res = cmToFtIn(val)
+        setFeet(String(res.ft))
+        setInches(String(res.inches))
+      }
+    } else {
+      const ft = Number(feet)
+      const inc = inches.trim() ? Number(inches) : 0
+      if ((feet.trim() || inches.trim()) && Number.isFinite(ft) && Number.isFinite(inc)) {
+        setCm(String(ftInToCm(ft || 0, inc)))
+      }
+    }
+    setHeightUnit(next)
+  }
+
+  const convertedPreview = (() => {
+    if (heightUnit === 'cm') {
+      const val = Number(cm.replace(',', '.'))
+      if (!cm.trim() || !Number.isFinite(val) || !validHeight(val)) return null
+      const { ft, inches: inc } = cmToFtIn(val)
+      return `= ${ft} ft ${inc} in`
+    }
+    if (!feet.trim() && !inches.trim()) return null
+    const ft = Number(feet || 0)
+    const inc = Number(inches || 0)
+    if (!Number.isFinite(ft) || !Number.isFinite(inc)) return null
+    const c = ftInToCm(ft, inc)
+    return validHeight(c) ? `= ${c} cm` : null
+  })()
+
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => {
       event.preventDefault()
       const age = years.trim() ? Number(years) : null
-      const heightCm = cm.trim() ? Number(cm) : null
+      let heightCm: number | null = null
+      if (heightUnit === 'cm') {
+        heightCm = cm.trim() ? Number(cm.replace(',', '.')) : null
+      } else if (feet.trim() || inches.trim()) {
+        const ft = Number(feet || 0)
+        const inc = Number(inches || 0)
+        if (!Number.isFinite(ft) || !Number.isFinite(inc) || inc < 0 || inc >= 12) {
+          return setError('Enter feet and inches (0–11 in).')
+        }
+        heightCm = ftInToCm(ft, inc)
+      }
       if (age !== null && (!Number.isInteger(age) || !validAge(age))) return setError('Enter an age in whole years from 14 to 100.')
-      if (heightCm !== null && !validHeight(heightCm)) return setError('Enter a height between 100 and 250 cm.')
+      if (heightCm !== null && !validHeight(heightCm)) return setError('Enter a height between 100 and 250 cm (3 ft 3 in – 8 ft 2 in).')
       setMyAge(age)
       setMyHeight(heightCm)
       requestRefresh()
@@ -51,13 +117,67 @@ function ProfileForm({ height, close }: { height: number | null; close: () => vo
       <DialogDescription className="text-body-2-regular text-text-secondary">
         {height ? `Leave height blank to use Health Connect (${Math.round(height)} cm).` : 'Leave a field blank to remove its value.'}
       </DialogDescription>
-      <div className="grid grid-cols-2 gap-3 text-body-2-medium text-text-primary">
+      <div className="flex flex-col gap-3 text-body-2-medium text-text-primary">
         <label className="flex min-w-0 flex-col gap-1">Age (years)
           <Input inputMode="numeric" value={years} onChange={(event) => { setError(''); setYears(event.target.value) }} className="h-11" />
         </label>
-        <label className="flex min-w-0 flex-col gap-1">Height (cm)
-          <Input inputMode="decimal" value={cm} placeholder={height ? String(Math.round(height)) : undefined} onChange={(event) => { setError(''); setCm(event.target.value.replace(',', '.')) }} className="h-11" />
-        </label>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span>Height</span>
+            <div role="tablist" aria-label="Height unit" className="inline-flex rounded-full border border-line/70 bg-surface/85 p-0.5">
+              {(['cm', 'ft'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  role="tab"
+                  aria-selected={heightUnit === u}
+                  onClick={() => switchUnit(u)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${heightUnit === u ? 'bg-ink/15 text-text-primary' : 'text-text-secondary'}`}
+                >
+                  {u === 'cm' ? 'cm' : 'ft / in'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {heightUnit === 'cm' ? (
+            <Input
+              inputMode="decimal"
+              value={cm}
+              placeholder={height ? String(Math.round(height)) : 'e.g. 170'}
+              onChange={(event) => { setError(''); setCm(event.target.value.replace(',', '.')) }}
+              aria-label="Height in centimeters"
+              className="h-11"
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1 text-[11px] text-text-secondary">
+                Feet
+                <Input
+                  inputMode="numeric"
+                  value={feet}
+                  placeholder="5"
+                  onChange={(event) => { setError(''); setFeet(event.target.value.replace(/[^\d]/g, '')) }}
+                  aria-label="Height in feet"
+                  className="h-11 text-text-primary"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-text-secondary">
+                Inches
+                <Input
+                  inputMode="decimal"
+                  value={inches}
+                  placeholder="7"
+                  onChange={(event) => { setError(''); setInches(event.target.value.replace(',', '.')) }}
+                  aria-label="Height in inches"
+                  className="h-11 text-text-primary"
+                />
+              </label>
+            </div>
+          )}
+          {convertedPreview && (
+            <span className="tabular-nums text-[11px] text-text-secondary">{convertedPreview}</span>
+          )}
+        </div>
       </div>
       {error && <p role="alert" className="text-body-2-regular text-text-error-primary">{error}</p>}
       <div className="grid grid-cols-2 gap-2">

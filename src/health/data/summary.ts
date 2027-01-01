@@ -19,7 +19,8 @@ import { REGIONS } from './nutrients';
 import type { RegionId } from './nutrients';
 import { activeMedications, documents, dosesOn, healthNotes, intakeFor } from './records';
 import { currentWalking, stepGoal } from './walking';
-import { myAge } from './profile';
+import { dietBalanceOn } from './dietBalance';
+import { myAge, myHeight } from './profile';
 import { calorieGoal, macroTargets } from './goals';
 import { WATER_GOAL, waterOn } from './water';
 import { weightEntries, weightGoal } from './weight';
@@ -87,21 +88,50 @@ export function aboutMe(d: AppData): string[] {
   const body = ctxOn('body');
   const age = body ? myAge() : null;
   if (age !== null) lines.push(`- Age: ${age} years (I told the app; the watch does not know it).`);
+  const heightCm = body ? myHeight() : null;
+  if (heightCm !== null) {
+    const totalIn = heightCm / 2.54;
+    const ft = Math.floor(totalIn / 12);
+    const inches = Math.round(totalIn % 12);
+    lines.push(`- Height: ${Math.round(heightCm * 10) / 10} cm (${ft} ft ${inches} in).`);
+  }
+  const scan = body ? latestScan() : null;
+  const prefSex = (() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('h2ai.bodycomp.prefs.v1') ?? 'null') as { sex?: string } | null;
+      return p?.sex === 'male' || p?.sex === 'female' ? p.sex : null;
+    } catch {
+      return null;
+    }
+  })();
+  const sex = body ? (prefSex ?? (scan?.about?.gender?.toLowerCase().includes('f') ? 'female' : scan?.about?.gender?.toLowerCase().includes('m') ? 'male' : null)) : null;
+  if (sex) lines.push(`- Biological sex: ${sex}.`);
   const goal = body ? weightGoal() : null;
   if (goal !== null) lines.push(`- Weight goal: ${goal} kg.`);
   const logged = body ? weightEntries().slice(-5) : [];
   if (logged.length) lines.push(`- Weights I typed in: ${logged.map((e) => `${e.day} ${e.kg} kg`).join(', ')}.`);
-  const scan = body ? latestScan() : null;
   if (scan) {
     const keys = ['bmi', 'bodyFat', 'muscleRate', 'visceralFat', 'metabolicAge', 'bodyScore'] as const;
     const said = keys.flatMap((k) => (scan.values[k] === undefined ? [] : [`${fieldOf(k).label.toLowerCase()} ${fmt(k, scan.values[k] as number)}${fieldOf(k).unit ? ` ${fieldOf(k).unit}` : ''}`]));
     if (said.length) lines.push(`- Latest smart-scale body scan (${scan.day}, the scale's own estimates): ${said.join(', ')}.`);
+  }
+  if (ctxOn('heart')) {
+    const temp = d.byId.get('bodyTemperature');
+    const latestTemp = temp?.latest?.value;
+    if (typeof latestTemp === 'number' && Number.isFinite(latestTemp) && typeof temp?.avg === 'number' && Number.isFinite(temp.avg)) {
+      const delta = Math.round((latestTemp - temp.avg) * 10) / 10;
+      lines.push(`- Skin temperature delta from baseline: ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} °C.`);
+    }
   }
   if (ctxOn('food')) {
     const kcal = calorieGoal();
     const m = macroTargets(kcal);
     lines.push(`- Daily food goal: ${kcal} kcal (about ${m.protein} g protein, ${m.carbs} g carbs, ${m.fat} g fat).`);
     lines.push(`- Water logged in the app today: ${waterOn(new Date())} ml (goal ${WATER_GOAL} ml).`);
+    const bal = dietBalanceOn(d.now);
+    if (bal.score !== null) {
+      lines.push(`- Diet quality score today: ${(bal.score / 10).toFixed(1)}/10 (${bal.status}) — ${bal.reason}`);
+    }
   }
   if (ctxOn('records')) {
     const today = answersOn(d.now);
@@ -114,7 +144,13 @@ export function aboutMe(d: AppData): string[] {
     const ba = age !== null ? bodyAge(d, age) : null;
     if (ba) lines.push(`- The app's body-age estimate: ${ba.years} (${ba.younger >= 0 ? `${ba.younger} years younger` : `${-ba.younger} years older`} than my age), moved by ${ba.factors.map((f) => `${f.name.toLowerCase()} ${f.text}`).join(', ')}. It is a rough estimate, not a medical result.`);
   }
-  lines.push('- Not known to the app: my sex, diet (vegetarian or not), medical history and allergies. Do not guess them.');
+  const unknown = [
+    ...(!sex ? ['my sex'] : []),
+    'diet (vegetarian or not)',
+    'medical history',
+    'allergies',
+  ];
+  lines.push(`- Not known to the app: ${unknown.join(', ')}. Do not guess them.`);
   return ['', '## About me and my goals (what I told the app, and the app\'s own figures)', ...lines];
 }
 

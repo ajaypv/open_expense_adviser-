@@ -1,11 +1,11 @@
 /**
- * 96%-width animated left side drawer combining:
+ * Full-screen animated left drawer combining:
  * 1. Structured-style Day Timeline (Month/Year header, 7-day strip with colored dots,
  *    Energy Level ring, duration-scaled pill capsules, dashed connectors, check rings, floating + FAB)
  * 2. Habits & Streaks full view (featured hero habit card, 3-col paginated deck, 2-col all habits grid)
  * Persists daily tasks, habits, and completion state to localStorage.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   RiAddLine,
@@ -51,6 +51,7 @@ export interface RoutineTask {
   icon: RoutineIcon
   energy: number
   done: boolean
+  skipped?: boolean
   gapNote?: string
 }
 
@@ -305,6 +306,21 @@ export function TaskTrackerTrigger({ onClick }: { onClick: () => void }) {
   )
 }
 
+function linkedHabitId(task: RoutineTask): string | null {
+  const t = task.title.toLowerCase()
+  if (t.includes('meditat') || t.includes('breath')) return 'meditate'
+  if (t.includes('hydrat') || t.includes('water')) return 'water_3l'
+  if (t.includes('gym') || t.includes('strength')) return 'gym'
+  if (t.includes('run') || t.includes('jog')) return 'morning_run'
+  if (t.includes('wind down') || t.includes('sleep')) return 'sleep_8h'
+  if (t.includes('sugar')) return 'no_sugar'
+  return null
+}
+
+function todayWeekIndex(): number {
+  return (new Date().getDay() + 6) % 7 // Mon=0 ... Sun=6
+}
+
 export function TaskTrackerSheet({
   open,
   onClose,
@@ -317,13 +333,28 @@ export function TaskTrackerSheet({
   const { tasks, habits, doneCount, total } = useRoutineTasks()
   const reduce = useReducedMotion() ?? false
   const [view, setView] = useState<DrawerView>('timeline')
+  const [taskFilter, setTaskFilter] = useState<'all' | 'unfinished'>('all')
   const [selectedDay, setSelectedDay] = useState(4)
   const [deckPage, setDeckPage] = useState(0)
   const [title, setTitle] = useState('')
   const [start, setStart] = useState('19:15')
+  const [newDur, setNewDur] = useState(30)
+  const [newRepeat, setNewRepeat] = useState<'once' | 'daily'>('once')
   const [adding, setAdding] = useState(false)
   const [pushupOpen, setPushupOpen] = useState(false)
   const [headerOpen, setHeaderOpen] = useState(true)
+  const [actionTask, setActionTask] = useState<RoutineTask | null>(null)
+  const nowLineRef = useRef<HTMLDivElement>(null)
+
+  const toMins = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number)
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+  }
+  const nowDate = new Date()
+  const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes()
+  const nowLabel = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`
+  const remainingCount = tasks.filter((t) => !t.done && !t.skipped).length
+  const earlierCount = tasks.filter((t) => !t.done && !t.skipped && toMins(t.start) + t.dur < nowMins).length
 
   const days = useMemo(() => {
     const today = new Date()
@@ -351,6 +382,20 @@ export function TaskTrackerSheet({
     return () => window.clearTimeout(timer)
   }, [open])
 
+  // Auto-center the live NOW divider whenever the Timeline opens
+  useEffect(() => {
+    if (!open || view !== 'timeline' || taskFilter !== 'all') return
+    const raf = window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        nowLineRef.current?.scrollIntoView({
+          block: 'center',
+          behavior: reduce ? 'auto' : 'smooth',
+        })
+      }, 260)
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [open, view, taskFilter, reduce])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -362,30 +407,78 @@ export function TaskTrackerSheet({
 
   const toggleTask = (id: string) => {
     haptics.select()
-    updateTasks(tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)))
+    const target = tasks.find((t) => t.id === id)
+    if (!target) return
+    const nextDone = !target.done
+    updateTasks(tasks.map((t) => (t.id === id ? { ...t, done: nextDone, skipped: false } : t)))
+
+    // Two-way sync: mirror matching Timeline task into Habits & Weekly today's slot
+    const hId = linkedHabitId(target)
+    if (hId) {
+      const tIdx = todayWeekIndex()
+      updateHabits(
+        habits.map((h) => {
+          if (h.id !== hId) return h
+          const dots = [...h.dots]
+          const slot = Math.max(0, dots.length - 7 + tIdx)
+          dots[slot] = nextDone ? 1 : 0
+          return { ...h, done: nextDone, dots }
+        }),
+      )
+    }
+  }
+
+  const skipTask = (id: string) => {
+    haptics.tap()
+    updateTasks(tasks.map((t) => (t.id === id ? { ...t, done: false, skipped: !t.skipped } : t)))
+    setActionTask(null)
+  }
+
+  const deferTask = (id: string) => {
+    haptics.select()
+    const next = tasks
+      .map((t) => {
+        if (t.id !== id) return t
+        const shifted = Math.min(23 * 60 + 45, Math.max(nowMins + 15, toMins(t.start) + 60))
+        const hh = String(Math.floor(shifted / 60)).padStart(2, '0')
+        const mm = String(shifted % 60).padStart(2, '0')
+        return { ...t, start: `${hh}:${mm}`, sub: `Moved to ${hh}:${mm}`, skipped: false }
+      })
+      .sort((a, b) => a.start.localeCompare(b.start))
+    updateTasks(next)
+    setActionTask(null)
   }
 
   const removeTask = (id: string) => {
     haptics.tap()
     updateTasks(tasks.filter((t) => t.id !== id))
+    setActionTask(null)
   }
 
   const toggleHabit = (id: string) => {
     haptics.select()
+    const tIdx = todayWeekIndex()
+    let nextDone = false
     updateHabits(
       habits.map((h) => {
         if (h.id !== id) return h
         const done = !h.done
+        nextDone = done
         const dots = [...h.dots]
-        dots[dots.length - 1] = done ? 1 : 0
+        const slot = Math.max(0, dots.length - 7 + tIdx)
+        dots[slot] = done ? 1 : 0
         return { ...h, done, dots }
       }),
     )
+    // Two-way sync: mirror Habit toggle back onto matching Timeline task(s)
+    if (tasks.some((t) => linkedHabitId(t) === id)) {
+      updateTasks(tasks.map((t) => (linkedHabitId(t) === id ? { ...t, done: nextDone, skipped: false } : t)))
+    }
   }
 
-  const addTask = (task: Omit<RoutineTask, 'id' | 'done' | 'dur' | 'filled'>) => {
+  const addTask = (task: Omit<RoutineTask, 'id' | 'done' | 'dur' | 'filled'> & { dur?: number }) => {
     haptics.success()
-    const next = [...tasks, { ...task, id: `t_${Date.now()}`, dur: 20, filled: false, done: false }].sort((a, b) =>
+    const next = [...tasks, { ...task, id: `t_${Date.now()}`, dur: task.dur ?? 20, filled: false, done: false }].sort((a, b) =>
       a.start.localeCompare(b.start),
     )
     updateTasks(next)
@@ -395,7 +488,8 @@ export function TaskTrackerSheet({
     e.preventDefault()
     const trimmed = title.trim()
     if (!trimmed) return
-    addTask({ title: trimmed, sub: `${start} scheduled`, start, icon: 'task', color: 'var(--health-recovery, #2E947F)', energy: 1 })
+    const subLabel = `${newDur} min · ${newRepeat === 'daily' ? 'Daily' : 'Once'}`
+    addTask({ title: trimmed, sub: subLabel, start, dur: newDur, icon: 'task', color: '#10B981', energy: 1 })
     setTitle('')
     setAdding(false)
   }
@@ -426,7 +520,7 @@ export function TaskTrackerSheet({
             animate={reduce ? { opacity: 1 } : { x: 0 }}
             exit={reduce ? { opacity: 0 } : { x: '-100%' }}
             transition={reduce ? { duration: 0.12 } : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className={`relative z-10 flex h-dvh flex-col shadow-2xl will-change-transform transition-[width,max-width] duration-250 ease-out ${view === 'timeline' ? 'w-[96%] max-w-xl border-e border-line bg-bg text-ink' : 'health-overview w-full max-w-none border-e-0 bg-bg text-text-primary'}`}
+            className={`relative z-10 flex h-dvh w-full max-w-none flex-col border-e-0 bg-bg shadow-2xl will-change-transform ${view === 'timeline' ? 'text-ink' : 'health-overview text-text-primary'}`}
           >
             {/* Structured Month / Year Header (auto-collapses 2s after opening) */}
             <div className={`flex shrink-0 flex-col gap-2.5 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 ${view === 'timeline' ? '' : 'border-b border-separator-border'}`}>
@@ -456,7 +550,7 @@ export function TaskTrackerSheet({
                       <span className="h-1 w-16 overflow-hidden rounded-full bg-line">
                         <span
                           className="block h-full rounded-full transition-all duration-300"
-                          style={{ width: `${total ? Math.round((doneCount / total) * 100) : 0}%`, backgroundColor: '#E56B65' }}
+                          style={{ width: `${total ? Math.round((doneCount / total) * 100) : 0}%`, backgroundColor: '#10B981' }}
                         />
                       </span>
                     </div>
@@ -606,7 +700,7 @@ export function TaskTrackerSheet({
 
                   {/* Quick-add tray when toggled by the + FAB */}
                   {adding && (
-                    <Card className="gap-2.5 rounded-2xl border-border-button-default bg-background-secondary-default/80 py-3">
+                    <Card className="gap-2.5 rounded-2xl border border-line bg-bg/90 py-3 shadow-md">
                       <CardContent className="flex flex-col gap-2.5 px-3">
                         <form onSubmit={submitCustom} className="flex items-center gap-2">
                           <Input
@@ -615,135 +709,271 @@ export function TaskTrackerSheet({
                             onChange={(e) => setTitle(e.target.value)}
                             placeholder="Add task..."
                             aria-label="Task title"
-                            className="h-10 flex-1 rounded-xl bg-surface"
+                            className="h-10 flex-1 rounded-xl border border-line bg-surface shadow-none focus-visible:border-[#FB7185] focus-visible:ring-0"
                           />
                           <Input
                             type="time"
                             value={start}
                             onChange={(e) => setStart(e.target.value)}
                             aria-label="Task time"
-                            className="tabular-nums h-10 w-28 rounded-xl bg-surface"
+                            className="tabular-nums h-10 w-27 rounded-xl border border-line bg-surface shadow-none focus-visible:border-[#FB7185] focus-visible:ring-0"
                           />
-                          <Button type="submit" variant="primary" size="sm" className="h-10 rounded-xl px-3">
+                          <Button
+                            type="submit"
+                            variant={title.trim() ? 'primary' : 'secondary'}
+                            size="sm"
+                            disabled={!title.trim()}
+                            className={`h-10 rounded-xl px-3 font-bold transition ${
+                              title.trim()
+                                ? 'bg-[#FB7185] text-white'
+                                : 'bg-ink/10 text-ink-2 opacity-60'
+                            }`}
+                          >
                             Add
                           </Button>
                         </form>
-                        <div className="flex flex-wrap gap-1.5">
-                          {QUICK_PRESETS.map((p) => (
-                            <Button
-                              key={p.title}
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => addTask(p)}
-                              className="h-7 rounded-full px-2.5 text-[11px]"
-                            >
-                              <RiAddLine data-icon="inline-start" aria-hidden="true" />
-                              {p.title}
-                            </Button>
-                          ))}
+                        {/* Duration & Recurrence pills */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            {[15, 30, 45, 60].map((d) => (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => setNewDur(d)}
+                                className={`tabular-nums rounded-full px-2.5 py-1 text-[10.5px] font-bold transition ${
+                                  newDur === d
+                                    ? 'border border-line bg-surface text-ink shadow-sm'
+                                    : 'text-ink-2'
+                                }`}
+                              >
+                                {d === 60 ? '1h' : `${d}m`}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="inline-flex rounded-full border border-line/70 bg-surface/60 p-0.5">
+                            {(['once', 'daily'] as const).map((mode) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => setNewRepeat(mode)}
+                                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold capitalize transition ${
+                                  newRepeat === mode ? 'bg-ink/12 text-ink' : 'text-ink-2'
+                                }`}
+                              >
+                                {mode}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        {/* Single-row horizontal scroll preset strip with category icons */}
+                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          {QUICK_PRESETS.map((p) => {
+                            const PresetIcon = ICONS[p.icon]
+                            return (
+                              <button
+                                key={p.title}
+                                type="button"
+                                onClick={() => addTask(p)}
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line/70 bg-surface/75 px-3 py-1.5 text-[11px] font-semibold text-ink transition active:scale-95"
+                              >
+                                <PresetIcon aria-hidden="true" className="size-3.5" style={{ color: p.color }} />
+                                {p.title}
+                              </button>
+                            )
+                          })}
                         </div>
                       </CardContent>
                     </Card>
                   )}
 
+                  {/* All | Remaining filter pills */}
+                  {tasks.length > 0 && (
+                    <div
+                      role="tablist"
+                      aria-label="Filter tasks"
+                      className="grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-bg p-1"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={taskFilter === 'all'}
+                        onClick={() => {
+                          haptics.tap()
+                          setTaskFilter('all')
+                        }}
+                        className={`tabular-nums inline-flex h-8 items-center justify-center rounded-lg text-[11.5px] font-bold transition ${
+                          taskFilter === 'all'
+                            ? 'bg-surface text-ink shadow-sm'
+                            : 'text-ink-2'
+                        }`}
+                      >
+                        All ({tasks.length})
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={taskFilter === 'unfinished'}
+                        onClick={() => {
+                          haptics.tap()
+                          setTaskFilter('unfinished')
+                        }}
+                        className={`tabular-nums inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-bold transition ${
+                          taskFilter === 'unfinished'
+                            ? 'bg-surface text-ink shadow-sm'
+                            : 'text-ink-2'
+                        }`}
+                      >
+                        {earlierCount > 0 && (
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#F59E0B]" />
+                        )}
+                        Remaining ({remainingCount})
+                        {earlierCount > 0 && (
+                          <span className="text-[9.5px] font-semibold text-[#F59E0B]">
+                            · {earlierCount} earlier
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
                   {/* Full Structured Timeline */}
                   <div className="flex flex-col">
-                    {tasks.map((task, idx) => {
-                      const Icon = ICONS[task.icon]
-                      const isLast = idx === tasks.length - 1
-                      const capHeight = task.dur >= 55 ? 'h-16' : task.dur >= 25 ? 'h-13' : 'h-11'
-                      return (
-                        <div key={task.id} className="flex items-stretch gap-3">
-                          <span className="tabular-nums w-11 shrink-0 pt-3 text-end text-[11px] font-semibold text-ink-2">
-                            {task.start}
-                          </span>
-
-                          <div className="flex w-11 shrink-0 flex-col items-center">
-                            <button
-                              type="button"
-                              onClick={() => toggleTask(task.id)}
-                              aria-label={`Toggle ${task.title}`}
-                              className={`flex w-11 ${capHeight} shrink-0 items-center justify-center rounded-full transition active:scale-95 ${task.filled ? 'bg-[#E56B65] text-white' : 'bg-bg'}`}
-                              style={task.filled ? undefined : { color: task.color }}
-                            >
-                              <Icon className="size-5" />
-                            </button>
-                            {!isLast && (
-                              <div
-                                aria-hidden="true"
-                                className={`min-h-5 flex-1 border-l-2 border-dashed ${task.filled ? 'border-[#E56B65]/60' : 'border-line'}`}
-                              />
-                            )}
+                    {(() => {
+                      const shownTasks = taskFilter === 'unfinished' ? tasks.filter((t) => !t.done && !t.skipped) : tasks
+                      if (taskFilter === 'unfinished' && shownTasks.length === 0) {
+                        return (
+                          <div className="rounded-2xl border border-dashed border-line bg-bg/50 px-4 py-6 text-center">
+                            <p className="text-body-2-semibold font-bold text-[#10B981]">All caught up!</p>
+                            <p className="mt-1 text-caption-1-regular text-ink-2">
+                              Nothing left remaining for today.
+                            </p>
                           </div>
-
-                          <div className="flex min-w-0 flex-1 flex-col pb-4 pt-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() => toggleTask(task.id)}
-                                className="flex min-w-0 flex-1 flex-col text-start outline-none"
-                              >
-                                <span className="truncate text-[11px] text-ink-2">{task.sub}</span>
-                                <span className={`truncate text-body-semibold font-bold ${task.done ? 'text-ink-2/60 line-through' : 'text-ink'}`}>
-                                  {task.title}
+                        )
+                      }
+                      let nowShown = false
+                      return shownTasks.map((task, idx) => {
+                        const Icon = ICONS[task.icon]
+                        const isLast = idx === shownTasks.length - 1
+                        const taskMins = toMins(task.start)
+                        const isPassed = !task.done && !task.skipped && taskMins + task.dur < nowMins
+                        const insertNow = !nowShown && taskMins >= nowMins
+                        if (insertNow) nowShown = true
+                        return (
+                          <div key={task.id} className="flex flex-col">
+                            {insertNow && (
+                              <div ref={nowLineRef} aria-hidden="true" className="my-2 flex scroll-my-16 items-center gap-2 pl-1">
+                                <span className="tabular-nums rounded-full bg-[#FB7185]/15 px-2 py-0.5 text-[10px] font-bold text-[#FB7185]">
+                                  {nowLabel}
                                 </span>
-                              </button>
-                              <div className="flex shrink-0 items-center gap-1.5">
-                                {task.id === '4' && (
-                                  <button
-                                    type="button"
-                                    aria-label="Open Push-ups tracker"
-                                    onClick={() => setPushupOpen(true)}
-                                    className="flex size-7 items-center justify-center rounded-full border border-[#E56B65]/40 bg-bg text-[#E56B65] transition active:scale-90"
-                                  >
-                                    <RiBarChartLine aria-hidden="true" className="size-3.5" />
-                                  </button>
-                                )}
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`Delete ${task.title}`}
-                                  onClick={() => removeTask(task.id)}
-                                  className="size-7 rounded-full text-ink-2"
-                                >
-                                  <RiDeleteBinLine aria-hidden="true" className="size-3.5" />
-                                </Button>
-                                <motion.button
+                                <span className="size-2 shrink-0 rounded-full bg-[#FB7185] shadow-[0_0_8px_rgba(251,113,133,0.75)]" />
+                                <div className="h-[1.5px] flex-1 bg-[#FB7185]/55" />
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-[#FB7185]">Now</span>
+                              </div>
+                            )}
+                            <div className={`flex items-stretch gap-3 ${task.skipped ? 'opacity-50' : ''}`}>
+                              <span className="tabular-nums w-11 shrink-0 pt-3 text-end text-[11px] font-semibold text-ink-2">
+                                {task.start}
+                              </span>
+
+                              <div className="flex w-11 shrink-0 flex-col items-center">
+                                <button
                                   type="button"
-                                  whileTap={reduce ? undefined : { scale: 0.85 }}
-                                  animate={task.done && !reduce ? { scale: [1, 1.18, 1] } : { scale: 1 }}
-                                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                                   onClick={() => toggleTask(task.id)}
-                                  aria-label={`Mark ${task.title} as ${task.done ? 'incomplete' : 'complete'}`}
-                                  className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+                                  aria-label={`Toggle ${task.title}`}
+                                  className="flex w-11 shrink-0 items-center justify-center rounded-full border border-line bg-bg transition active:scale-95"
                                   style={{
-                                    borderColor: '#E56B65',
-                                    backgroundColor: task.done ? '#E56B65' : 'transparent',
+                                    height: task.dur >= 55 ? '4rem' : task.dur >= 25 ? '3.25rem' : '2.75rem',
+                                    color: task.skipped ? 'var(--ink-2)' : task.color,
                                   }}
                                 >
-                                  <AnimatePresence initial={false}>
-                                    {task.done && (
-                                      <motion.span
-                                        key="check"
-                                        initial={reduce ? false : { scale: 0, rotate: -25 }}
-                                        animate={{ scale: 1, rotate: 0 }}
-                                        exit={reduce ? { opacity: 0 } : { scale: 0, opacity: 0 }}
-                                        transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                                  <Icon className="size-5" />
+                                </button>
+                                {!isLast && (
+                                  <div
+                                    aria-hidden="true"
+                                    className="min-h-5 flex-1 border-l-2 border-dashed border-line"
+                                  />
+                                )}
+                              </div>
+
+                              <div className="flex min-w-0 flex-1 flex-col pb-4 pt-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setActionTask(task)}
+                                    className="flex min-w-0 flex-1 flex-col text-start outline-none"
+                                  >
+                                    <span className="flex items-center gap-1.5 truncate text-[11px] text-ink-2">
+                                      <span className="truncate">{task.skipped ? 'Skipped today' : task.sub}</span>
+                                      {isPassed && (
+                                        <span className="shrink-0 rounded-full bg-[#F59E0B]/12 px-1.5 py-0.5 text-[9px] font-semibold text-[#FBBF24]">
+                                          Earlier
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className={`truncate text-body-semibold font-bold ${task.done || task.skipped ? 'text-ink-2/60 line-through' : 'text-ink'}`}>
+                                      {task.title}
+                                    </span>
+                                  </button>
+                                  <div className="flex shrink-0 items-center gap-2">
+                                    {task.id === '4' && (
+                                      <button
+                                        type="button"
+                                        aria-label="Open Push-ups tracker"
+                                        onClick={() => setPushupOpen(true)}
+                                        className="flex size-7 items-center justify-center rounded-full border border-line bg-bg text-ink-2 transition active:scale-90"
                                       >
-                                        <RiCheckLine className="size-3.5 text-white" />
-                                      </motion.span>
+                                        <RiBarChartLine aria-hidden="true" className="size-3.5" />
+                                      </button>
                                     )}
-                                  </AnimatePresence>
-                                </motion.button>
+                                    <motion.button
+                                      type="button"
+                                      whileTap={reduce ? undefined : { scale: 0.85 }}
+                                      animate={task.done && !reduce ? { scale: [1, 1.18, 1] } : { scale: 1 }}
+                                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                                      onClick={() => toggleTask(task.id)}
+                                      aria-label={`Mark ${task.title} as ${task.done ? 'incomplete' : 'complete'}`}
+                                      className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${isPassed ? 'border-dashed' : ''}`}
+                                      style={{
+                                        borderColor: task.done
+                                          ? '#10B981'
+                                          : task.skipped
+                                            ? 'var(--ink-2)'
+                                            : isPassed
+                                              ? 'rgba(251, 191, 36, 0.45)'
+                                              : 'rgba(148, 163, 184, 0.4)',
+                                        backgroundColor: task.done ? '#10B981' : 'transparent',
+                                      }}
+                                    >
+                                      {task.skipped ? (
+                                        <span aria-hidden="true" className="h-0.5 w-2.5 rounded-full bg-ink-2" />
+                                      ) : (
+                                        <AnimatePresence initial={false}>
+                                          {task.done && (
+                                            <motion.span
+                                              key="check"
+                                              initial={reduce ? false : { scale: 0, rotate: -25 }}
+                                              animate={{ scale: 1, rotate: 0 }}
+                                              exit={reduce ? { opacity: 0 } : { scale: 0, opacity: 0 }}
+                                              transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                                            >
+                                              <RiCheckLine className="size-3.5 text-white" />
+                                            </motion.span>
+                                          )}
+                                        </AnimatePresence>
+                                      )}
+                                    </motion.button>
+                                  </div>
+                                </div>
+                                {task.gapNote && (
+                                  <span className="mt-2 text-[11px] text-ink-2">{task.gapNote}</span>
+                                )}
                               </div>
                             </div>
-                            {task.gapNote && (
-                              <span className="mt-2 text-[11px] text-ink-2">{task.gapNote}</span>
-                            )}
                           </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })
+                    })()}
                   </div>
                 </>
               ) : view === 'weekly' ? (
@@ -756,19 +986,24 @@ export function TaskTrackerSheet({
                     target: 7,
                   }))}
                   initialEntries={Object.fromEntries(habits.map((h) => [h.id, h.dots.slice(-7).map(Boolean)]))}
-                  todayIndex={(new Date().getDay() + 6) % 7}
+                  todayIndex={todayWeekIndex()}
                   weekLabel={monthName.format(activeDate) + ' ' + activeDate.getFullYear()}
                   onToggle={(habitId, dayIndex, done) => {
                     haptics.select()
+                    const tIdx = todayWeekIndex()
                     updateHabits(
                       habits.map((h) => {
                         if (h.id !== habitId) return h
                         const dots = [...h.dots]
                         const targetIdx = Math.max(0, dots.length - 7 + dayIndex)
                         dots[targetIdx] = done ? 1 : 0
-                        return { ...h, dots, done: targetIdx === dots.length - 1 ? done : h.done }
+                        return { ...h, dots, done: dayIndex === tIdx ? done : h.done }
                       }),
                     )
+                    // If toggling today's column in Weekly, mirror back to matching Timeline task
+                    if (dayIndex === tIdx && tasks.some((t) => linkedHabitId(t) === habitId)) {
+                      updateTasks(tasks.map((t) => (linkedHabitId(t) === habitId ? { ...t, done, skipped: false } : t)))
+                    }
                   }}
                   onClear={() => {
                     updateHabits(habits.map((h) => ({ ...h, dots: [...h.dots.slice(0, -7), 0, 0, 0, 0, 0, 0, 0], done: false })))
@@ -981,6 +1216,79 @@ export function TaskTrackerSheet({
               </>
             )}
           </motion.aside>
+          <AnimatePresence>
+            {actionTask && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Options for ${actionTask.title}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[110] flex items-end justify-center bg-black/55 backdrop-blur-[3px]"
+                onClick={() => setActionTask(null)}
+              >
+                <motion.div
+                  initial={reduce ? { opacity: 0 } : { y: 32, opacity: 0 }}
+                  animate={reduce ? { opacity: 1 } : { y: 0, opacity: 1 }}
+                  exit={reduce ? { opacity: 0 } : { y: 32, opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="ai-scope w-full max-w-lg rounded-t-[28px] border-t border-line bg-bg px-5 pt-2.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink shadow-2xl"
+                >
+                  <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/25" />
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0 leading-tight">
+                      <span className="block truncate text-body-semibold font-bold text-ink">{actionTask.title}</span>
+                      <span className="tabular-nums text-[11px] text-ink-2">{actionTask.start} · {actionTask.sub}</span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close"
+                      onClick={() => setActionTask(null)}
+                      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-ink"
+                    >
+                      <RiCloseLine className="size-5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { toggleTask(actionTask.id); setActionTask(null) }}
+                      className="flex items-center gap-3 rounded-2xl border border-line bg-surface/75 px-4 py-3 text-start text-sm font-semibold text-ink transition active:scale-[0.99]"
+                    >
+                      <RiCheckLine className="size-4.5 text-[#10B981]" />
+                      {actionTask.done ? 'Mark as remaining' : 'Done earlier (log at scheduled time)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deferTask(actionTask.id)}
+                      className="flex items-center gap-3 rounded-2xl border border-line bg-surface/75 px-4 py-3 text-start text-sm font-semibold text-ink transition active:scale-[0.99]"
+                    >
+                      <RiAlarmLine className="size-4.5 text-[#38BDF8]" />
+                      Move +1h later today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => skipTask(actionTask.id)}
+                      className="flex items-center gap-3 rounded-2xl border border-line bg-surface/75 px-4 py-3 text-start text-sm font-semibold text-ink transition active:scale-[0.99]"
+                    >
+                      <span aria-hidden="true" className="inline-flex size-4.5 items-center justify-center rounded-full border border-ink-2 text-[10px] font-bold text-ink-2">−</span>
+                      {actionTask.skipped ? 'Unskip task' : 'Skip today (no penalty)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTask(actionTask.id)}
+                      className="flex items-center gap-3 rounded-2xl border border-line/60 bg-surface/40 px-4 py-3 text-start text-sm font-semibold text-[#F43F5E] transition active:scale-[0.99]"
+                    >
+                      <RiDeleteBinLine className="size-4.5" />
+                      Delete task
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <PushupTrackerSheet
             open={pushupOpen}
             onClose={() => setPushupOpen(false)}
