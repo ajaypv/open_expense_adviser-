@@ -1,6 +1,6 @@
 import type { RemixiconComponentType } from '@remixicon/react'
 import {
-  RiArrowLeftSLine, RiArrowRightSLine, RiBodyScanLine, RiBatteryChargeLine, RiDropLine, RiFireLine, RiFootprintLine, RiHeartPulseLine, RiMoonLine, RiPulseLine, RiRestaurantLine, RiRunLine, RiSparklingLine, RiSunLine,
+  RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBodyScanLine, RiBatteryChargeLine, RiDropLine, RiFireLine, RiFocus2Line, RiFootprintLine, RiHeartPulseLine, RiMoonLine, RiPulseLine, RiRestaurantLine, RiRunLine, RiSparklingLine, RiSunLine,
 } from '@remixicon/react'
 import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import { Button } from '@/components/motion/button/base'
@@ -11,6 +11,10 @@ import { useHealthUi } from '../../HealthUi'
 import { collectOvernight, type StoredFeed } from '../../../data/overnight'
 import { BodyMetricSheet } from './BodyMetricSheet'
 import type { ScanKey } from '../../../data/bodyScan'
+import { calorieGoal, macroTargets } from '../../../data/goals'
+import { stepGoal } from '../../../data/walking'
+import { addWater } from '../../../data/water'
+import { weightGoal } from '../../../data/weight'
 import { haptics } from '../../../core/haptics'
 import { BodyReadings } from './BodyReadings'
 import { coachSnapshot, type SnapshotTile } from '../../../data/coachSnapshot'
@@ -40,13 +44,19 @@ function DailyReadings({ data, onAsk, logMeal, canChat }: {
   const { day } = coachSnapshot(data)
   const ask = (question: string) => { haptics.select(); onAsk(question) }
   const hint = canChat ? 'Ask Coach' : 'Set up Coach'
+  const kcalGoal = calorieGoal()
+  const proteinGoal = Math.round(macroTargets(kcalGoal).protein)
+  const stepsGoal = stepGoal()
+  const wGoal = weightGoal()
+  const recoveryScore = data?.insights?.recovery?.score
   const reading = (tile: SnapshotTile) => {
     const { Icon, tone } = LOOK[tile.id]
     const pillar = isPillar(tile)
     return (
       <Button key={tile.id} variant="ghost" onClick={() => ask(tile.ask)}
         aria-label={`${tile.label}: ${tile.value === '–' ? '' : `${tile.value}${tile.unit ? ` ${tile.unit}` : ''}, `}${tile.note}. ${hint}.`}
-        className={cx(readingButton, 'flex-col justify-start gap-0.5 rounded-2xl px-1 py-1 @min-[19rem]:py-2', !pillar && 'items-start px-2 text-start @min-[19rem]:px-3')}>
+        className={cx(readingButton, 'relative flex-col justify-start gap-0.5 rounded-2xl border border-line/60 bg-background-secondary-default/45 px-2 py-2.5', !pillar && 'items-start px-3 text-start')}>
+        <RiArrowRightUpLine aria-hidden="true" className="absolute top-2 right-2 size-3 text-text-secondary opacity-50" />
         <span className="flex items-center gap-1 text-caption-1-medium text-text-secondary">
           <Icon aria-hidden="true" className="size-4 shrink-0" style={{ color: tone }} />{tile.label}
         </span>
@@ -58,16 +68,38 @@ function DailyReadings({ data, onAsk, logMeal, canChat }: {
     )
   }
   return (
-    <section aria-label="Your day" className="@container flex flex-col gap-2">
-      <div className="coach-prompt grid grid-cols-3 items-stretch rounded-3xl border border-border-button-default bg-background-primary-default px-1 py-1 @min-[19rem]:py-2">
+    <section aria-label="Your day" className="@container flex flex-col gap-2.5 pb-4">
+      {/* Active Goal & Today's Focus card */}
+      <div className="health-reference-card flex flex-col gap-2 rounded-3xl border border-border-button-default p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-text-primary">
+            <RiFocus2Line aria-hidden="true" className="size-4 text-[#10B981]" />
+            Active plan
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => openSheet('goals')} className="h-7 rounded-full px-2 text-[11px] font-bold text-text-secondary">
+            Edit plan
+            <RiArrowRightSLine data-icon="inline-end" aria-hidden="true" className="size-3.5" />
+          </Button>
+        </div>
+        <p className="tabular-nums text-[12px] font-semibold text-text-primary">
+          {Math.round(kcalGoal).toLocaleString()} kcal · {proteinGoal}g protein · {stepsGoal.toLocaleString()} steps{wGoal !== null ? ` · Goal ${wGoal} kg` : ''}
+        </p>
+        <p className="text-caption-1-regular leading-snug text-text-secondary">
+          {recoveryScore !== undefined
+            ? `Recovery is ${Math.round(recoveryScore)}% — focus on hydration and hitting your protein target today.`
+            : 'Focus on steady hydration, hitting your protein target, and walking breaks today.'}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 items-stretch gap-2">
         {day.filter(isPillar).map(reading)}
       </div>
       <section aria-label="Today's goals" className="health-reference-card flex flex-col gap-1 rounded-3xl border border-border-button-default p-2">
         {day.filter((tile) => tile.goal).map((tile) => {
           const { Icon, tone } = LOOK[tile.id]
           const action = tile.id === 'steps' ? { name: 'Start walk', text: 'Walk', run: () => openSheet('walk') }
-            : tile.id === 'water' ? { name: 'Log water', text: 'Log', run: () => openSheet('water') }
-              : { name: 'Log meal', text: 'Log', run: logMeal }
+            : tile.id === 'water' ? { name: 'Add 250 ml water', text: '+250', run: () => { haptics.tap(); addWater(new Date(), 250) } }
+              : { name: 'Log meal', text: 'Log meal', run: logMeal }
           const summary = `${tile.label}: ${tile.value === '–' ? tile.note : `${tile.value} of ${tile.goal}${tile.unit ? ` ${tile.unit}` : ''}, ${tile.note}`}`
           return (
             <div key={tile.id} className="flex items-center gap-2">
@@ -82,14 +114,14 @@ function DailyReadings({ data, onAsk, logMeal, canChat }: {
                 {tile.fraction != null && <HMeter label={summary} fraction={tile.fraction} tone={tone} />}
               </Button>
               <Button variant="secondary" aria-label={action.name} onClick={action.run}
-                className="min-h-11 w-14 shrink-0 rounded-2xl bg-background-secondary-default px-1 text-caption-1-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                className="tabular-nums min-h-10 min-w-16 shrink-0 rounded-2xl border border-line bg-background-secondary-default px-2.5 text-[11px] font-bold text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                 {action.text}
               </Button>
             </div>
           )
         })}
       </section>
-      <div className="health-reference-card grid grid-cols-2 rounded-3xl border border-border-button-default p-1">
+      <div className="grid grid-cols-2 gap-2">
         {day.filter((tile) => !isPillar(tile) && !tile.goal).map(reading)}
       </div>
     </section>
@@ -97,9 +129,9 @@ function DailyReadings({ data, onAsk, logMeal, canChat }: {
 }
 
 const panels = {
-  morning: { title: 'Morning note', Icon: RiSunLine },
-  day: { title: 'Daily readings', Icon: RiPulseLine },
-  body: { title: 'Body & profile', Icon: RiBodyScanLine },
+  morning: { title: 'Morning note', Icon: RiSunLine, sub: '' },
+  day: { title: 'Active plan & daily context', Icon: RiPulseLine, sub: 'Connected: Recovery, Strain, Steps, Food & Water' },
+  body: { title: 'Coach memory & body context', Icon: RiBodyScanLine, sub: 'Connected: Body comp, Labs & Profile goals' },
 }
 type Panel = keyof typeof panels
 const transitions = { 'coach-forward': 'coach-forward', 'coach-back': 'coach-back', default: 'none' }
@@ -139,12 +171,19 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
           <div className="coach-links flex flex-col divide-y divide-separator-border">
             {(['morning', 'day', 'body'] as const).map((key) => {
               if (key === 'morning' && !morning) return null
-              const { title, Icon } = panels[key]
+              const { title, Icon, sub } = panels[key]
               return (
                 <Button key={key} data-panel={key} variant="ghost" onClick={() => navigate(key)}
-                  className="h-auto min-h-13 justify-start gap-3 whitespace-normal rounded-none px-2 py-2 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                  className="h-auto min-h-13 justify-start gap-3 whitespace-normal rounded-none px-2 py-2.5 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                   <Icon aria-hidden="true" className="size-5 shrink-0 text-text-secondary" />
-                  <span>{title}{key === 'morning' && morning && <span className="block text-caption-1-regular text-text-secondary">{morning.feed.headline}</span>}</span>
+                  <span>
+                    {title}
+                    {key === 'morning' && morning ? (
+                      <span className="block text-caption-1-regular text-text-secondary">{morning.feed.headline}</span>
+                    ) : sub ? (
+                      <span className="block text-caption-2-regular text-text-secondary">{sub}</span>
+                    ) : null}
+                  </span>
                   <RiArrowRightSLine aria-hidden="true" className="ms-auto size-5 shrink-0 text-text-secondary rtl:rotate-180" />
                 </Button>
               )

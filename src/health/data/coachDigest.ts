@@ -279,10 +279,24 @@ export function coachSignals(d: AppData, now = Date.now(), facts?: Facts): Signa
   const w = f.weight;
   if (w?.goal != null && w.perWeek !== null) {
     const fast = Math.abs(w.perWeek) > Math.max(1, w.latest * 0.01);
+    const rate = `${w.perWeek < 0 ? '−' : '+'}${r1(Math.abs(w.perWeek))} kg/wk`;
+    const wksText =
+      w.weeksLeft !== null
+        ? w.weeksLeft < 10
+          ? `~${r1(w.weeksLeft)} weeks`
+          : `~${Math.round(w.weeksLeft)} weeks`
+        : null;
     out.push(
       fast
-        ? { id: 'weight', text: `Weight is moving ${r1(Math.abs(w.perWeek))} kg a week, which is fast`, ask: 'Is my weight changing too fast?' }
-        : { id: 'weight', text: w.weeksLeft !== null ? `Weight is heading to your goal, about ${plural(Math.max(1, Math.round(w.weeksLeft)), 'week')} at this pace` : `Weight is ${r1(Math.abs(w.toGo ?? 0))} kg from your goal and not moving toward it`, ask: 'Am I on track for my weight goal?' },
+        ? { id: 'weight', text: `Trending ${rate}, faster than the usual 0.5–1% weekly pace`, ask: 'Is my weight changing too fast?' }
+        : {
+            id: 'weight',
+            text:
+              wksText !== null
+                ? `Trending ${rate} · ${wksText} to reach ${r1(w.goal)} kg at this pace`
+                : `Weight is ${r1(Math.abs(w.toGo ?? 0))} kg from ${r1(w.goal)} kg and holding steady`,
+            ask: 'Am I on track for my weight goal?',
+          },
     );
   }
   if (f.loss) {

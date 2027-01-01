@@ -45,17 +45,20 @@ const END_H = 22.5
 const SPAN_H = END_H - START_H
 
 const STEPS: RhythmStep[] = [
-  { id: 'wake', time: '6:30 – 7:00 AM', short: '6:30', atH: 6.5, startH: 6, endH: 7.5, title: 'Wake up + 500 ml water', note: 'Rehydrates after sleep and wakes up digestion.', icon: 'sun', color: '#0B7EC8', kind: 'water' },
+  { id: 'wake', time: '6:30 – 7:00 AM', short: '6:30a', atH: 6.5, startH: 6, endH: 7.5, title: 'Wake up + 500 ml water', note: 'Rehydrates after sleep and wakes up digestion.', icon: 'sun', color: '#0B7EC8', kind: 'water' },
   { id: 'breakfast', time: '7:30 – 9:00 AM', short: '8a', atH: 8.2, startH: 7, endH: 10.5, title: 'Breakfast (protein-first)', note: 'Supports morning cortisol, steady focus, and fewer cravings.', icon: 'meal', color: '#E07A2E', kind: 'meal' },
   { id: 'supp_am', time: '9:00 AM', short: '9a', atH: 9.2, startH: 8.5, endH: 10.5, title: 'Morning supplements', note: 'Vitamin D3 (with breakfast fat), Vitamin B12 / Iron if needed.', icon: 'supplement', color: '#2E947F', kind: 'habit' },
   { id: 'green_tea', time: '10:30 – 11:00 AM', short: '11a', atH: 10.8, startH: 10, endH: 11.75, title: 'Green tea + water', note: 'Gentle antioxidant & focus boost without hurting iron absorption.', icon: 'green', color: '#10B981', kind: 'habit' },
   { id: 'lunch', time: '12:30 – 2:00 PM', short: '1p', atH: 13.2, startH: 12, endH: 15, title: 'Lunch (balanced plate)', note: 'Peak insulin sensitivity — best time for complex carbs + veggies.', icon: 'meal', color: '#E07A2E', kind: 'meal' },
-  { id: 'snack_pm', time: '4:00 – 5:00 PM', short: '4:30', atH: 16.5, startH: 15.5, endH: 17.75, title: 'Tea / light snack', note: 'Nuts, fruit, or herbal tea to prevent an evening sugar crash.', icon: 'tea', color: '#A75D33', kind: 'meal' },
-  { id: 'water_pm', time: '5:30 PM', short: '5:30', atH: 17.6, startH: 17, endH: 18.5, title: 'Hydration top-up', note: 'Finish most daily water before late evening to protect sleep.', icon: 'water', color: '#0B7EC8', kind: 'water' },
-  { id: 'dinner', time: '7:00 – 8:30 PM', short: '7:30', atH: 19.6, startH: 18, endH: 21, title: 'Light dinner', note: 'Finish 2.5–3 hrs before bed for lower RHR and deeper sleep.', icon: 'meal', color: '#2168C1', kind: 'meal' },
-  { id: 'supp_pm', time: '9:30 PM', short: '9:30', atH: 21.4, startH: 21, endH: 23, title: 'Evening supplements', note: 'Optional magnesium glycinate for calm recovery & sleep.', icon: 'supplement', color: '#818CF8', kind: 'habit' },
+  { id: 'snack_pm', time: '4:00 – 5:00 PM', short: '4:30p', atH: 16.5, startH: 15.5, endH: 17.75, title: 'Tea / light snack', note: 'Nuts, fruit, or herbal tea to prevent an evening sugar crash.', icon: 'tea', color: '#A75D33', kind: 'meal' },
+  { id: 'water_pm', time: '5:30 PM', short: '5:30p', atH: 17.6, startH: 17, endH: 18.5, title: 'Hydration top-up', note: 'Finish most daily water before late evening to protect sleep.', icon: 'water', color: '#0B7EC8', kind: 'water' },
+  { id: 'dinner', time: '7:00 – 8:30 PM', short: '7:30p', atH: 19.6, startH: 18, endH: 21, title: 'Light dinner', note: 'Finish 2.5–3 hrs before bed for lower RHR and deeper sleep.', icon: 'meal', color: '#2168C1', kind: 'meal' },
+  { id: 'supp_pm', time: '9:30 PM', short: '9:30p', atH: 21.4, startH: 21, endH: 23, title: 'Evening supplements', note: 'Optional magnesium glycinate for calm recovery & sleep.', icon: 'supplement', color: '#818CF8', kind: 'habit' },
   { id: 'winddown', time: '10:00 – 10:30 PM', short: '10p', atH: 22.4, startH: 22, endH: 24, title: 'Wind down (kitchen closed)', note: 'Starts your 12–14h overnight fast for repair & gut rest.', icon: 'moon', color: '#A75D33', kind: 'habit' },
 ]
+
+const COMPACT_IDS = ['wake', 'breakfast', 'green_tea', 'lunch', 'snack_pm', 'dinner', 'winddown']
+const COMPACT_STEPS = STEPS.filter((s) => COMPACT_IDS.includes(s.id))
 
 function IconOf({ name, className }: { name: RhythmIcon; className?: string }) {
   switch (name) {
@@ -77,19 +80,19 @@ function HorizontalGraph({
   isDone,
   nowH,
   isToday,
+  nextId,
 }: {
   isDone: (s: RhythmStep) => boolean
   nowH: number
   isToday: boolean
+  nextId: string
 }) {
   const wavePath =
     'M 2 34 C 12 22, 22 10, 34 14 C 46 18, 56 8, 68 18 C 80 28, 90 22, 98 36'
   const showNow = isToday && nowH >= START_H && nowH <= END_H
   const nowPct = pctOf(nowH)
 
-  const compactSteps = STEPS.filter((s) =>
-    ['wake', 'breakfast', 'green_tea', 'lunch', 'snack_pm', 'dinner', 'winddown'].includes(s.id),
-  )
+  const compactSteps = COMPACT_STEPS
 
   return (
     <div className="relative flex flex-col gap-1 pt-2 pb-1">
@@ -97,14 +100,15 @@ function HorizontalGraph({
       <div className="relative h-6 w-full">
         {compactSteps.map((s) => {
           const done = isDone(s)
+          const isNext = isToday && !done && s.id === nextId
           return (
             <span
               key={s.id}
               title={s.title}
-              className="absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-full"
+              className={`absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-full ${isNext ? 'ring-2 ring-ink/40' : ''}`}
               style={{
                 left: `${pctOf(s.atH)}%`,
-                backgroundColor: done ? 'var(--health-recovery, #2E947F)' : `color-mix(in srgb, ${s.color} 16%, transparent)`,
+                backgroundColor: done ? '#10B981' : `color-mix(in srgb, ${s.color} 16%, transparent)`,
                 color: done ? '#fff' : s.color,
               }}
             >
@@ -203,8 +207,8 @@ export function DailyRhythmTimeline({
     return false
   }
 
-  const nextStep = STEPS.find((s) => !isDone(s) && s.endH >= nowH) ?? STEPS[STEPS.length - 1]
-  const doneCount = STEPS.filter(isDone).length
+  const nextStep = COMPACT_STEPS.find((s) => !isDone(s) && s.endH >= nowH) ?? COMPACT_STEPS[COMPACT_STEPS.length - 1]
+  const doneCount = COMPACT_STEPS.filter(isDone).length
 
   return (
     <>
@@ -233,12 +237,12 @@ export function DailyRhythmTimeline({
               )}
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-semibold text-text-secondary">
-              {doneCount}/{STEPS.length}
+              {doneCount}/{COMPACT_STEPS.length}
               <RiArrowRightSLine aria-hidden="true" className="size-4" />
             </span>
           </div>
 
-          <HorizontalGraph isDone={isDone} nowH={nowH} isToday={isToday} />
+          <HorizontalGraph isDone={isDone} nowH={nowH} isToday={isToday} nextId={nextStep.id} />
         </button>
       </Card>
 
@@ -274,7 +278,7 @@ export function DailyRhythmTimeline({
               <div className="mx-auto flex max-w-xl flex-col gap-4">
                 <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
                   <CardContent className="px-4">
-                    <HorizontalGraph isDone={isDone} nowH={nowH} isToday={isToday} />
+                    <HorizontalGraph isDone={isDone} nowH={nowH} isToday={isToday} nextId={nextStep.id} />
                   </CardContent>
                 </Card>
 

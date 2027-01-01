@@ -1,5 +1,5 @@
-import { useMemo, useSyncExternalStore } from 'react'
-import { RiArrowRightUpLine, RiFileAddLine, RiFolderOpenLine, RiRestaurantLine, RiSettings3Line, RiSparklingLine } from '@remixicon/react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { RiArrowRightUpLine, RiFlashlightLine, RiFlaskLine, RiRestaurantLine, RiSettings3Line, RiSparklingLine } from '@remixicon/react'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { Button } from '@/components/motion/button/base'
 import { haptics } from '../../core/haptics'
@@ -8,6 +8,7 @@ import { COACH_ASKS, coachSignals } from '../../data/coachDigest'
 import { hasGoal, memoryOn, onMemory } from '../../data/coachMemory'
 import { chatKey, gatewayKey } from '../../data/gemini'
 import { localCoachOn } from '../../data/overnight'
+import { refreshScreenTimeContext, screenTimeCtxOn } from '../../data/screenTimeContext'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
 import { CoachChat } from './ai/CoachChat'
@@ -19,26 +20,34 @@ const needsGoal = () => memoryOn() && !hasGoal()
 
 export default function AiScreen() {
   const { data } = useHealth()
-  const { setTab, openSheet } = useHealthUi()
+  const { setTab } = useHealthUi()
   const offerGoal = useSyncExternalStore(onMemory, needsGoal)
   const signal = useMemo(() => data && coachSignals(data)[0], [data])
+
+  useEffect(() => {
+    if (screenTimeCtxOn()) void refreshScreenTimeContext(data?.sleep ?? [])
+  }, [data?.sleep])
 
   return (
     <DirectionProvider locale="en-US">
       <div className="health-overview ai-scope" dir="ltr">
-        <CoachChat layout="page" empty={(ask, { actions, logMeal, addPdf, setup }) => {
-          const provider = DEMO && !chatKey() ? 'Demo' : localCoachOn() ? 'On device' : gatewayKey.get() ? 'AI Gateway' : 'Gemini'
+        <CoachChat layout="page" empty={(ask, { actions, logMeal, setup }) => {
+          const provider = DEMO && !chatKey() ? 'Sample data' : localCoachOn() ? 'On device' : gatewayKey.get() ? 'AI Gateway' : 'Gemini'
+          const recoveryPct = data?.insights?.recovery?.score
           const first = signal?.ask ?? COACH_ASKS[0]
-          const more = [
+          const smartMore = [
             ...(offerGoal ? ['Help me set a goal'] : []),
-            ...COACH_ASKS.filter((q) => q !== first && !(signal?.id === 'plan' && q === 'Plan my day')),
-          ].slice(0, 2)
+            ...(recoveryPct !== undefined
+              ? [`Plan today around ${Math.round(recoveryPct)}% recovery`]
+              : ['Plan my day']),
+            'Explain my flagged lab markers',
+          ].filter((q) => q !== first).slice(0, 2)
           const send = (question: string) => { haptics.select(); ask(question) }
           return (
             <CoachDashboard data={data} onAsk={ask} logMeal={logMeal} canChat={!setup}>
               <header className="flex items-center gap-2">
                 <h1 className="text-title-2-semibold text-text-primary">Coach</h1>
-                {!setup && <span className="rounded-full bg-background-primary-default px-2 py-1 text-caption-2-medium text-text-secondary">{provider}</span>}
+                {!setup && <span className="rounded-full bg-background-primary-default px-2.5 py-1 text-caption-2-medium text-text-secondary">{provider}</span>}
                 <div className="ms-auto flex items-center gap-1">
                   {actions}
                   <Button variant="ghost" size="icon" aria-label="Coach settings in Profile" onClick={() => setTab('profile')}
@@ -63,7 +72,7 @@ export default function AiScreen() {
                       {signal && <span className="text-body-2-regular text-text-secondary">{signal.text}</span>}
                     </Button>
                     <div className="px-4">
-                      {more.map((question) => (
+                      {smartMore.map((question) => (
                         <Button key={question} variant="ghost" onClick={() => send(question)}
                           className="h-auto min-h-12 w-full justify-between gap-2 whitespace-normal rounded-none border-t border-separator-border px-1 py-2 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus-ring">
                           {question}<RiArrowRightUpLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary rtl:-rotate-90" />
@@ -72,18 +81,36 @@ export default function AiScreen() {
                     </div>
                   </section>
                 )}
-                <div role="group" aria-label="Quick actions" className="coach-shortcuts grid grid-cols-3 gap-2">
+                <div role="group" aria-label="AI coaching actions" className="coach-shortcuts grid grid-cols-3 gap-2">
                   {[
-                    { label: 'Log meal', icon: RiRestaurantLine, run: logMeal },
-                    { label: 'Add PDF', icon: RiFileAddLine, run: addPdf },
-                    { label: 'Records', icon: RiFolderOpenLine, run: () => openSheet('records') },
-                  ].map(({ label, icon: Icon, run }) => (
+                    {
+                      label: 'Suggest meal',
+                      icon: RiRestaurantLine,
+                      color: '#F59E0B',
+                      run: () => send('Suggest my next meal based on my remaining calories and protein target today.'),
+                    },
+                    {
+                      label: 'Lab insights',
+                      icon: RiFlaskLine,
+                      color: '#3B82F6',
+                      run: () => send('Explain my latest flagged lab markers and what I should focus on.'),
+                    },
+                    {
+                      label: 'Adapt workout',
+                      icon: RiFlashlightLine,
+                      color: '#10B981',
+                      run: () => send('Adjust my workout plan today based on my recovery and strain.'),
+                    },
+                  ].map(({ label, icon: Icon, color, run }) => (
                     <Button key={label} variant="secondary" onClick={run}
-                      className="h-auto min-h-18 min-w-0 flex-col gap-1.5 whitespace-normal rounded-2xl border-border-button-default bg-background-primary-default px-1 py-3 text-caption-1-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-                      <Icon aria-hidden="true" className="size-5" />{label}
+                      className="h-auto min-h-18 min-w-0 flex-col gap-1.5 whitespace-normal rounded-2xl border-border-button-default bg-background-primary-default px-1.5 py-3 text-caption-1-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                      <Icon aria-hidden="true" className="size-5" style={{ color }} />{label}
                     </Button>
                   ))}
                 </div>
+                <p className="px-1 text-center text-[11px] leading-snug text-text-secondary">
+                  Grounded in your synced Vitals, Labs &amp; Food · Informational coaching, not medical diagnosis.
+                </p>
             </CoachDashboard>
           )
         }} />

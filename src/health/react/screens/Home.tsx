@@ -27,6 +27,7 @@ import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
 import { OverviewSnapshot } from './home/OverviewSnapshot'
 import { OverviewWeek } from './home/OverviewWeek'
+import { ScreenTimeHomeCard } from './home/ScreenTimeHomeCard'
 import { SleepPerformanceCard } from './home/SleepPerformanceCard'
 import { StrainRecoveryCard } from './home/StrainRecoveryCard'
 import { StressMovementCard } from './home/StressMovementCard'
@@ -147,6 +148,7 @@ export default function HomeScreen() {
     pager: <FoodAndWater day={day} isToday={isToday} />,
     todayMeals: <TodayMealsCard day={day} isToday={isToday} />,
     tonightSleep: isToday ? <TonightSleepCard data={data} /> : null,
+    screenTime: isToday ? <ScreenTimeHomeCard data={data} /> : null,
     weight: <WeightCard data={data} day={day} />,
     bodyComp: isToday ? <BodyCompCard data={data} /> : null,
     liveVitals: isToday ? <LiveVitalsCard data={data} /> : null,

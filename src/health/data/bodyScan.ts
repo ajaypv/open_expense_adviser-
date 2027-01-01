@@ -33,7 +33,7 @@ export const SCAN_FIELDS: ScanField[] = [
   { key: 'boneMass', label: 'Bone mass', unit: 'kg', dp: 2, min: 0.5, max: 8 },
   { key: 'bmr', label: 'BMR', unit: 'kcal', dp: 0, min: 500, max: 4500 },
   { key: 'metabolicAge', label: 'Metabolic age', unit: 'years', dp: 0, min: 5, max: 110 },
-  { key: 'visceralFat', label: 'Visceral fat', unit: '%', dp: 2, min: 0, max: 80 },
+  { key: 'visceralFat', label: 'Visceral fat', unit: '', dp: 1, min: 0, max: 59 },
   { key: 'subcutaneousFat', label: 'Subcutaneous fat', unit: '%', dp: 2, min: 0, max: 80 },
   { key: 'proteinMass', label: 'Protein mass', unit: 'kg', dp: 2, min: 1, max: 60 },
   { key: 'muscleMass', label: 'Muscle mass', unit: 'kg', dp: 2, min: 5, max: 150 },

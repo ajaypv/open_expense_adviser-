@@ -39,21 +39,24 @@ const WEEKS = [
   { id: 3, label: '3 wk ago' },
 ] as const
 
-const dayLetter = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
+const dayShort2 = (d: Date) =>
+  d.toLocaleDateString([], { weekday: 'short' }).slice(0, 2)
 
 function weekTotals(today: Date, weeksAgo: number) {
+  const todayKey = dayKey(today)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today)
     d.setDate(d.getDate() - weeksAgo * 7 - (6 - i))
     return startOfDay(d)
   })
   const rows = days.map((d) => {
-    const isToday = dayKey(d) === dayKey(today)
+    const isToday = dayKey(d) === todayKey
     const list = isToday ? inRange(d.getTime()) : mealsOf(d)
     const t = totalsOf(list)
     return {
       day: d,
-      label: dayLetter.format(d),
+      isToday,
+      label: dayShort2(d),
       kcal: Math.round(t.kcal),
       proteinKcal: Math.round(t.protein * 4),
       carbsKcal: Math.round(t.carbs * 4),
@@ -61,9 +64,18 @@ function weekTotals(today: Date, weeksAgo: number) {
     }
   })
   const total = rows.reduce((s, r) => s + r.kcal, 0)
-  const logged = rows.filter((r) => r.kcal > 0).length
-  const avg = logged ? Math.round(total / logged) : 0
-  return { rows, total, avg }
+  // Exclude unfinished current day from daily average when completed logged days exist
+  const completedLogged = rows.filter((r) => !r.isToday && r.kcal > 0)
+  const allLogged = rows.filter((r) => r.kcal > 0)
+  const avgRows = completedLogged.length > 0 ? completedLogged : allLogged
+  const avg = avgRows.length ? Math.round(avgRows.reduce((s, r) => s + r.kcal, 0) / avgRows.length) : 0
+  return {
+    rows,
+    total,
+    avg,
+    avgExcludesToday: completedLogged.length > 0 && rows.some((r) => r.isToday && r.kcal > 0),
+    avgDayCount: avgRows.length,
+  }
 }
 
 export function FoodGoalProgress({ today }: { today: Date }) {
@@ -107,23 +119,33 @@ export function FoodGoalProgress({ today }: { today: Date }) {
     return filtered.length ? filtered : allWeight
   }, [allWeight, cutoff])
 
+  const weightDomain: [number, number] | undefined = useMemo(() => {
+    if (shownWeight.length < 2) return undefined
+    const vals = shownWeight.map((p) => p.kg)
+    if (targetKg !== null) vals.push(targetKg)
+    const min = Math.floor((Math.min(...vals) - 1.5) * 2) / 2
+    const max = Math.ceil((Math.max(...vals) + 1.5) * 2) / 2
+    return [Math.max(20, min), max]
+  }, [shownWeight, targetKg])
+
   // Weekly nutrition stacked data
   const curWeek = useMemo(() => weekTotals(today, weekAgo), [today, weekAgo])
   const prevWeek = useMemo(() => weekTotals(today, weekAgo + 1), [today, weekAgo])
   const pctChange = prevWeek.total > 0 ? Math.round(((curWeek.total - prevWeek.total) / prevWeek.total) * 100) : null
 
-  // Last 7 days dots for Day streak card
+  // Last 7 days dots for Meal logging streak card (unique 2-letter labels matching bar chart)
   const streakDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(today)
       d.setDate(d.getDate() - (6 - i))
       const dayStart = startOfDay(d)
       const list = dayKey(dayStart) === dayKey(today) ? inRange(dayStart.getTime()) : mealsOf(dayStart)
-      return { key: dayKey(dayStart), label: dayLetter.format(dayStart), done: list.length > 0 }
+      return { key: dayKey(dayStart), label: dayShort2(dayStart), done: list.length > 0 }
     })
   }, [today])
 
   const maxStack = Math.max(goal * 1.15, ...curWeek.rows.map((r) => r.proteinKcal + r.carbsKcal + r.fatKcal), 100)
+  const targetKcalTotal = Math.max(1, targets.protein * 4 + targets.carbs * 4 + targets.fat * 9)
 
   return (
     <div className="flex flex-col gap-3">
@@ -139,20 +161,21 @@ export function FoodGoalProgress({ today }: { today: Date }) {
               <Progress
                 value={weightProgress}
                 aria-label="Weight goal progress"
-                className="mt-1 h-1.5 bg-background-secondary-default [&>[data-slot=progress-indicator]]:bg-current"
-                style={{ color: 'var(--health-recovery)' }}
+                className="mt-1 h-1.5 bg-ink/15 [&>[data-slot=progress-indicator]]:bg-current"
+                style={{ color: '#10B981' }}
               />
               {targetKg !== null && (
-                <span className="tabular-nums text-caption-2-regular text-text-secondary">
-                  Goal <strong className="text-text-primary">{kgText(targetKg)} kg</strong>
-                </span>
+                <div className="tabular-nums flex items-center justify-between gap-1 text-[10px] text-text-secondary">
+                  <span>{firstEver ? `Start ${kgText(firstEver.kg)}` : ''}</span>
+                  <span>Goal <strong className="text-text-primary">{kgText(targetKg)} kg</strong></span>
+                </div>
               )}
             </div>
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               onClick={() => openSheet('weight', { full: true })}
-              className="h-9 w-full rounded-full"
+              className="h-9 w-full rounded-full border border-line"
             >
               Log weight
               <RiArrowRightLine data-icon="inline-end" aria-hidden="true" />
@@ -164,25 +187,25 @@ export function FoodGoalProgress({ today }: { today: Date }) {
           <CardContent className="flex h-full flex-col items-center justify-between gap-3 px-3 text-center">
             <div className="flex flex-col items-center gap-1 pt-1">
               <div className="relative flex size-12 items-center justify-center rounded-full bg-background-secondary-default">
-                <RiFireLine aria-hidden="true" className="size-7" style={{ color: 'var(--h-nutrition)' }} />
+                <RiFireLine aria-hidden="true" className="size-7" style={{ color: '#F59E0B' }} />
                 <span className="tabular-nums absolute -bottom-1 rounded-full bg-surface px-1.5 text-[11px] font-bold text-text-primary shadow-sm">
                   {run}
                 </span>
               </div>
-              <span className="mt-1.5 text-caption-1-semibold" style={{ color: 'var(--h-nutrition)' }}>
-                Day streak
+              <span className="mt-1.5 text-[11px] font-semibold" style={{ color: '#F59E0B' }}>
+                Meal logging streak
               </span>
             </div>
 
-            <div className="grid w-full grid-cols-7 gap-1">
+            <div className="grid w-full grid-cols-7 gap-0.5">
               {streakDays.map((d) => (
                 <div key={d.key} className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] font-medium text-text-secondary">{d.label}</span>
+                  <span className="text-[9.5px] font-medium text-text-secondary">{d.label}</span>
                   <span
                     aria-hidden="true"
                     className="size-3 rounded-full"
                     style={{
-                      backgroundColor: d.done ? 'var(--h-nutrition)' : 'color-mix(in srgb, var(--ink) 14%, transparent)',
+                      backgroundColor: d.done ? '#F59E0B' : 'color-mix(in srgb, var(--ink) 14%, transparent)',
                     }}
                   />
                 </div>
@@ -229,17 +252,29 @@ export function FoodGoalProgress({ today }: { today: Date }) {
                   {
                     id: 'weight',
                     name: 'Weight (kg)',
-                    color: 'var(--health-recovery)',
+                    color: '#10B981',
                     values: shownWeight.map((p) => p.kg),
                     formatValue: (v) => kgText(v),
                   },
                 ]}
+                domain={weightDomain}
                 variant="area"
                 curve="linear"
                 formatValue={(v) => `${kgText(v)} kg`}
+                formatTick={(v) => v.toFixed(1)}
                 label="Weight goal progress over time"
               >
-                <LineChartPlot height={168} showGrid showValueAxis fadeEdges={false} />
+                <LineChartPlot
+                  height={168}
+                  showGrid
+                  showValueAxis
+                  fadeEdges={false}
+                  referenceLine={
+                    targetKg !== null
+                      ? { value: targetKg, label: `Goal ${kgText(targetKg)}`, color: '#818CF8' }
+                      : undefined
+                  }
+                />
                 <LineChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg">
                   {({ category, index }) => {
                     const pt = shownWeight[index]
@@ -273,16 +308,16 @@ export function FoodGoalProgress({ today }: { today: Date }) {
         </CardContent>
       </Card>
 
-      {/* Nutritions Stacked Macro Bars */}
+      {/* Weekly Nutrition Stacked Macro Bars */}
       <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
         <CardHeader className="px-4 pb-3">
-          <CardTitle className="text-body-semibold font-bold text-text-primary">Nutritions</CardTitle>
+          <CardTitle className="text-body-semibold font-bold text-text-primary">Weekly Nutrition</CardTitle>
           {pctChange !== null && (
             <CardAction>
               <Badge
                 variant="secondary"
                 className="tabular-nums font-semibold"
-                style={{ color: pctChange >= 0 ? 'var(--health-recovery)' : 'var(--h-nutrition)' }}
+                style={{ color: pctChange >= 0 ? '#10B981' : '#F59E0B' }}
               >
                 {pctChange > 0 ? '+' : ''}{pctChange}% vs prev wk
               </Badge>
@@ -317,7 +352,11 @@ export function FoodGoalProgress({ today }: { today: Date }) {
               <span className="tabular-nums text-title-2-bold text-text-primary">
                 {curWeek.avg.toLocaleString()}
               </span>
-              <span className="text-caption-2-regular text-text-secondary">Daily avg.</span>
+              <span className="text-caption-2-regular text-text-secondary">
+                {curWeek.avgExcludesToday
+                  ? `Daily avg (${curWeek.avgDayCount}d · excl. today)`
+                  : 'Daily avg (logged days)'}
+              </span>
             </div>
           </div>
 
@@ -325,32 +364,37 @@ export function FoodGoalProgress({ today }: { today: Date }) {
             <BarChart
               categories={curWeek.rows.map((r) => r.label)}
               series={[
-                { id: 'protein', name: 'Protein', color: 'var(--health-sleep)', values: curWeek.rows.map((r) => r.proteinKcal || null) },
-                { id: 'carbs', name: 'Carbs', color: 'var(--health-strain)', values: curWeek.rows.map((r) => r.carbsKcal || null) },
-                { id: 'fats', name: 'Fats', color: 'var(--h-nutrition)', values: curWeek.rows.map((r) => r.fatKcal || null) },
+                { id: 'protein', name: 'Protein', color: '#F43F5E', values: curWeek.rows.map((r) => r.proteinKcal || null) },
+                { id: 'carbs', name: 'Carbs', color: '#3B82F6', values: curWeek.rows.map((r) => r.carbsKcal || null) },
+                { id: 'fats', name: 'Fats', color: '#F59E0B', values: curWeek.rows.map((r) => r.fatKcal || null) },
               ]}
               layout="stacked"
               max={maxStack}
               formatValue={(v) => `${r0(v)} kcal`}
               label="Weekly nutrition stacked by macronutrient"
             >
-              <BarChartPlot height={176} showGrid showValueAxis={false} barSize={16} referenceValue={goal} />
+              <BarChartPlot height={176} showGrid showValueAxis={false} barSize={18} referenceValue={goal} />
               <BarChartTooltip className="ai-scope rounded-xl border border-line bg-surface px-3 py-2 text-ink shadow-lg" />
             </BarChart>
           </div>
 
-          <div className="flex items-center justify-center gap-4 pt-1 text-caption-2-medium text-text-secondary">
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: 'var(--health-sleep)' }} />
-              Protein
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: 'var(--health-strain)' }} />
-              Carbs
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: 'var(--h-nutrition)' }} />
-              Fats
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-caption-2-medium text-text-secondary">
+            <div className="flex items-center gap-3.5">
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: '#F43F5E' }} />
+                Protein
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: '#3B82F6' }} />
+                Carbs
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: '#F59E0B' }} />
+                Fats
+              </span>
+            </div>
+            <span className="tabular-nums text-[10.5px] text-text-secondary">
+              -- Goal {r0(goal)} kcal
             </span>
           </div>
         </CardContent>
@@ -364,15 +408,25 @@ export function FoodGoalProgress({ today }: { today: Date }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 px-4">
+          <div className="flex items-center justify-between text-body-2-medium">
+            <span className="font-semibold text-text-primary">Daily calories</span>
+            <span className="tabular-nums text-text-secondary">
+              <strong className="text-text-primary">{r0(goal)}</strong> kcal / day
+            </span>
+          </div>
           {[
-            { label: 'Protein', val: targets.protein },
-            { label: 'Carbs', val: targets.carbs },
-            { label: 'Fats', val: targets.fat },
-          ].map((m, i) => (
+            { label: 'Protein', val: targets.protein, pct: Math.round((targets.protein * 4 / targetKcalTotal) * 100), color: '#F43F5E' },
+            { label: 'Carbs', val: targets.carbs, pct: Math.round((targets.carbs * 4 / targetKcalTotal) * 100), color: '#3B82F6' },
+            { label: 'Fats', val: targets.fat, pct: Math.round((targets.fat * 9 / targetKcalTotal) * 100), color: '#F59E0B' },
+          ].map((m) => (
             <div key={m.label}>
-              {i > 0 && <Separator className="mb-3" />}
+              <Separator className="mb-3" />
               <div className="flex items-center justify-between text-body-2-medium">
-                <span className="text-text-primary">{m.label}</span>
+                <span className="inline-flex items-center gap-2 text-text-primary">
+                  <span aria-hidden="true" className="size-2.5 rounded-full" style={{ backgroundColor: m.color }} />
+                  {m.label}
+                  <span className="tabular-nums text-[11px] text-text-secondary">{m.pct}%</span>
+                </span>
                 <span className="tabular-nums text-text-secondary">
                   <strong className="text-text-primary">{r0(m.val)}g</strong> / day
                 </span>

@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 
 // Each thing is on Home once. The daily check-in is on the Next page; heart, sleep and activity detail is in their own tabs; the folded "More details" is gone.
-export type HomeKey = 'rings' | 'monitors' | 'pager' | 'todayMeals' | 'tonightSleep' | 'quick' | 'stress' | 'strainRecovery' | 'weight' | 'bodyComp' | 'liveVitals' | 'labsSummary' | 'sleepPerf' | 'week' | 'vitality' | 'body'
+export type HomeKey = 'rings' | 'monitors' | 'pager' | 'todayMeals' | 'tonightSleep' | 'screenTime' | 'quick' | 'stress' | 'strainRecovery' | 'weight' | 'bodyComp' | 'liveVitals' | 'labsSummary' | 'sleepPerf' | 'week' | 'vitality' | 'body'
 
 export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'rings', label: 'Today', sub: 'Sleep, recovery and strain scores' },
@@ -13,6 +13,7 @@ export const HOME_PARTS: { key: HomeKey; label: string; sub: string }[] = [
   { key: 'pager', label: 'Food and water', sub: 'Nutrition, macros and hydration' },
   { key: 'todayMeals', label: "Today's meals", sub: 'Logged meals with slot filters' },
   { key: 'tonightSleep', label: "Tonight's sleep", sub: 'Recommended bedtime and wake target' },
+  { key: 'screenTime', label: 'Screen balance', sub: 'Suggested app limits and focus tips' },
   { key: 'quick', label: 'My day', sub: 'Sleep, workouts and walk tracker' },
   { key: 'stress', label: 'Stress & movement', sub: 'Hourly stress curve, zone bars and steps' },
   { key: 'strainRecovery', label: 'Strain & recovery', sub: '7-day dual trend chart' },
