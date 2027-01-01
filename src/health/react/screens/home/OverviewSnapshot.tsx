@@ -42,7 +42,7 @@ export function OverviewSnapshot({ data }: { data: AppData }) {
     {
       title: 'Health monitor',
       value: compared.length ? (outside.length > 0 ? `${within}/${compared.length} in range` : 'Within range') : signals.length ? 'Calibrating' : 'No readings',
-      sub: compared.length ? `${within}/${compared.length} metrics` : 'Learning usual range',
+      sub: compared.length ? (outside.length > 0 ? `${outside.length} outside range` : `${within}/${compared.length} metrics`) : 'Learning usual range',
       icon: outside.length > 0 ? <RiInformationLine aria-hidden="true" className="size-4.5" /> : <RiCheckLine aria-hidden="true" className="size-4.5" />,
       color: compared.length ? (allIn ? 'var(--health-recovery)' : 'var(--health-sleep)') : 'var(--ink-2)',
       alert: outside.length > 0,

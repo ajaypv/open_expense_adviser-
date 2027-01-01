@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { RiArrowDownSLine, RiBarChartLine, RiEqualizerLine, RiFireLine, RiHeartPulseLine } from '@remixicon/react'
+import { RiArrowDownSLine, RiBarChartLine, RiEditLine, RiEqualizerLine, RiFireLine, RiHeartPulseLine } from '@remixicon/react'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { Button } from '@/components/motion/button/base'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useToday } from '../../../data/useToday'
-import { HomePager } from '../../../ui/HomePager'
-import { openHomeOn, showHomeView } from '../../../ui/homeView'
+// Temporarily hidden: Health timeline & Today's plan (uncomment to restore)
+// import { HomePager } from '../../../ui/HomePager'
+// import { openHomeOn, showHomeView } from '../../../ui/homeView'
+import { showHomeView } from '../../../ui/homeView'
 import { dayKey } from '../../core/util'
 import { nextMilestone } from '../../data/milestones'
 import { currentWalking, statsFor, stepGoal } from '../../data/walking'
@@ -14,14 +16,16 @@ import { useHealth } from '../HealthProvider'
 import { HealthNotice, HomeSkeleton } from '../Notices'
 import { FoodAndWater, TodayMealsCard } from './home/FoodAndWater'
 import { DeepDive, type DeepKind } from './home/DeepDive'
-import { HomeTimeline } from './home/HomeTimeline'
+// Temporarily hidden: Health timeline & Today's plan (uncomment to restore)
+// import { HomeTimeline } from './home/HomeTimeline'
 import { LayoutSheet } from './home/LayoutSheet'
 import { BodyCompCard } from './home/BodyCompCard'
 import { LabsSummaryCard } from './home/LabsSummaryCard'
 import { LiveVitalsCard } from './home/LiveVitalsCard'
 import { WeightCard } from './home/WeightCard'
 import { VitalityCard } from './home/VitalityCard'
-import { NextUp } from './home/NextUp'
+// Temporarily hidden: Today's plan (uncomment to restore)
+// import { NextUp } from './home/NextUp'
 import { TodayCard } from './home/TodayCard'
 import { OverviewReveal } from './home/OverviewReveal'
 import { OverviewQuick } from './home/OverviewQuick'
@@ -31,9 +35,11 @@ import { ScreenTimeHomeCard } from './home/ScreenTimeHomeCard'
 import { SleepPerformanceCard } from './home/SleepPerformanceCard'
 import { StrainRecoveryCard } from './home/StrainRecoveryCard'
 import { StressMovementCard } from './home/StressMovementCard'
-import { TonightSleepCard } from './home/TonightSleepCard'
-import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
-import type { HomeView } from './home/homeData'
+// import { TonightSleepCard } from './home/TonightSleepCard'
+// import { MyJournalCard } from './home/MyJournalCard'
+// import { homeUi, savedHomeView, saveHomeView, streak, useHomeUi } from './home/homeData'
+// import type { HomeView } from './home/homeData'
+import { homeUi, streak, useHomeUi } from './home/homeData'
 import { homeOrder, useHomeLayout, type HomeKey } from './home/homeLayout'
 import './home/overview.css'
 
@@ -67,20 +73,21 @@ function DetailRow({ title, icon: Icon, children }: { title: string; icon: typeo
  * Remembers which of the two pages was last open (the Overview or the Timeline), as the old app did. The pager does not say when it
  * changes, but it marks the page that is out of view (`data-rest`) once it has come to rest, so this reads that.
  */
-function useRememberHomeView(box: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = box.current
-    if (!el || typeof MutationObserver === 'undefined') return
-    const look = () => {
-      // At rest exactly one page is not marked as out of view: that is the one that is open. (While the pages move, none is marked.)
-      const open = el.querySelectorAll('[data-page][data-rest="false"]')
-      if (open.length === 1) saveHomeView(open[0].getAttribute('data-page') as HomeView)
-    }
-    const watch = new MutationObserver(look)
-    watch.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-rest'] })
-    return () => watch.disconnect()
-  }, [box])
-}
+// Temporarily hidden along with HomeTimeline & NextUp (uncomment to restore)
+// function useRememberHomeView(box: RefObject<HTMLElement | null>) {
+//   useEffect(() => {
+//     const el = box.current
+//     if (!el || typeof MutationObserver === 'undefined') return
+//     const look = () => {
+//       const open = el.querySelectorAll('[data-page][data-rest="false"]')
+//       if (open.length === 1) saveHomeView(open[0].getAttribute('data-page') as HomeView)
+//     }
+//     const watch = new MutationObserver(look)
+//     watch.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-rest'] })
+//     return () => watch.disconnect()
+//   }, [box])
+// }
+void (0 as unknown as RefObject<HTMLElement | null>)
 
 /** A step goal reached or a run of days with meals logged earns a small card, once. */
 function useCelebrations(on: boolean, steps: number | null, version: number) {
@@ -112,13 +119,13 @@ export default function HomeScreen() {
   const [deep, setDeep] = useState<DeepKind | null>(null)
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  // Home opens on the page that was last open (set before the pager is made, so it does not slide there).
-  useState(() => {
-    const saved = savedHomeView()
-    if (saved !== 'overview') openHomeOn(saved)
-    return null
-  })
-  useRememberHomeView(box)
+  // Temporarily hidden: Health timeline & Today's plan (uncomment to restore)
+  // useState(() => {
+  //   const saved = savedHomeView()
+  //   if (saved !== 'overview') openHomeOn(saved)
+  //   return null
+  // })
+  // useRememberHomeView(box)
 
   const isToday = dayKey(day) === dayKey(today)
   const steps = data?.byId.get('steps')?.today ?? null
@@ -126,10 +133,13 @@ export default function HomeScreen() {
 
   if (!data) return (
     <div ref={box}>
+      {/* Temporarily hidden: Health timeline & Today's plan (uncomment to restore)
       <HomePager
         overview={status === 'starting' || status === 'syncing' ? <HomeSkeleton /> : <HealthNotice />}
         timeline={<HealthNotice />} nextPage={<HealthNotice />}
       />
+      */}
+      {status === 'starting' || status === 'syncing' ? <HomeSkeleton /> : <HealthNotice />}
     </div>
   )
 
@@ -147,7 +157,9 @@ export default function HomeScreen() {
     vitality: isToday ? <DetailRow title="Score & body age" icon={RiHeartPulseLine}><VitalityCard data={data} /></DetailRow> : null,
     pager: <FoodAndWater day={day} isToday={isToday} />,
     todayMeals: <TodayMealsCard day={day} isToday={isToday} />,
-    tonightSleep: isToday ? <TonightSleepCard data={data} /> : null,
+    // Temporarily hidden: Tonight's sleep & My journal (uncomment to restore)
+    tonightSleep: null, // isToday ? <TonightSleepCard data={data} /> : null,
+    journal: null, // isToday ? <MyJournalCard /> : null,
     screenTime: isToday ? <ScreenTimeHomeCard data={data} /> : null,
     weight: <WeightCard data={data} day={day} />,
     bodyComp: isToday ? <BodyCompCard data={data} /> : null,
@@ -177,9 +189,28 @@ export default function HomeScreen() {
             <RiEqualizerLine aria-hidden="true" className="size-5" />
           </Button>
         </div>
-        {parts.map((k) => (
-          <OverviewReveal key={k} stagger={k === 'rings'}>{shown[k]}</OverviewReveal>
-        ))}
+        {(() => {
+          const CORE = new Set<HomeKey>(['rings', 'monitors', 'quick'])
+          const firstDashIdx = parts.findIndex((k) => !CORE.has(k))
+          return parts.map((k, idx) => (
+            <div key={k}>
+              {idx === firstDashIdx && (
+                <div className="mt-4 mb-2.5 flex items-center justify-between px-0.5">
+                  <h2 className="text-title-3-semibold text-text-primary">My Dashboard</h2>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary active:scale-95 transition"
+                  >
+                    Customize
+                    <RiEditLine aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+              )}
+              <OverviewReveal stagger={k === 'rings'}>{shown[k]}</OverviewReveal>
+            </div>
+          ))
+        })()}
         {parts.length === 0 && <Button variant="secondary" onClick={() => setEditing(true)} className="min-h-12 w-full rounded-xl text-body-2-medium">Add sections to Home</Button>}
       </div>
     </DirectionProvider>
@@ -187,7 +218,10 @@ export default function HomeScreen() {
 
   return (
     <div ref={box}>
+      {/* Temporarily hidden: Health timeline & Today's plan (uncomment to restore)
       <HomePager nextPage={<NextUp data={data} />} nextLabel="Next" overview={overview} timeline={<HomeTimeline data={data} today={today} onPickDay={pickDay} />} />
+      */}
+      {overview}
       {deep && <DeepDive kind={deep} data={data} onClose={() => setDeep(null)} />}
       {editing && <LayoutSheet onClose={() => setEditing(false)} />}
     </div>

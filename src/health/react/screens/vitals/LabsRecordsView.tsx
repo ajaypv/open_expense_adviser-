@@ -81,7 +81,7 @@ const PANELS_KEY = 'h2ai.vitals.labPanels.v3'
 const VAULT_KEY = 'h2ai.vitals.vault.v1'
 const REMIND_KEY = 'h2ai.vitals.retestRemind.v1'
 
-function parseLabDate(raw?: string): Date | null {
+export function parseLabDate(raw?: string): Date | null {
   if (!raw) return null
   const d = new Date(raw.replace(/\//g, ' '))
   return Number.isNaN(d.getTime()) ? null : d
@@ -93,7 +93,7 @@ function fmtDisplayDate(raw?: string): string {
 }
 
 /** 3-tier clinical severity so mild elevations stay Amber consistently across every screen. */
-function markerSeverity(m: LabMarker): 'optimal' | 'borderline' | 'critical' {
+export function markerSeverity(m: LabMarker): 'optimal' | 'borderline' | 'critical' {
   if (m.status === 'optimal') return 'optimal'
   const span = Math.max(0.1, m.hi - m.lo)
   const dev = m.value > m.hi ? m.value - m.hi : m.value < m.lo ? m.lo - m.value : 0
@@ -117,7 +117,7 @@ function computeNextRetest(dates: (string | undefined)[]): string {
   return monthYearFmt.format(next)
 }
 
-const DEFAULT_PANELS: LabPanel[] = [
+export const DEFAULT_PANELS: LabPanel[] = [
   {
     id: 'cbc',
     code: 'CBC',

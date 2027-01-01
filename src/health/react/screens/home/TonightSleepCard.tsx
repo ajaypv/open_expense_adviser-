@@ -121,6 +121,15 @@ export function TonightSleepCard({ data }: { data: AppData }) {
             </span>
           </div>
         </div>
+
+        <Button
+          variant="secondary"
+          onClick={() => toggleAlarm(!alarmOn)}
+          className="mt-4 h-10 w-full rounded-xl text-[11px] font-bold uppercase tracking-wider"
+        >
+          <RiTimeLine data-icon="inline-start" aria-hidden="true" className="size-4" />
+          {alarmOn ? 'Alarm set · Tap to turn off' : 'Set alarm'}
+        </Button>
       </CardContent>
     </Card>
   )

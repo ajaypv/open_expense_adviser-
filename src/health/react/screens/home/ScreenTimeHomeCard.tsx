@@ -22,7 +22,6 @@ import {
   RiRefreshLine,
   RiSmartphoneLine,
   RiSnapchatLine,
-  RiSparklingLine,
   RiSpotifyLine,
   RiTelegramLine,
   RiTwitterXLine,
@@ -30,7 +29,6 @@ import {
   RiYoutubeLine,
 } from '@remixicon/react'
 import { Button } from '@/components/motion/button/base'
-import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { ScreenTime, screenTimeSupported } from '@/native/screenTime'
@@ -72,25 +70,25 @@ function suggestedLimitMs(durationMs: number): number {
   return Math.max(15, Math.round((mins * 0.65) / 5) * 5) * 60_000
 }
 
-function appVisual(packageName: string, label: string): { Icon: typeof RiSmartphoneLine | null; color: string; bg: string } {
+function appIcon(packageName: string, label: string): typeof RiSmartphoneLine | null {
   const key = `${packageName} ${label}`.toLowerCase()
-  if (key.includes('instagram')) return { Icon: RiInstagramLine, color: '#E1306C', bg: 'rgba(225, 48, 108, 0.16)' }
-  if (key.includes('youtube')) return { Icon: RiYoutubeLine, color: '#FF0033', bg: 'rgba(255, 0, 51, 0.16)' }
-  if (key.includes('whatsapp')) return { Icon: RiWhatsappLine, color: '#25D366', bg: 'rgba(37, 211, 102, 0.16)' }
-  if (key.includes('chrome')) return { Icon: RiChromeLine, color: '#4285F4', bg: 'rgba(66, 133, 244, 0.16)' }
-  if (key.includes('spotify')) return { Icon: RiSpotifyLine, color: '#1DB954', bg: 'rgba(29, 185, 84, 0.16)' }
-  if (key.includes('reddit')) return { Icon: RiRedditLine, color: '#FF4500', bg: 'rgba(255, 69, 0, 0.16)' }
+  if (key.includes('instagram')) return RiInstagramLine
+  if (key.includes('youtube')) return RiYoutubeLine
+  if (key.includes('whatsapp')) return RiWhatsappLine
+  if (key.includes('chrome')) return RiChromeLine
+  if (key.includes('spotify')) return RiSpotifyLine
+  if (key.includes('reddit')) return RiRedditLine
   if (key.includes('twitter') || key.includes('com.twitter') || label.trim().toLowerCase() === 'x') {
-    return { Icon: RiTwitterXLine, color: '#E2E8F0', bg: 'rgba(226, 232, 240, 0.14)' }
+    return RiTwitterXLine
   }
-  if (key.includes('snapchat')) return { Icon: RiSnapchatLine, color: '#FFFC00', bg: 'rgba(255, 252, 0, 0.16)' }
-  if (key.includes('netflix')) return { Icon: RiNetflixLine, color: '#E50914', bg: 'rgba(229, 9, 20, 0.16)' }
-  if (key.includes('telegram')) return { Icon: RiTelegramLine, color: '#26A5E4', bg: 'rgba(38, 165, 228, 0.16)' }
-  if (key.includes('facebook')) return { Icon: RiFacebookCircleLine, color: '#1877F2', bg: 'rgba(24, 119, 242, 0.16)' }
+  if (key.includes('snapchat')) return RiSnapchatLine
+  if (key.includes('netflix')) return RiNetflixLine
+  if (key.includes('telegram')) return RiTelegramLine
+  if (key.includes('facebook')) return RiFacebookCircleLine
   if (key.includes('game') || key.includes('pubg') || key.includes('clash') || key.includes('bgmi')) {
-    return { Icon: RiGamepadLine, color: '#A855F7', bg: 'rgba(168, 85, 247, 0.16)' }
+    return RiGamepadLine
   }
-  return { Icon: null, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.14)' }
+  return null
 }
 
 function AppIconBadge({
@@ -102,14 +100,13 @@ function AppIconBadge({
   label: string
   size?: 'sm' | 'md'
 }) {
-  const { Icon, color, bg } = appVisual(packageName, label)
+  const Icon = appIcon(packageName, label)
   const boxCls = size === 'sm' ? 'size-6 rounded-lg text-[10px]' : 'size-8 rounded-xl text-[12px]'
   const iconCls = size === 'sm' ? 'size-3.5' : 'size-4'
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center font-bold ${boxCls}`}
-      style={{ backgroundColor: bg, color }}
+      className={`flex shrink-0 items-center justify-center bg-ink/10 font-bold text-text-primary/85 ${boxCls}`}
     >
       {Icon ? <Icon className={iconCls} /> : label.trim().charAt(0).toUpperCase() || '?'}
     </span>
@@ -196,10 +193,10 @@ export function ScreenTimeHomeCard({ data }: { data: AppData }) {
         .slice()
         .sort((a, b) => b.durationMs - a.durationMs)
     : []
-  const topApp = sortedApps[0] ?? null
   const overDaily = totalMs > DAILY_LIMIT_MS
   const overMs = Math.max(0, totalMs - DAILY_LIMIT_MS)
   const homeBarMax = Math.max(DAILY_LIMIT_MS * 1.1, totalMs * 1.04)
+  const goalPct = Math.min(92, Math.max(8, (DAILY_LIMIT_MS / Math.max(1, homeBarMax)) * 100))
 
   const toggleWindDown = (checked: boolean) => {
     haptics.select()
@@ -211,96 +208,117 @@ export function ScreenTimeHomeCard({ data }: { data: AppData }) {
     }
   }
 
-  const suggestion = (() => {
-    if (!supported) {
-      return 'Connect Android Usage Access on your phone to get personalized app time limits & wind-down tips.'
-    }
-    if (!snap?.access) {
-      return 'Allow Usage Access to see which apps drain your focus and sleep, with daily limit suggestions.'
-    }
-    if (bedtimeMs !== null && bedtimeMs > BEDTIME_LIMIT_MS) {
-      const cut = Math.round((bedtimeMs - BEDTIME_LIMIT_MS) / 60_000)
-      return `Try trimming pre-sleep screen time by ~${cut}m tonight (aim under 30m before bed).`
-    }
-    if (topApp && !isAudioApp(topApp.packageName, topApp.label) && topApp.durationMs >= 45 * 60_000) {
-      const goal = suggestedLimitMs(topApp.durationMs)
-      return `Aim to keep ${topApp.label} around ${fmtShort(goal)}/day to protect focus & recovery.`
-    }
-    if (overDaily) {
-      return `Above your ${fmtShort(DAILY_LIMIT_MS)} target today — try a 30m phone-free break this evening.`
-    }
-    return 'Healthy screen balance today. Keep screens low in the final 45m before bed.'
-  })()
-
   return (
     <>
-      <Card className="health-reference-card mb-3 gap-0 rounded-3xl border-border-button-default py-4 transition active:scale-[0.99]">
+      <Card className="health-reference-card mb-3 gap-0 rounded-3xl border-border-button-default py-5 transition active:scale-[0.99]">
         <button
           type="button"
           onClick={() => {
             haptics.select()
             setOpen(true)
           }}
-          aria-label="Open full screen time details and app suggestions"
-          className="w-full px-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          aria-label="Open full screen time details and app limits"
+          className="w-full px-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >
+          {/* Header row */}
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
+            <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-text-primary">
               <RiSmartphoneLine aria-hidden="true" className="size-4 text-[#38BDF8]" />
               Screen balance
             </span>
             <div className="flex items-center gap-1.5">
-              <Badge
-                variant="secondary"
-                className="tabular-nums text-[10px] font-bold"
-                style={{ color: overDaily ? '#F59E0B' : '#38BDF8' }}
-              >
-                {snap?.access ? fmtShort(totalMs) : `Target ${fmtShort(DAILY_LIMIT_MS)}`}
-              </Badge>
+              {snap?.access && snap.today && (
+                <span
+                  className="tabular-nums rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                  style={{
+                    color: overDaily ? '#FBBF24' : '#10B981',
+                    backgroundColor: overDaily ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.14)',
+                  }}
+                >
+                  {overDaily ? `+${fmtShort(overMs)} over` : 'On target'}
+                </span>
+              )}
               <RiArrowRightSLine aria-hidden="true" className="size-4 text-text-secondary rtl:rotate-180" />
             </div>
           </div>
 
-          {snap?.access && snap.today && (
-            <div className="mt-2.5 flex flex-col gap-1.5">
-              <div className="tabular-nums flex items-center justify-between text-[10.5px]">
-                <span className="font-semibold" style={{ color: overDaily ? '#F59E0B' : '#10B981' }}>
-                  {overDaily ? `+${fmtShort(overMs)} over goal` : 'Within daily target'}
+          {/* Primary hero readout + yesterday/bedtime micro-stats */}
+          {snap?.access && snap.today ? (
+            <div className="mt-3 flex items-end justify-between gap-3">
+              <div className="flex items-baseline gap-2 tabular-nums">
+                <span className="text-[28px] font-bold leading-none tracking-tight text-text-primary">
+                  {fmtShort(totalMs)}
                 </span>
-                <span className="text-text-secondary">Goal {fmtShort(DAILY_LIMIT_MS)}</span>
+                <span className="text-[12px] font-medium text-text-secondary">
+                  / {fmtShort(DAILY_LIMIT_MS)} goal
+                </span>
               </div>
+              {deltaVsYest !== null && deltaVsYest !== 0 && (
+                <span
+                  className="tabular-nums text-[11px] font-semibold"
+                  style={{ color: deltaVsYest < 0 ? '#10B981' : '#F59E0B' }}
+                >
+                  {deltaVsYest < 0 ? '↓' : '↑'} {fmtShort(Math.abs(deltaVsYest))} vs yest
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2 text-[12px] text-text-secondary">
+              {!supported ? 'Connect Android Usage Access' : 'Daily target · ' + fmtShort(DAILY_LIMIT_MS)}
+            </p>
+          )}
+
+          {/* Target vs overflow bar with aligned goal marker label */}
+          {snap?.access && snap.today && (
+            <div className="mt-3 flex flex-col gap-1.5">
               <SplitLimitBar
                 value={totalMs}
                 limit={DAILY_LIMIT_MS}
                 maxScale={homeBarMax}
                 ariaLabel={`Screen time ${fmtShort(totalMs)} of ${fmtShort(DAILY_LIMIT_MS)} target`}
               />
+              <div className="tabular-nums relative h-4 text-[10px] font-medium text-text-secondary">
+                <span className="absolute left-0 top-0">0m</span>
+                <span
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-text-primary/80"
+                  style={{ left: `${goalPct}%` }}
+                >
+                  Goal {fmtShort(DAILY_LIMIT_MS)}
+                </span>
+              </div>
             </div>
           )}
 
-          <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-background-secondary-default/55 px-3 py-2">
-            <RiSparklingLine aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-[#38BDF8]" />
-            <p className="text-[11.5px] leading-snug text-text-primary">{suggestion}</p>
-          </div>
-
+          {/* Clean monochrome top-apps grid */}
           {sortedApps.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {sortedApps.slice(0, 4).map((app) => (
-                <span
-                  key={app.packageName}
-                  className="inline-flex items-center gap-1 rounded-lg bg-background-secondary-default/65 px-1.5 py-1"
-                >
-                  <AppIconBadge packageName={app.packageName} label={app.label} size="sm" />
-                  <span className="tabular-nums text-[10px] font-semibold text-text-secondary">
-                    {fmtShort(app.durationMs)}
-                  </span>
-                </span>
-              ))}
-              {sortedApps.length > 4 && (
-                <span className="inline-flex h-8 items-center rounded-lg bg-background-secondary-default/65 px-2 text-[10px] font-bold text-text-secondary">
-                  +{sortedApps.length - 4}
-                </span>
-              )}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {sortedApps.slice(0, 4).map((app) => {
+                const share = totalMs > 0 ? Math.min(100, Math.round((app.durationMs / totalMs) * 100)) : 0
+                return (
+                  <div
+                    key={app.packageName}
+                    className="flex min-w-0 items-center gap-2.5 rounded-2xl bg-background-secondary-default/60 px-3 py-2.5"
+                  >
+                    <AppIconBadge packageName={app.packageName} label={app.label} size="sm" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex items-baseline justify-between gap-1.5">
+                        <span className="truncate text-[11px] font-semibold text-text-primary">
+                          {app.label}
+                        </span>
+                        <span className="tabular-nums shrink-0 text-[11px] font-bold text-text-primary">
+                          {fmtShort(app.durationMs)}
+                        </span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-ink/12">
+                        <div
+                          className="h-full rounded-full bg-ink/55"
+                          style={{ width: `${Math.max(8, share)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
         </button>

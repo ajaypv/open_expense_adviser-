@@ -18,17 +18,16 @@ import { STRAIN_WORDS, type HrvTrend } from '../../../data/performance'
 import { vitals } from '../../../data/vitals'
 import { stepGoal } from '../../../data/walking'
 import { useHealthUi } from '../../HealthUi'
-import { EveningCard } from '../../kit/EveningCard'
 import { ReferenceGauge } from '../../kit/ReferenceGauge'
 import { recoveryScoreColor, sleepScoreColor, strainScoreColor, SLEEP_SCORE_COLORS } from '../../kit/tones'
 import { HSheet } from '../../ui'
 import { Hypnogram } from '../sleep/Hypnogram'
 import { SleepHeart } from '../sleep/SleepHeart'
 import { SleepStagesBreakdown } from '../sleep/SleepStagesBreakdown'
+import { HoursOfSleepCard, SleepDeepDiveDetails } from '../sleep/SleepDeepDiveDetails'
 import { RecoveryBreakdown } from '../vitals/RecoveryBreakdown'
 import { StrainZonesBreakdown } from '../vitals/StrainZonesBreakdown'
 import { stepsOn } from './homeData'
-import { BedtimeScreenTime } from './BedtimeScreenTime'
 
 export type DeepKind = 'sleep' | 'recovery' | 'activity'
 
@@ -91,28 +90,59 @@ function HrvBand({ trend: t }: { trend: HrvTrend }) {
 function HistoryCard({ history: source, onOpen }: { history: History; onOpen?: () => void }) {
   const history = onOpen ? { ...source, days: source.days.slice(-7), values: source.values.slice(-7) } : source
   const categories = history.days.map((day) => history.days.length <= 7 ? dateLabel(day) : new Date(`${day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }))
-  const available = history.values.some((value) => value !== null)
+  const numericVals = history.values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+  const available = numericVals.length > 0
+  const latestVal = available ? numericVals[numericVals.length - 1] : null
+  const avgVal = available ? numericVals.reduce((a, b) => a + b, 0) / numericVals.length : null
   const readouts = history.values.length <= 7
   const sleepBars = history.id === 'sleep-duration'
-  const heading = <span className="text-start text-body-2-medium text-text-primary">{history.title} <span className="text-caption-1-regular text-text-secondary">({history.unit})</span></span>
+  const deltaUp = latestVal !== null && avgVal !== null ? latestVal >= avgVal : true
+  const heading = (
+    <span className="text-start text-[11px] font-bold uppercase tracking-[0.12em] text-text-primary">
+      {history.title} <span className="font-medium text-text-secondary">({history.unit})</span>
+    </span>
+  )
   return (
     <Card className={CARD}>
-      {onOpen ? (
-        <Button data-pillar-focus={history.id} variant="ghost" onClick={onOpen} className="mb-4 min-h-11 w-full justify-between gap-2 px-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-          {heading}<RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-        </Button>
-      ) : <h2 className="mb-4">{heading}</h2>}
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          {onOpen ? (
+            <Button data-pillar-focus={history.id} variant="ghost" onClick={onOpen} className="h-auto min-h-6 justify-start gap-1.5 p-0 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+              {heading}
+            </Button>
+          ) : <h2>{heading}</h2>}
+          {available && latestVal !== null && (
+            <div className="mt-1 flex items-baseline gap-2 tabular-nums">
+              <span className="text-title-2-semibold font-bold text-text-primary">{history.format(latestVal)}</span>
+              {avgVal !== null && (
+                <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${deltaUp ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {deltaUp ? '▲' : '▼'} <span className="font-normal text-text-secondary">{history.format(avgVal)} avg</span>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        {onOpen && (
+          <button
+            type="button"
+            aria-label={`Open ${history.title}`}
+            onClick={onOpen}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-background-secondary-default"
+          >
+            <RiArrowRightSLine aria-hidden="true" className="size-4.5 rtl:rotate-180" />
+          </button>
+        )}
+      </div>
       {!available ? <p className="text-body-2-regular text-text-secondary">No readings available for this period.</p> : history.bars ? (
         <BarChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} max={sleepBars ? Math.max(SLEEP_TARGET, ...history.values.map((value) => value ?? 0)) : history.max} formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
-          <BarChartPlot height={180} showGrid={false} showValueAxis={false} showValues={readouts} barSize={sleepBars ? 12 : 5} referenceValue={sleepBars ? SLEEP_TARGET : undefined} /><BarChartTooltip />
+          <BarChartPlot height={176} showGrid showValueAxis={false} showValues={readouts} barSize={sleepBars ? 16 : 8} referenceValue={sleepBars ? SLEEP_TARGET : undefined} /><BarChartTooltip />
         </BarChart>
       ) : (
         <LineChart categories={categories} series={[{ id: history.id, name: `${history.title} (${history.unit})`, color: history.color, values: history.values }]} variant="area" curve="linear" formatValue={history.format} label={`${history.title} (${history.unit}), recorded history`}>
-          <LineChartPlot height={170} showGrid={false} showValueAxis={false} showPointValues={readouts} fadeEdges={false} /><LineChartTooltip />
+          <LineChartPlot height={172} showGrid showValueAxis={false} showPointValues={readouts} fadeEdges={false} /><LineChartTooltip />
         </LineChart>
       )}
-      <p className="mt-3 text-caption-2-regular text-text-secondary">{history.currentOnly ? 'Only the current estimate is available. Earlier scores are not stored and are left empty.' : 'Gaps mean no recorded reading.'}</p>
-      {sleepBars && available && <p className="mt-1 text-caption-2-regular text-text-secondary">Hours:minutes asleep. Dashed line: 7h 30m reference, not a historical personal sleep need.</p>}
+      {sleepBars && available && <p className="mt-2 text-[11px] text-text-secondary">Dashed line marks 7h 30m reference target.</p>}
     </Card>
   )
 }
@@ -395,16 +425,26 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                     {kind === 'sleep' ? (
                       <>
                         {/* Zone 1: 4-Pillar Score Drivers right under the hero gauge */}
-                        {nightIndex === 0 && <Card className={CARD}>
+                        {nightIndex === 0 && <Card className={`${CARD} relative overflow-visible`}>
+                          <span aria-hidden="true" className="absolute -top-1.5 left-1/2 -translate-x-1/2 size-3 rotate-45 border-l border-t border-border-button-default bg-surface" />
                           <section aria-label="Sleep contributors">
                             <h2 className="sr-only">Sleep contributors</h2>
                             <div className="divide-y divide-separator-border">
                               {(sleep?.parts ?? []).map((part) => {
                                 const percent = part.of > 0 ? Math.round(part.points / part.of * 100) : null
+                                const tier = percent === null ? -1 : percent < 60 ? 0 : percent < 85 ? 1 : 2
                                 const name = part.name === 'Sufficiency' ? 'Hours vs. needed' : part.name === 'Consistency' ? 'Sleep consistency' : part.name === 'Efficiency' ? 'Sleep efficiency' : part.name
                                 const Icon = part.name.toLowerCase().includes('consisten') ? RiTimeLine : part.name.toLowerCase().includes('efficien') ? RiCheckLine : RiMoonLine
-                                return <Button key={part.name} variant="ghost" onClick={() => setInfo({ title: name, value: percent !== null ? `${percent}%` : '--', comparison: part.text, description: 'A contributor to this app’s local Sleep Performance estimate, not a score imported from WHOOP.', Icon })} className="h-auto min-h-18 w-full justify-start gap-3 rounded-xl px-0 py-3 text-start">
-                                  <Icon aria-hidden="true" className="size-5 shrink-0" /><span className="min-w-0 flex-1"><span className="block text-body-2-medium text-text-primary">{name}</span><span className="block text-caption-2-regular text-text-secondary">{part.text}</span></span><span className="tabular-nums text-headline-semibold text-text-primary">{percent !== null ? `${percent}%` : '--'}</span><RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                                return <Button key={part.name} variant="ghost" onClick={() => setInfo({ title: name, value: percent !== null ? `${percent}%` : '--', comparison: part.text, description: 'A contributor to this app’s local Sleep Performance estimate, not a score imported from WHOOP.', Icon })} className="h-auto min-h-16 w-full justify-start gap-3 rounded-xl px-0 py-3 text-start">
+                                  <Icon aria-hidden="true" className="size-4.5 shrink-0 text-text-secondary" />
+                                  <span className="min-w-0 flex-1 text-[11px] font-bold uppercase tracking-[0.08em] text-text-primary truncate">{name}</span>
+                                  <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
+                                    {[0, 1, 2].map((seg) => (
+                                      <i key={seg} className="h-1 w-4 rounded-sm" style={{ background: seg === tier ? qualityColors[seg] : 'rgba(148,163,184,0.22)' }} />
+                                    ))}
+                                  </span>
+                                  <span className="tabular-nums min-w-11 text-end text-body-semibold font-bold text-text-primary">{percent !== null ? `${percent}%` : '--'}</span>
+                                  <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary rtl:rotate-180" />
                                 </Button>
                               })}
                               {!sleep && <p className="py-3 text-body-2-regular text-text-secondary">No Sleep Performance breakdown available yet.</p>}
@@ -413,30 +453,16 @@ export function DeepDive({ kind, data, onClose }: { kind: DeepKind; data: AppDat
                           </section>
                         </Card>}
 
-                        {/* Zone 2: Overnight Sleep Architecture */}
+                        {/* Zone 2: Overnight HR Curve above Typical Range Stages */}
+                        {night && <HoursOfSleepCard data={data} night={night} />}
                         {night && <SleepStagesBreakdown night={night} />}
 
-                        {/* Zone 3: Session link + Pre-bed screen time */}
-                        {night && (
-                          <Button data-pillar-focus="sleep-session" variant="secondary" onClick={() => navigate({ kind: 'session' })} className="health-reference-card h-auto min-h-20 justify-between gap-3 whitespace-normal rounded-3xl border-border-button-default p-4 text-start">
-                            <RiMoonLine aria-hidden="true" className="size-5 shrink-0" />
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="text-body-semibold text-text-primary">Overnight hypnogram &amp; heart rate</span>
-                              <span className="tabular-nums text-caption-1-regular text-text-secondary">
-                                {time(night.start)} – {time(night.end)} · {fmtMinutes(night.asleepMinutes)} asleep
-                              </span>
-                            </span>
-                            <RiArrowRightSLine aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" />
-                          </Button>
-                        )}
-                        {nightIndex === 0 && <BedtimeScreenTime sleep={data.sleep} />}
-
-                        {/* Zone 5: Tonight's plan (Evening check-in) */}
-                        {nightIndex === 0 && <EveningCard data={data} onLeave={onClose} />}
+                        {/* Zone 2b: Missing WHOOP Sleep deep-dive cards */}
+                        {night && <SleepDeepDiveDetails data={data} night={night} />}
                       </>
                     ) : null}
-                    <section aria-label="Weekly trends" className="flex flex-col gap-4">
-                      <h2 className="text-body-semibold text-text-primary">Weekly trends</h2>
+                    <section aria-label="Weekly trends" className="flex flex-col gap-3">
+                      <h2 className="px-0.5 text-title-3-semibold text-text-primary">Weekly trends</h2>
                       {histories
                         .filter((item) => {
                           if ((kind === 'sleep' || kind === 'activity') && item.currentOnly) return false

@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { removeSolidBackground } from '../dress/imageCutout'
+import { useState } from 'react'
 
 export interface MascotEntry {
   id: string
@@ -50,32 +49,9 @@ export const MASCOTS: MascotEntry[] = Object.entries(RAW_GLOB)
   })
   .sort((a, b) => a.num.localeCompare(b.num))
 
-const cutoutCache = new Map<string, string>()
-
-export function useCutoutSrc(rawSrc: string, id: string): string {
-  const [src, setSrc] = useState<string>(() => cutoutCache.get(id) ?? rawSrc)
-
-  useEffect(() => {
-    const cached = cutoutCache.get(id)
-    if (cached) {
-      setSrc(cached)
-      return
-    }
-    let alive = true
-    void removeSolidBackground(rawSrc, 26)
-      .then((cut) => {
-        cutoutCache.set(id, cut)
-        if (alive) setSrc(cut)
-      })
-      .catch(() => {
-        /* keep original if canvas fails */
-      })
-    return () => {
-      alive = false
-    }
-  }, [rawSrc, id])
-
-  return src
+/** All mascot PNGs are pre-processed with transparent alpha channels, so return src immediately with zero white flash. */
+export function useCutoutSrc(rawSrc: string, _id: string): string {
+  return rawSrc
 }
 
 function MascotItem({

@@ -4,7 +4,7 @@
  */
 import {
   RiArrowDownSLine,
-  RiArrowRightSLine,
+  RiAddLine,
   RiArrowUpSLine,
   RiBikeLine,
   RiCloseLine,
@@ -15,6 +15,7 @@ import {
   RiMentalHealthLine,
   RiMoonLine,
   RiRunLine,
+  RiTimerLine,
   RiWalkLine,
 } from '@remixicon/react'
 import { useState } from 'react'
@@ -86,136 +87,180 @@ export function OverviewQuick({ data }: { data: AppData }) {
   }
 
   return (
-    <Card aria-label="My day" className="health-reference-card mb-3 gap-0 rounded-3xl border-border-button-default py-4">
-      <CardHeader className="gap-1 px-4 pb-3">
-        <CardTitle className="flex min-w-0 items-center">
-          <Button
-            variant="ghost"
-            aria-label="My day: review today's activities"
-            aria-haspopup="dialog"
-            onClick={() => setReview(true)}
-            className="h-auto min-h-8 gap-1 px-0 text-xs font-bold uppercase tracking-widest text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-          >
-            My day
-            <RiArrowRightSLine data-icon="inline-end" aria-hidden="true" className="text-text-secondary rtl:rotate-180" />
-          </Button>
-        </CardTitle>
-        <CardAction>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openSheet('walk')}
-            className="rounded-full"
-          >
-            <RiWalkLine data-icon="inline-start" aria-hidden="true" />
-            Start walk
-          </Button>
-        </CardAction>
-      </CardHeader>
+    <section aria-label="My day" className="mb-3 space-y-2.5">
+      {/* Section Header: Bold "My Day" + Circular "+" quick-add button */}
+      <div className="flex items-center justify-between px-0.5">
+        <h2 className="text-title-3-semibold text-text-primary">My Day</h2>
+        <button
+          type="button"
+          aria-label="Quick add activity"
+          onClick={() => {
+            haptics.select()
+            openSheet('walk')
+          }}
+          className="flex size-9 items-center justify-center rounded-full bg-text-primary text-bg shadow-sm transition active:scale-95"
+        >
+          <RiAddLine aria-hidden="true" className="size-5" />
+        </button>
+      </div>
 
-      <CardContent className="flex flex-col gap-2 px-4">
-        {sleep && (
-          <Button
-            variant="ghost"
-            onClick={() => open('sleep')}
-            className="h-auto min-h-14 w-full justify-between gap-2.5 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <Badge
-                className="tabular-nums h-8 min-w-19 justify-center gap-1 rounded-lg px-2 text-xs font-bold text-white"
-                style={{ backgroundColor: '#4F46E5' }}
-              >
-                <RiMoonLine data-icon="inline-start" aria-hidden="true" className="size-3.5" />
-                {fmtDurationBadge(sleep.asleepMinutes)}
-              </Badge>
-              <div className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">Sleep</span>
-                <span className="truncate text-caption-1-regular text-text-secondary">
-                  {sleepScore !== undefined ? `${sleepScore}% performance` : `${fmtMinutes(sleep.asleepMinutes)} asleep`}
-                </span>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1 text-caption-2-regular text-text-secondary">
-              <span className="tabular-nums whitespace-nowrap">
-                {time(sleep.start)} – {time(sleep.end)}
-              </span>
-              <RiArrowRightSLine aria-hidden="true" className="size-4 opacity-60 rtl:rotate-180" />
-            </div>
-          </Button>
-        )}
-
-        {shownWorkouts.map((session) => {
-          const det = data.insights?.workouts.get(session.startDate)
-          const mins = session.duration / 60
-          const end = new Date(new Date(session.startDate).getTime() + session.duration * 1000)
-          const { Icon, bg } = workoutMeta(session.workoutType)
-          return (
+      {/* TODAY'S ACTIVITIES card */}
+      <Card className="health-reference-card gap-0 rounded-3xl border-border-button-default py-4">
+        <CardHeader className="gap-1 px-4 pb-3">
+          <CardTitle className="text-xs font-bold uppercase tracking-widest text-text-primary">
+            Today&apos;s activities
+          </CardTitle>
+          <CardAction>
             <Button
-              key={`${session.startDate}-${session.workoutType}`}
               variant="ghost"
-              onClick={() => open('activity')}
+              size="icon"
+              aria-label="Expand My Day"
+              onClick={() => {
+                setReview(true)
+                setFullScreen(true)
+              }}
+              className="size-8 rounded-full text-text-secondary"
+            >
+              <RiExpandDiagonalLine aria-hidden="true" className="size-4" />
+            </Button>
+          </CardAction>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-2 px-4">
+          {sleep && (
+            <Button
+              variant="ghost"
+              onClick={() => open('sleep')}
               className="h-auto min-h-14 w-full justify-between gap-2.5 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <Badge
                   className="tabular-nums h-8 min-w-19 justify-center gap-1 rounded-lg px-2 text-xs font-bold text-white"
-                  style={{ backgroundColor: bg }}
+                  style={{ backgroundColor: '#4F46E5' }}
                 >
-                  <Icon data-icon="inline-start" aria-hidden="true" className="size-3.5" />
-                  {fmtDurationBadge(mins)}
+                  <RiMoonLine data-icon="inline-start" aria-hidden="true" className="size-3.5" />
+                  {fmtDurationBadge(sleep.asleepMinutes)}
                 </Badge>
                 <div className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">
-                    {prettify(session.workoutType)}
-                  </span>
+                  <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">Sleep</span>
                   <span className="truncate text-caption-1-regular text-text-secondary">
-                    {det ? `${Math.round(det.avg)} bpm avg` : fmtMinutes(mins)}
+                    {sleepScore !== undefined ? `${sleepScore}% performance` : `${fmtMinutes(sleep.asleepMinutes)} asleep`}
                   </span>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1 text-caption-2-regular text-text-secondary">
-                <span className="tabular-nums whitespace-nowrap">
-                  {time(session.startDate)} – {time(end.toISOString())}
-                </span>
-                <RiArrowRightSLine aria-hidden="true" className="size-4 opacity-60 rtl:rotate-180" />
+              <div className="flex shrink-0 items-center gap-2 text-caption-2-regular text-text-secondary">
+                <div className="flex flex-col items-end leading-tight tabular-nums">
+                  <span>{time(sleep.start)}</span>
+                  <span>{time(sleep.end)}</span>
+                </div>
+                <div className="flex flex-col items-center gap-[1px]" aria-hidden="true">
+                  <span className="size-1 rounded-full bg-white/90" />
+                  <span className="h-5 w-[2px] rounded-full bg-[#4F46E5]" />
+                  <span className="size-1 rounded-full bg-white/90" />
+                </div>
               </div>
             </Button>
-          )
-        })}
+          )}
 
-        {!sleep && workouts.length === 0 && (
-          <p className="rounded-xl bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-secondary">
-            No sleep or workouts recorded today yet.
-          </p>
-        )}
-      </CardContent>
+          {shownWorkouts.map((session) => {
+            const det = data.insights?.workouts.get(session.startDate)
+            const mins = session.duration / 60
+            const end = new Date(new Date(session.startDate).getTime() + session.duration * 1000)
+            const { Icon, bg } = workoutMeta(session.workoutType)
+            return (
+              <Button
+                key={`${session.startDate}-${session.workoutType}`}
+                variant="ghost"
+                onClick={() => open('activity')}
+                className="h-auto min-h-14 w-full justify-between gap-2.5 rounded-2xl bg-background-secondary-default px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Badge
+                    className="tabular-nums h-8 min-w-19 justify-center gap-1 rounded-lg px-2 text-xs font-bold text-white"
+                    style={{ backgroundColor: bg }}
+                  >
+                    <Icon data-icon="inline-start" aria-hidden="true" className="size-3.5" />
+                    {fmtDurationBadge(mins)}
+                  </Badge>
+                  <div className="flex min-w-0 flex-col leading-tight">
+                    <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">
+                      {prettify(session.workoutType)}
+                    </span>
+                    <span className="truncate text-caption-1-regular text-text-secondary">
+                      {det ? `${Math.round(det.avg)} bpm avg` : fmtMinutes(mins)}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 text-caption-2-regular text-text-secondary">
+                  <div className="flex flex-col items-end leading-tight tabular-nums">
+                    <span>{time(session.startDate)}</span>
+                    <span>{time(end.toISOString())}</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-[1px]" aria-hidden="true">
+                    <span className="size-1 rounded-full bg-white/90" />
+                    <span className="h-5 w-[2px] rounded-full" style={{ backgroundColor: bg }} />
+                    <span className="size-1 rounded-full bg-white/90" />
+                  </div>
+                </div>
+              </Button>
+            )
+          })}
 
-      {canToggle && (
-        <>
-          <Separator className="my-3" />
-          <CardFooter className="px-4">
+          {!sleep && workouts.length === 0 && (
+            <p className="rounded-xl bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-secondary">
+              No sleep or workouts recorded today yet.
+            </p>
+          )}
+
+          {/* Side-by-side reference action buttons */}
+          <div className="mt-1 grid grid-cols-2 gap-2">
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((v) => !v)}
-              className="w-full"
+              onClick={() => open('activity')}
+              className="h-10 rounded-xl text-[11px] font-bold uppercase tracking-wider"
             >
-              {expanded ? (
-                <>
-                  Show less
-                  <RiArrowUpSLine data-icon="inline-end" aria-hidden="true" />
-                </>
-              ) : (
-                <>
-                  Show {hiddenCount} more {hiddenCount === 1 ? 'activity' : 'activities'}
-                  <RiArrowDownSLine data-icon="inline-end" aria-hidden="true" />
-                </>
-              )}
+              <RiAddLine data-icon="inline-start" aria-hidden="true" className="size-4" />
+              Add activity
             </Button>
-          </CardFooter>
-        </>
-      )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => openSheet('walk')}
+              className="h-10 rounded-xl text-[11px] font-bold uppercase tracking-wider"
+            >
+              <RiTimerLine data-icon="inline-start" aria-hidden="true" className="size-4" />
+              Start walk
+            </Button>
+          </div>
+        </CardContent>
+
+        {canToggle && (
+          <>
+            <Separator className="my-3" />
+            <CardFooter className="px-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((v) => !v)}
+                className="w-full"
+              >
+                {expanded ? (
+                  <>
+                    Show less
+                    <RiArrowUpSLine data-icon="inline-end" aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Show {hiddenCount} more {hiddenCount === 1 ? 'activity' : 'activities'}
+                    <RiArrowDownSLine data-icon="inline-end" aria-hidden="true" />
+                  </>
+                )}
+              </Button>
+            </CardFooter>
+          </>
+        )}
 
       {typeof document !== 'undefined' &&
         createPortal(
@@ -277,33 +322,33 @@ export function OverviewQuick({ data }: { data: AppData }) {
                     </div>
                   </div>
 
-                  {/* Hero summary stats + step goal bar */}
-                  <div className="mb-3 flex shrink-0 flex-col gap-2.5 rounded-3xl border border-line bg-surface/65 p-3.5">
+                  {/* Clean 3-stat summary strip (no nested double-box) */}
+                  <div className="mb-3.5 flex shrink-0 flex-col gap-3">
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-2xl bg-bg/70 p-2.5">
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Sleep</span>
-                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#818CF8]">
+                      <div className="rounded-2xl border border-line/70 bg-surface/75 px-3 py-3">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-text-secondary">Sleep</span>
+                        <span className="tabular-nums mt-1 block text-body-semibold font-bold text-[#818CF8]">
                           {sleep ? fmtDurationBadge(sleep.asleepMinutes) : '–'}
                         </span>
                         {sleepScore !== undefined && (
-                          <span className="tabular-nums text-[10px] text-text-secondary">{sleepScore}% perf</span>
+                          <span className="tabular-nums text-[10.5px] text-text-secondary">{sleepScore}% perf</span>
                         )}
                       </div>
-                      <div className="rounded-2xl bg-bg/70 p-2.5">
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Workouts</span>
-                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#10B981]">
+                      <div className="rounded-2xl border border-line/70 bg-surface/75 px-3 py-3">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-text-secondary">Workouts</span>
+                        <span className="tabular-nums mt-1 block text-body-semibold font-bold text-[#10B981]">
                           {workouts.length > 0 ? fmtDurationBadge(minutes) : '0m'}
                         </span>
-                        <span className="tabular-nums text-[10px] text-text-secondary">
+                        <span className="tabular-nums text-[10.5px] text-text-secondary">
                           {workouts.length} {workouts.length === 1 ? 'session' : 'sessions'}
                         </span>
                       </div>
-                      <div className="rounded-2xl bg-bg/70 p-2.5">
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-text-secondary">Steps</span>
-                        <span className="tabular-nums mt-0.5 block text-body-semibold font-bold text-[#38BDF8]">
+                      <div className="rounded-2xl border border-line/70 bg-surface/75 px-3 py-3">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-text-secondary">Steps</span>
+                        <span className="tabular-nums mt-1 block text-body-semibold font-bold text-[#38BDF8]">
                           {steps !== null ? Math.round(steps).toLocaleString() : '–'}
                         </span>
-                        <span className="tabular-nums text-[10px] text-text-secondary">
+                        <span className="tabular-nums text-[10.5px] text-text-secondary">
                           /{stepGoal().toLocaleString()}
                         </span>
                       </div>
@@ -320,7 +365,7 @@ export function OverviewQuick({ data }: { data: AppData }) {
 
                   {/* Filter pills */}
                   {(sleep || workouts.length > 0) && (
-                    <div role="tablist" aria-label="Filter day timeline" className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-line/70 bg-surface/80 p-1">
+                    <div role="tablist" aria-label="Filter day timeline" className="mb-3.5 grid shrink-0 grid-cols-3 gap-1 rounded-full bg-background-secondary-default p-1 ring-1 ring-inset ring-line/60">
                       {([
                         { id: 'all', label: `All (${(sleep ? 1 : 0) + workouts.length})` },
                         { id: 'workouts', label: `Workouts (${workouts.length})` },
@@ -335,8 +380,8 @@ export function OverviewQuick({ data }: { data: AppData }) {
                             haptics.tap()
                             setDayFilter(f.id)
                           }}
-                          className={`tabular-nums h-8 rounded-lg text-[11px] font-bold transition ${
-                            dayFilter === f.id ? 'border border-line bg-ink/12 text-text-primary shadow-sm' : 'text-text-secondary'
+                          className={`tabular-nums h-8 rounded-full text-[11px] font-semibold transition ${
+                            dayFilter === f.id ? 'bg-surface text-text-primary shadow-sm ring-1 ring-line/70' : 'text-text-secondary'
                           }`}
                         >
                           {f.label}
@@ -345,8 +390,8 @@ export function OverviewQuick({ data }: { data: AppData }) {
                     </div>
                   )}
 
-                  {/* Connected vertical timeline */}
-                  <div className="flex flex-1 flex-col overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {/* WHOOP-style TODAY'S ACTIVITIES rows (duration badge + right-aligned start/end + • | • bar) */}
+                  <div className="relative flex flex-1 flex-col gap-2 overflow-y-auto pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {(() => {
                       const timelineItems = [
                         ...(sleep && (dayFilter === 'all' || dayFilter === 'sleep')
@@ -372,94 +417,94 @@ export function OverviewQuick({ data }: { data: AppData }) {
                         )
                       }
 
-                      return timelineItems.map((item, idx) => {
-                        const isLast = idx === timelineItems.length - 1
+                      return timelineItems.map((item) => {
                         if (item.kind === 'sleep') {
                           return (
-                            <div key={item.key} className="flex items-stretch gap-3">
-                              <span className="tabular-nums w-14 shrink-0 pt-3 text-end text-[10.5px] font-semibold text-text-secondary">
-                                {time(item.startIso)}
-                              </span>
-                              <div className="flex w-9 shrink-0 flex-col items-center">
-                                <span
-                                  aria-hidden="true"
-                                  className="mt-1.5 flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => { setFullScreen(false); open('sleep') }}
+                              className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-line/65 bg-surface/80 px-3.5 py-3 text-start transition active:scale-[0.99]"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <Badge
+                                  className="tabular-nums h-9 min-w-[76px] justify-center gap-1 rounded-xl px-2.5 text-xs font-bold text-white"
                                   style={{ backgroundColor: '#4F46E5' }}
                                 >
-                                  <RiMoonLine className="size-4" />
-                                </span>
-                                {!isLast && <div aria-hidden="true" className="min-h-4 flex-1 border-l-2 border-dashed border-line" />}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => { setFullScreen(false); open('sleep') }}
-                                className="mb-2.5 flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface/75 px-3.5 py-3 text-start transition active:scale-[0.99]"
-                              >
-                                <div className="min-w-0 leading-tight">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-text-primary">Sleep</span>
-                                    <Badge variant="secondary" className="tabular-nums text-[10px] font-bold" style={{ color: '#818CF8' }}>
-                                      {fmtDurationBadge(item.mins)}
-                                    </Badge>
-                                  </div>
-                                  <span className="mt-1 block text-[11px] text-text-secondary">
-                                    {sleepScore !== undefined ? `${sleepScore}% performance · ` : ''}{time(item.startIso)} – {time(item.endIso)}
+                                  <RiMoonLine data-icon="inline-start" aria-hidden="true" className="size-3.5" />
+                                  {fmtDurationBadge(item.mins)}
+                                </Badge>
+                                <div className="flex min-w-0 flex-col leading-tight">
+                                  <span className="truncate text-[12px] font-bold uppercase tracking-[0.08em] text-text-primary">Sleep</span>
+                                  <span className="mt-0.5 truncate text-[11px] text-text-secondary">
+                                    {sleepScore !== undefined ? `${sleepScore}% performance` : `${fmtMinutes(item.mins)} asleep`}
                                   </span>
                                 </div>
-                                <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary opacity-65 rtl:rotate-180" />
-                              </button>
-                            </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2 text-[10.5px] text-text-secondary">
+                                <div className="flex flex-col items-end leading-tight tabular-nums">
+                                  <span>{time(item.startIso)}</span>
+                                  <span>{time(item.endIso)}</span>
+                                </div>
+                                <div className="flex flex-col items-center gap-[1px]" aria-hidden="true">
+                                  <span className="size-1 rounded-full bg-white/90" />
+                                  <span className="h-5 w-[2px] rounded-full bg-[#4F46E5]" />
+                                  <span className="size-1 rounded-full bg-white/90" />
+                                </div>
+                              </div>
+                            </button>
                           )
                         }
 
                         const det = data.insights?.workouts.get(item.session.startDate)
                         const { Icon, bg } = workoutMeta(item.session.workoutType)
                         return (
-                          <div key={item.key} className="flex items-stretch gap-3">
-                            <span className="tabular-nums w-14 shrink-0 pt-3 text-end text-[10.5px] font-semibold text-text-secondary">
-                              {time(item.startIso)}
-                            </span>
-                            <div className="flex w-9 shrink-0 flex-col items-center">
-                              <span
-                                aria-hidden="true"
-                                className="mt-1.5 flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => { setFullScreen(false); open('activity') }}
+                            className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-line/65 bg-surface/80 px-3.5 py-3 text-start transition active:scale-[0.99]"
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <Badge
+                                className="tabular-nums h-9 min-w-[76px] justify-center gap-1 rounded-xl px-2.5 text-xs font-bold text-white"
                                 style={{ backgroundColor: bg }}
                               >
-                                <Icon className="size-4" />
-                              </span>
-                              {!isLast && <div aria-hidden="true" className="min-h-4 flex-1 border-l-2 border-dashed border-line" />}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => { setFullScreen(false); open('activity') }}
-                              className="mb-2.5 flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface/75 px-3.5 py-3 text-start transition active:scale-[0.99]"
-                            >
-                              <div className="min-w-0 leading-tight">
-                                <div className="flex items-center gap-2">
-                                  <span className="truncate text-xs font-bold uppercase tracking-wider text-text-primary">
-                                    {prettify(item.session.workoutType)}
-                                  </span>
-                                  <Badge variant="secondary" className="tabular-nums shrink-0 text-[10px] font-bold" style={{ color: bg }}>
-                                    {fmtDurationBadge(item.mins)}
-                                  </Badge>
-                                </div>
-                                <span className="mt-1 block text-[11px] text-text-secondary">
-                                  {det ? `${Math.round(det.avg)} bpm avg · ` : ''}{time(item.startIso)} – {time(item.endIso)}
+                                <Icon data-icon="inline-start" aria-hidden="true" className="size-3.5" />
+                                {fmtDurationBadge(item.mins)}
+                              </Badge>
+                              <div className="flex min-w-0 flex-col leading-tight">
+                                <span className="truncate text-[12px] font-bold uppercase tracking-[0.08em] text-text-primary">
+                                  {prettify(item.session.workoutType)}
+                                </span>
+                                <span className="mt-0.5 truncate text-[11px] text-text-secondary">
+                                  {det ? `${Math.round(det.avg)} bpm avg` : fmtMinutes(item.mins)}
                                 </span>
                               </div>
-                              <RiArrowRightSLine aria-hidden="true" className="size-4 shrink-0 text-text-secondary opacity-65 rtl:rotate-180" />
-                            </button>
-                          </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2 text-[10.5px] text-text-secondary">
+                              <div className="flex flex-col items-end leading-tight tabular-nums">
+                                <span>{time(item.startIso)}</span>
+                                <span>{time(item.endIso)}</span>
+                              </div>
+                              <div className="flex flex-col items-center gap-[1px]" aria-hidden="true">
+                                <span className="size-1 rounded-full bg-white/90" />
+                                <span className="h-5 w-[2px] rounded-full" style={{ backgroundColor: bg }} />
+                                <span className="size-1 rounded-full bg-white/90" />
+                              </div>
+                            </div>
+                          </button>
                         )
                       })
                     })()}
                   </div>
 
-                  <div className="flex shrink-0 gap-2 pt-2">
+                  {/* Clean footer with soft top fade separator */}
+                  <div className="flex shrink-0 gap-2.5 border-t border-line/60 bg-bg pt-3">
                     <Button
                       variant="secondary"
                       onClick={() => { setReview(false); setFullScreen(false); openSheet('walk') }}
-                      className="min-h-11 flex-1 rounded-xl border border-line"
+                      className="h-11 flex-1 rounded-xl border border-line/80 text-[12px] font-semibold"
                     >
                       <RiWalkLine data-icon="inline-start" aria-hidden="true" />
                       Start walk
@@ -467,7 +512,7 @@ export function OverviewQuick({ data }: { data: AppData }) {
                     <Button
                       variant="primary"
                       onClick={() => { setFullScreen(false); open('activity') }}
-                      className="min-h-11 flex-1 rounded-xl"
+                      className="h-11 flex-1 rounded-xl text-[12px] font-semibold"
                     >
                       View Activity
                     </Button>
@@ -478,6 +523,7 @@ export function OverviewQuick({ data }: { data: AppData }) {
           </AnimatePresence>,
           document.body,
         )}
-    </Card>
+      </Card>
+    </section>
   )
 }
