@@ -15,7 +15,9 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import androidx.credentials.exceptions.NoCredentialException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,12 +55,11 @@ class HealthSyncPlugin : Plugin() {
         scope.launch {
             try {
                 val credentialManager = CredentialManager.create(currentActivity)
-                val option = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(webClientId)
-                    .build()
+                // Use the explicit Sign in with Google button flow first so it always opens
+                // the account picker (no silent One Tap cooldown / "No credentials available").
+                val signInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
                 val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(option)
+                    .addCredentialOption(signInOption)
                     .build()
                 val result = credentialManager.getCredential(currentActivity, request)
                 val googleCred = GoogleIdTokenCredential.createFrom(result.credential.data)
@@ -72,6 +73,10 @@ class HealthSyncPlugin : Plugin() {
                         .put("idToken", googleCred.idToken)
                         .put("email", email)
                         .put("displayName", googleCred.displayName ?: ""),
+                )
+            } catch (e: NoCredentialException) {
+                call.reject(
+                    "No Google account available. Check Google Cloud Console: package com.opendots.lifebook, APK SHA-1 fingerprint on the Android OAuth Client ID, and your Gmail under Test users.",
                 )
             } catch (e: Exception) {
                 call.reject(e.message ?: "Google Sign-In failed")

@@ -541,10 +541,14 @@ const defaultHandler = {
     }
 
     // C) OAuth consent screen (GET /authorize)
+    // Uses redirect mode (data-ux_mode="redirect" + cookie) instead of popup mode
+    // so it works cleanly inside Android Chrome Custom Tabs without getting stuck on /gsi/transform.
     if (url.pathname === "/authorize" && request.method === "GET") {
       const oauthReq = await env.OAUTH_PROVIDER.parseAuthRequest(request);
-      const serialized = escapeHtmlAttr(JSON.stringify(oauthReq));
+      const stateKey = crypto.randomUUID();
+      await env.OAUTH_KV.put(`auth_req:${stateKey}`, JSON.stringify(oauthReq), { expirationTtl: 600 });
       const clientId = escapeHtmlAttr(env.GOOGLE_WEB_CLIENT_ID);
+      const loginUri = escapeHtmlAttr(`${url.origin}/authorize/callback`);
       const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -565,40 +569,47 @@ const defaultHandler = {
   <main class="card">
     <h1>Share Health Data with AI</h1>
     <p>Sign in with the <strong>same Google account</strong> you use in Alifebook Android to grant read-only access to your synced health summaries.</p>
-    <form id="consentForm" method="POST" action="/authorize">
-      <input type="hidden" name="oauthReq" value="${serialized}" />
-      <input type="hidden" name="credential" id="credentialInput" />
-    </form>
     <div id="g_id_onload"
          data-client_id="${clientId}"
-         data-callback="onGoogleSignIn"
+         data-ux_mode="redirect"
+         data-login_uri="${loginUri}"
          data-auto_prompt="false"></div>
     <div class="btn-wrap">
       <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-shape="pill"></div>
     </div>
     <p class="note">Read-only scope: health:read. You can revoke access anytime.</p>
   </main>
-  <script>
-    function onGoogleSignIn(response) {
-      document.getElementById("credentialInput").value = response.credential;
-      document.getElementById("consentForm").submit();
-    }
-  </script>
 </body>
 </html>`;
-      return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Set-Cookie": `health_oauth_state=${stateKey}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=None`,
+        },
+      });
     }
 
-    // D) Complete OAuth approval (POST /authorize)
-    if (url.pathname === "/authorize" && request.method === "POST") {
+    // D) Complete OAuth approval (POST /authorize or POST /authorize/callback from Google redirect mode)
+    if ((url.pathname === "/authorize" || url.pathname === "/authorize/callback") && request.method === "POST") {
       const form = await request.formData();
-      const rawReq = String(form.get("oauthReq") ?? "");
       const credential = String(form.get("credential") ?? "");
+      let rawReq = String(form.get("oauthReq") ?? "");
+
+      if (!rawReq) {
+        const cookieHeader = request.headers.get("Cookie") ?? "";
+        const match = /(?:^|;\s*)health_oauth_state=([^;]+)/.exec(cookieHeader);
+        const stateKey = match ? match[1] : "";
+        if (stateKey) {
+          rawReq = (await env.OAUTH_KV.get(`auth_req:${stateKey}`)) ?? "";
+          if (rawReq) await env.OAUTH_KV.delete(`auth_req:${stateKey}`);
+        }
+      }
+
       let oauthReq: Parameters<OAuthHelpers["completeAuthorization"]>[0]["request"];
       try {
         oauthReq = JSON.parse(rawReq);
       } catch {
-        return new Response("Invalid OAuth request", { status: 400 });
+        return new Response("OAuth session expired. Please close this tab and try connecting again.", { status: 400 });
       }
       const user = await verifyGoogleIdToken(credential, env.GOOGLE_WEB_CLIENT_ID);
       if (!user) {
@@ -611,7 +622,13 @@ const defaultHandler = {
         scope: oauthReq.scope,
         props: { userId: user.userId, email: user.email } satisfies AuthProps,
       });
-      return Response.redirect(redirectTo, 302);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: redirectTo,
+          "Set-Cookie": "health_oauth_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None",
+        },
+      });
     }
 
     return new Response("Not Found", { status: 404 });

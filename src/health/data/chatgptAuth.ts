@@ -17,6 +17,10 @@ interface NativeChatGptAuth {
   signIn(): Promise<{ connected: boolean; accessToken: string; expiresAt: number; clientId: string; email: string }>;
   getAccessToken(): Promise<{ accessToken: string; expiresAt: number }>;
   signOut(): Promise<{ ok: boolean }>;
+  addListener(
+    eventName: 'statusChanged',
+    listenerFunc: (info: { connected: boolean; email: string; expiresAt: number; clientId: string }) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const NativeChatGpt = registerPlugin<NativeChatGptAuth>('ChatGptAuth');
@@ -99,11 +103,35 @@ export function setChatGptModel(model: string): void {
   refreshSnapshot();
 }
 
+let listenerWired = false;
+function wireNativeListener() {
+  if (listenerWired || !Capacitor.isNativePlatform()) return;
+  listenerWired = true;
+  void NativeChatGpt.addListener('statusChanged', (info) => {
+    writeStr(CONNECTED_KEY, info.connected ? '1' : '0');
+    if (info.connected) writeStr(ENABLED_KEY, '1');
+    if (info.email) writeStr(EMAIL_KEY, info.email);
+    refreshSnapshot();
+  }).catch(() => undefined);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', () => void syncChatGptStatus());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void syncChatGptStatus();
+    });
+  }
+}
+
 export async function syncChatGptStatus(): Promise<ChatGptSnapshot> {
+  wireNativeListener();
   if (!Capacitor.isNativePlatform()) return getChatGptSnapshot();
   try {
+    const wasConnected = readBool(CONNECTED_KEY, false);
     const st = await NativeChatGpt.getStatus();
     writeStr(CONNECTED_KEY, st.connected ? '1' : '0');
+    if (st.connected && !wasConnected) {
+      // Freshly connected on the native side — turn Coach routing on automatically.
+      writeStr(ENABLED_KEY, '1');
+    }
     if (st.email) writeStr(EMAIL_KEY, st.email);
     if (!st.connected) writeStr(ENABLED_KEY, '0');
     refreshSnapshot();
@@ -150,13 +178,44 @@ export async function fetchChatGptModels(): Promise<string[]> {
     .sort();
 }
 
-/** Stream a response from OpenAI's Responses API (`POST /v1/responses`) using the user's ChatGPT plan token. */
+export type ResponsesContentPart =
+  | { type: 'input_text'; text: string }
+  | { type: 'input_image'; image_url: string }
+  | { type: 'input_file'; filename: string; file_data: string };
+
+export interface ResponsesMessage {
+  role: 'developer' | 'user' | 'assistant';
+  content: string | ResponsesContentPart[];
+}
+
+export interface ChatGptStreamRequest {
+  /** Top-level instructions (never use role: "system" on Sign in with ChatGPT plan tokens). */
+  instructions?: string;
+  input: string | ResponsesMessage[];
+}
+
+/**
+ * Stream a response from OpenAI's Responses API (`POST /v1/responses`) using the user's ChatGPT plan token.
+ * Strictly obeys OpenAI's SIWC plan-sharing payload rules: `stream: true`, `store: false`,
+ * no `role: "system"`, and no tuning params (`temperature`, `max_output_tokens`, `top_p`, `metadata`, `user`).
+ */
 export async function askChatGptStream(
-  prompt: string,
+  req: string | ChatGptStreamRequest,
   onText?: (soFar: string) => void,
 ): Promise<{ text: string; model: string }> {
   const { accessToken } = await NativeChatGpt.getAccessToken();
   const model = getChatGptSnapshot().model || DEFAULT_MODEL;
+  const payload = typeof req === 'string' ? { input: req } : req;
+
+  const body: Record<string, unknown> = {
+    model,
+    input: payload.input,
+    stream: true,
+    store: false,
+  };
+  if (payload.instructions) {
+    body.instructions = payload.instructions;
+  }
 
   const res = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
@@ -165,12 +224,7 @@ export async function askChatGptStream(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({
-      model,
-      input: prompt,
-      stream: true,
-      store: false,
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {

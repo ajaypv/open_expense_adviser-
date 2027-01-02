@@ -519,8 +519,9 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   async function transmit(f: File, kind: Kind, small: Packed | null, again = false, note = '') {
     if (busy.current) return
     const key = chatKey()
-    if (!key && !DEMO && !(kind === 'doc' && localCoachOn())) {
-      toast('Add your AI Gateway or Gemini key first.')
+    const gptOk = chatgptCoachOn() && (kind === 'meal' || kind === 'doc')
+    if (!key && !DEMO && !gptOk && !(kind === 'doc' && localCoachOn())) {
+      toast('Sign in with ChatGPT, or add your AI Gateway or Gemini key first.')
       return
     }
     busy.current = true

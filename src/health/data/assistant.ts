@@ -7,6 +7,7 @@
  */
 import { askLocal, askLocalDocument, localCoachOn } from './overnight';
 import { askChatGptStream, chatgptCoachOn } from './chatgptAuth';
+import { scrubPii } from './piiScrubber';
 import { findingStatus } from './findingFlags';
 import { DEMO } from '../core/util';
 import { askParsed, askStream, GeminiError } from './gemini';
@@ -260,8 +261,14 @@ export async function chat(key: string, history: Turn[], text: string, dayData =
   if (DEMO && !key) return demoChat(text, onText);
   const memory = memoryOn();
   const meds = ctxOn('records') ? activeMedications().map((m) => m.name) : [];
-  const past = history.slice(-6).map((t) => `${t.who === 'you' ? 'User' : 'Coach'}: ${t.text}`).join('\n');
-  const build = (cap: number) => `${COACH_INTRO}\n${RULE_LIST}\n\n${coachStyle(memory)}\n\n${chatFormat(memory)}\n\nNow: ${new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.\n${dayData.trim() ? `The user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, cap)}\n\n` : ''}${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${text}`;
+  const safeText = scrubPii(text).text;
+  const safeHistory = history.slice(-6).map((t) => ({ who: t.who, text: scrubPii(t.text).text }));
+  const past = safeHistory.map((t) => `${t.who === 'you' ? 'User' : 'Coach'}: ${t.text}`).join('\n');
+  const nowLabel = new Date().toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const instructions = `${COACH_INTRO}\n${RULE_LIST}\n\n${coachStyle(memory)}\n\n${chatFormat(memory)}`;
+  const devContext = (cap: number) =>
+    `Now: ${nowLabel} (the phone's local time; "today" so far means up to now). Medicines the user already tracks: ${meds.length ? meds.join(', ') : 'none'}.${dayData.trim() ? `\nThe user's data (only what they allowed; nothing else is known):\n${dayData.trim().slice(0, cap)}` : ''}`;
+  const build = (cap: number) => `${instructions}\n\n${devContext(cap)}\n\n${past ? `Earlier in this chat:\n${past}\n\n` : ''}User: ${safeText}`;
   const parts: Part[] = [{ text: build(16000) }];
   // The person chose the model on this phone: nothing goes to the cloud, and a smaller amount of data is sent so the small model can take it in.
   if (localCoachOn()) {
@@ -269,7 +276,12 @@ export async function chat(key: string, history: Turn[], text: string, dayData =
     return { ...(tooLow(v.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : v), model: 'MedGemma 2 on this phone', tried: [] };
   }
   if (chatgptCoachOn()) {
-    const res = await askChatGptStream(build(16000), (soFar) => onText?.(liveReply(soFar)));
+    const input = [
+      { role: 'developer' as const, content: devContext(16000) },
+      ...safeHistory.map((t) => ({ role: t.who === 'you' ? 'user' as const : 'assistant' as const, content: t.text })),
+      { role: 'user' as const, content: safeText },
+    ];
+    const res = await askChatGptStream({ instructions, input }, (soFar) => onText?.(liveReply(soFar)));
     const v = parseStreamed(res.text);
     return { ...(tooLow(v.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : v), model: `ChatGPT · ${res.model}`, tried: [] };
   }
@@ -318,6 +330,24 @@ export async function readDocument(key: string, base64: string, mime: string, no
     for (const p of read.pages) { try { replies.push(parseReply(p)); } catch { /* a page that would not read; the rest still count */ } }
     if (!replies.length) throw new GeminiError('The model on this phone could not read that document. Try a clearer photo, or use the cloud AI.', 0);
     return { ...mergeReplies(replies, read.pages.length, read.pageCount), model: 'MedGemma 2 on this phone', tried: [] };
+  }
+  if (chatgptCoachOn()) {
+    const safeNote = note ? scrubPii(note).text.slice(0, 300) : '';
+    const dataUrl = `data:${mime};base64,${base64}`;
+    const filePart = mime === 'application/pdf'
+      ? { type: 'input_file' as const, filename: 'document.pdf', file_data: dataUrl }
+      : { type: 'input_image' as const, image_url: dataUrl };
+    const res = await askChatGptStream({
+      instructions: `${BASE_RULES}\n\n${JSON_FORMAT}\n\n${DOC_RULES}\nToday is ${new Date().toISOString().slice(0, 10)}.`,
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: safeNote ? `The user says about this document: "${safeNote}"` : 'Read this medical document and return the JSON object.' },
+          filePart,
+        ],
+      }],
+    });
+    return { ...parseReply(res.text), model: `ChatGPT · ${res.model}`, tried: [] };
   }
   const parts: Part[] = [{ text }, { inlineData: { mimeType: mime, data: base64 } }];
   const a = await askParsed(key, parts, true, parseReply);

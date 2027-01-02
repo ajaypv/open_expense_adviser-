@@ -1,6 +1,7 @@
 package com.expensetracker.app
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import com.getcapacitor.JSObject
@@ -220,6 +221,7 @@ class ChatGptAuthPlugin : Plugin() {
                 var code: String? = null
                 var issuedClientId: String? = null
                 var errorDesc: String? = null
+                var callbackSocket: java.net.Socket? = null
 
                 while (true) {
                     val client = server.accept()
@@ -238,15 +240,18 @@ class ChatGptAuthPlugin : Plugin() {
                     if (q["error"] != null) {
                         errorDesc = q["error_description"] ?: q["error"]
                         writeHtmlResponse(client, "Sign-in cancelled", "Return to Alifebook to try again.")
+                        client.close()
                     } else if (q["state"] != state) {
                         errorDesc = "Invalid OAuth state received"
                         writeHtmlResponse(client, "Security check failed", "Please return to Alifebook and try signing in again.")
+                        client.close()
                     } else {
                         code = q["code"]
                         issuedClientId = q["client_id"]?.takeIf { it.isNotBlank() } ?: initialClientId
-                        writeHtmlResponse(client, "Connected to Alifebook", "Your ChatGPT plan is linked. You can close this tab and return to Alifebook.")
+                        // Keep the socket open until token exchange succeeds or fails
+                        // so we never show "Connected" before tokens are actually saved!
+                        callbackSocket = client
                     }
-                    client.close()
                     break
                 }
 
@@ -255,21 +260,62 @@ class ChatGptAuthPlugin : Plugin() {
                     return@launch
                 }
                 if (code.isNullOrBlank()) {
+                    callbackSocket?.let { s ->
+                        runCatching { writeHtmlResponse(s, "Missing code", "Return to Alifebook and try again.") }
+                        runCatching { s.close() }
+                    }
                     call.reject("Missing authorization code")
                     return@launch
                 }
 
                 val finalClientId = issuedClientId ?: initialClientId
-                val tokenJson = postFormToken(
-                    mapOf(
-                        "grant_type" to "authorization_code",
-                        "code" to code,
-                        "redirect_uri" to redirectUri,
-                        "client_id" to finalClientId,
-                        "code_verifier" to verifier,
-                    ),
-                )
-                call.resolve(saveTokenPayload(tokenJson, finalClientId))
+                val tokenJson = try {
+                    postFormToken(
+                        mapOf(
+                            "grant_type" to "authorization_code",
+                            "code" to code,
+                            "redirect_uri" to redirectUri,
+                            "client_id" to finalClientId,
+                            "code_verifier" to verifier,
+                        ),
+                    )
+                } catch (tokenErr: Exception) {
+                    val msg = tokenErr.message ?: "Token exchange failed"
+                    callbackSocket?.let { s ->
+                        runCatching {
+                            writeHtmlResponse(s, "Could not finish linking", msg.take(260))
+                        }
+                        runCatching { s.close() }
+                    }
+                    call.reject(msg)
+                    return@launch
+                }
+
+                val payload = saveTokenPayload(tokenJson, finalClientId)
+                notifyListeners("statusChanged", payload)
+
+                callbackSocket?.let { s ->
+                    runCatching {
+                        writeHtmlResponse(
+                            s,
+                            "Connected to Alifebook",
+                            "Your ChatGPT plan is linked. Returning to Alifebook…",
+                        )
+                    }
+                    runCatching { s.close() }
+                }
+
+                // Bring Alifebook back to the foreground over the Custom Tab.
+                launch(Dispatchers.Main) {
+                    runCatching {
+                        val back = Intent(currentActivity, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        currentActivity.startActivity(back)
+                    }
+                }
+
+                call.resolve(payload)
             } catch (e: Exception) {
                 call.reject(e.message ?: "ChatGPT sign-in failed")
             } finally {

@@ -2,6 +2,9 @@
  * Calories from Google Gemini: from a photo of food, or from a web search ("grounded" in Google Search).
  * The API key is the user's own, saved only in this phone's local storage. Photos and text go to Google.
  */
+import { askChatGptStream, chatgptCoachOn } from './chatgptAuth';
+import { scrubPii } from './piiScrubber';
+
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 /**
  * Cheapest first, because the free tier has the most room on Flash-Lite and a benchmark found it nearly as accurate as Flash
@@ -467,6 +470,20 @@ export function parseEstimate(text: string, sources: { title: string; uri: strin
 }
 
 export async function estimateFromPhoto(key: string, base64: string, note: string, chat = false): Promise<FoodEstimate> {
+  if (chatgptCoachOn()) {
+    const safeNote = note ? scrubPii(note).text.slice(0, 300) : '';
+    const res = await askChatGptStream({
+      instructions: PHOTO_PROMPT(safeNote),
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: safeNote || 'Estimate the calories and macros for this meal.' },
+          { type: 'input_image', image_url: `data:image/jpeg;base64,${base64}` },
+        ],
+      }],
+    });
+    return parseEstimate(res.text, []);
+  }
   const a = await generate(key, [{ text: PHOTO_PROMPT(note) }, { inlineData: { mimeType: 'image/jpeg', data: base64 } }], false, chat, parseEstimate);
   return a.value;
 }
