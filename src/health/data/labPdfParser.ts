@@ -321,24 +321,39 @@ export function parseLabReportText(rawText: string, fileName = 'Lab Report.pdf')
   }
 
   // 2. Check all Biochemistry / Endocrine / Lipid / Iron / Vitamin markers
+  const UPPER_ONLY_IDS = new Set(['hba1c', 'chol', 'tg', 'non_hdl', 'ldl', 'vldl', 'ast', 'alt'])
   for (const spec of LAB_SPECS) {
     const m = normalized.match(spec.pattern)
     if (!m) continue
     const val = Number(m[1])
     if (!Number.isFinite(val)) continue
     const flagStr = (m[2] ?? '').toUpperCase()
-    const parsedLo = m[4] ? Number(m[4]) : undefined
-    const parsedHi = m[5] ? Number(m[5]) : undefined
-    const lo = parsedLo !== undefined && Number.isFinite(parsedLo)
-      ? parsedLo
-      : spec.defaultLo
-    const hi = parsedHi !== undefined && Number.isFinite(parsedHi)
-      ? parsedHi
-      : spec.id === 'hdl' && parsedLo !== undefined
-        ? spec.defaultHi
-        : spec.id === 'hba1c' || spec.id === 'chol' || spec.id === 'tg' || spec.id === 'non_hdl' || spec.id === 'ldl' || spec.id === 'vldl' || spec.id === 'ast' || spec.id === 'alt'
-          ? (parsedLo ?? spec.defaultHi)
-          : spec.defaultHi
+
+    // Extract trailing numeric bounds from the matched tail (after value & flag) so
+    // optional capturing vs non-capturing unit groups can never shift lo/hi indices.
+    const nums = m.slice(3)
+      .filter((x): x is string => typeof x === 'string' && /^\d+(?:\.\d+)?$/.test(x))
+      .map(Number)
+      .filter(Number.isFinite)
+
+    let lo = spec.defaultLo
+    let hi = spec.defaultHi
+    if (nums.length >= 2 && nums[0] < nums[1]) {
+      lo = nums[0]
+      hi = nums[1]
+    } else if (nums.length === 1) {
+      if (spec.id === 'hdl') {
+        lo = nums[0]
+        hi = spec.defaultHi
+      } else if (UPPER_ONLY_IDS.has(spec.id)) {
+        lo = spec.defaultLo
+        hi = nums[0]
+      }
+    }
+    if (lo >= hi) {
+      lo = spec.defaultLo
+      hi = spec.defaultHi
+    }
 
     let flagged: 'high' | 'low' | null = null
     if (flagStr.startsWith('H') || val > hi) flagged = 'high'

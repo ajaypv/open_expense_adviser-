@@ -3,16 +3,34 @@ import { DAY, dayKey, startOfDay } from '../core/util';
 import { scans as bodyScans } from './bodyScan';
 import { getLatestCbcReport } from './cbcParser';
 import * as Food from './food';
-import { calorieGoal, macroTargets } from './goals';
+import { calorieGoal, macroTargets, setCalorieGoal } from './goals';
 import type { AppData } from './health';
 import { scrubPii } from './piiScrubber';
-import { activeMedications, activeNotes, documents } from './records';
-import { stepGoal } from './walking';
-import { addWater, WATER_GOAL, waterOn } from './water';
-import { logWeight, validKg, weightEntries, weightGoal } from './weight';
+import {
+  activeMedications,
+  activeNotes,
+  addMedication,
+  addNote,
+  documents,
+  healthNotes,
+  intakeLog,
+  logIntake,
+  medications,
+  removeMedication,
+  removeNote,
+  updateMedication,
+  updateNote,
+} from './records';
+import type { RegionId } from './nutrients';
+import { setStepGoal, stepGoal } from './walking';
+import { addWater, removeWaterEvent, WATER_GOAL, waterEventsSince, waterOn } from './water';
+import { logWeight, setWeightGoal, validKg, weightEntries, weightGoal } from './weight';
 
 const SETTINGS_KEY = 'health.mcpSync.v1';
 const IMPORTED_MEALS_KEY = 'health.mcpSync.importedMeals.v1';
+const IMPORTED_WATER_KEY = 'health.mcpSync.importedWater.v1';
+const IMPORTED_MEDS_KEY = 'health.mcpSync.importedMeds.v1';
+const IMPORTED_CONDS_KEY = 'health.mcpSync.importedConds.v1';
 const LAB_PANELS_KEY = 'h2ai.vitals.labPanels.v3';
 
 export interface McpSyncSettings {
@@ -27,6 +45,9 @@ export interface McpSyncSettings {
 export interface McpSyncSummary {
   settings: McpSyncSettings;
   pulledMeals: number;
+  pulledWater: number;
+  pulledMeds: number;
+  pulledConds: number;
   updatedDays: number;
   labsSynced: number;
   bodyScansSynced: number;
@@ -42,7 +63,7 @@ const DEFAULT_SETTINGS: McpSyncSettings = {
 };
 
 interface NativeHealthSyncPlugin {
-  signIn(options: { webClientId: string }): Promise<{ idToken: string; email: string; displayName: string }>;
+  signIn(options: { webClientId: string; workerUrl?: string }): Promise<{ idToken: string; hasSyncToken?: boolean; email: string; displayName: string }>;
   signOut(): Promise<{ ok: boolean }>;
   savePayload(options: { workerUrl?: string; webClientId?: string; payload: string }): Promise<{ ok: boolean }>;
   syncNow(options: { workerUrl: string; webClientId: string; payload: string; idToken?: string }): Promise<{
@@ -94,9 +115,9 @@ export function normalizeWorkerUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
 }
 
-function loadImportedMealMap(): Record<string, string> {
+function loadKeyMap(storageKey: string): Record<string, string> {
   try {
-    const raw = localStorage.getItem(IMPORTED_MEALS_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -108,14 +129,31 @@ function loadImportedMealMap(): Record<string, string> {
   return {};
 }
 
-function saveImportedMealMap(map: Record<string, string>): void {
+function saveKeyMap(storageKey: string, map: Record<string, string>): void {
   try {
     const entries = Object.entries(map);
-    const trimmed = entries.length > 500 ? Object.fromEntries(entries.slice(entries.length - 500)) : map;
-    localStorage.setItem(IMPORTED_MEALS_KEY, JSON.stringify(trimmed));
+    const trimmed = entries.length > 600 ? Object.fromEntries(entries.slice(entries.length - 600)) : map;
+    localStorage.setItem(storageKey, JSON.stringify(trimmed));
   } catch {
     /* ignore */
   }
+}
+
+function invertMap(map: Record<string, string>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [remoteKey, localId] of Object.entries(map)) {
+    out.set(localId, remoteKey);
+  }
+  return out;
+}
+
+/** Detect generic lab-report interpretation footnotes mistakenly saved as active conditions. */
+function isFootnoteCondition(title: string, notes?: string): boolean {
+  const text = `${title} ${notes ?? ''}`.toLowerCase();
+  if (/\(mentioned\)/.test(text)) return true;
+  if (/mentioned in .*interpretation/.test(text)) return true;
+  if (/vitamin d deficiency/.test(text) && /34\.75/.test(text)) return true;
+  return false;
 }
 
 export interface SyncDailyRecord {
@@ -125,6 +163,11 @@ export interface SyncDailyRecord {
   sleepDeepMinutes?: number;
   sleepRemMinutes?: number;
   sleepLightMinutes?: number;
+  sleepAwakeMinutes?: number | null;
+  sleepStartAt?: string | null;
+  sleepEndAt?: string | null;
+  sleepEfficiencyPct?: number | null;
+  sleepConsistencyPct?: number | null;
   sleepScore?: number | null;
   recoveryScore?: number | null;
   strainScore?: number | null;
@@ -235,6 +278,48 @@ export interface SyncPayload {
     proteinG: number;
     carbsG: number;
     fatG: number;
+    fiberG: number | null;
+    addedSugarG: number | null;
+    ultraProcessed: boolean | null;
+    source: string;
+  }[];
+  waterEvents: {
+    eventKey: string;
+    date: string;
+    loggedAt: string;
+    ml: number;
+    source: string;
+  }[];
+  medications: {
+    medKey: string;
+    name: string;
+    kind: string;
+    dose: string;
+    times: string[];
+    notes: string | null;
+    addedAtMs: number;
+    endedAtMs: number | null;
+    source: string;
+  }[];
+  medicationIntakes: {
+    intakeKey: string;
+    medKey: string;
+    medName: string | null;
+    date: string;
+    scheduledAtMs: number;
+    loggedAtMs: number;
+    status: string;
+    source: string;
+  }[];
+  conditions: {
+    condKey: string;
+    kind: string;
+    region: string | null;
+    title: string;
+    date: string;
+    untilDate: string | null;
+    status: string;
+    notes: string | null;
     source: string;
   }[];
   labs: SyncLabRecord[];
@@ -247,11 +332,52 @@ interface StoredPanel {
   name: string;
   status: string;
   date?: string;
-  markers: { name: string; value: number; unit: string; lo: number; hi: number; status: string }[];
+  markers: { id?: string; name: string; value: number; unit: string; lo: number; hi: number; status: string }[];
 }
 
 function cleanText(raw: string | undefined): string {
   return raw ? scrubPii(raw).text.trim() : '';
+}
+
+/** Canonical ranges to repair stale localStorage lab entries where older parser wrote lo === hi. */
+const RANGE_FIXES: Record<string, { lo: number | null; hi: number | null; label?: string }> = {
+  'serum iron': { lo: 65, hi: 175 },
+  tibc: { lo: 228, hi: 428 },
+  uibc: { lo: 69, hi: 240 },
+  'vitamin b12': { lo: 187, hi: 883 },
+  hba1c: { lo: null, hi: 5.7, label: '< 5.7' },
+  'non-hdl cholesterol': { lo: null, hi: 130, label: '< 130' },
+  'ldl cholesterol': { lo: null, hi: 100, label: '< 100' },
+  'vldl cholesterol': { lo: null, hi: 30, label: '< 30' },
+  'chol / hdl ratio': { lo: 0, hi: 5.0 },
+  'hdl / ldl ratio': { lo: 0.5, hi: 3.0 },
+  'ldl / hdl ratio': { lo: 0, hi: 3.0 },
+  'tsh (ultrasensitive)': { lo: 0.35, hi: 4.94 },
+};
+
+function sanitizeLabRange(name: string, value: number, rawLo: number | null, rawHi: number | null, rawStatus: string | null) {
+  let lo = rawLo;
+  let hi = rawHi;
+  let refRange = lo !== null && hi !== null ? `${lo}-${hi}` : lo !== null ? `> ${lo}` : hi !== null ? `< ${hi}` : null;
+  let status = rawStatus || null;
+
+  if (lo !== null && hi !== null && lo >= hi) {
+    const fix = RANGE_FIXES[name.toLowerCase().trim()];
+    if (fix) {
+      lo = fix.lo;
+      hi = fix.hi;
+      refRange = fix.label ?? (lo !== null && hi !== null ? `${lo}-${hi}` : hi !== null ? `< ${hi}` : null);
+      if (hi !== null && value > hi) status = 'high';
+      else if (lo !== null && value < lo) status = 'low';
+      else status = 'optimal';
+    } else {
+      // One-sided upper bound fallback when unknown marker collided lo == hi
+      lo = null;
+      refRange = `< ${hi}`;
+      status = value > hi ? 'high' : 'optimal';
+    }
+  }
+  return { refLo: lo, refHi: hi, refRange, status };
 }
 
 function collectLabRecords(): SyncLabRecord[] {
@@ -263,7 +389,6 @@ function collectLabRecords(): SyncLabRecord[] {
     out.push(rec);
   };
 
-  // 1) Structured Vitals lab panels (all markers, both optimal & flagged).
   try {
     const raw = localStorage.getItem(LAB_PANELS_KEY);
     if (raw) {
@@ -274,8 +399,13 @@ function collectLabRecords(): SyncLabRecord[] {
           const date = typeof p.date === 'string' ? p.date : null;
           for (const m of p.markers) {
             if (!m || typeof m.name !== 'string' || m.value === undefined) continue;
-            const refRange =
-              typeof m.lo === 'number' && typeof m.hi === 'number' ? `${m.lo}-${m.hi}` : null;
+            const fixed = sanitizeLabRange(
+              m.name,
+              Number(m.value),
+              typeof m.lo === 'number' ? m.lo : null,
+              typeof m.hi === 'number' ? m.hi : null,
+              m.status || null,
+            );
             push({
               recordKey: `panel:${p.code}:${m.name.toLowerCase().trim()}:${date ?? 'latest'}`,
               panelCode: p.code,
@@ -284,10 +414,10 @@ function collectLabRecords(): SyncLabRecord[] {
               markerName: m.name,
               value: String(m.value),
               unit: m.unit || null,
-              refLo: typeof m.lo === 'number' ? m.lo : null,
-              refHi: typeof m.hi === 'number' ? m.hi : null,
-              refRange,
-              status: m.status || null,
+              refLo: fixed.refLo,
+              refHi: fixed.refHi,
+              refRange: fixed.refRange,
+              status: fixed.status,
               source: 'vitals_panel',
             });
           }
@@ -295,10 +425,9 @@ function collectLabRecords(): SyncLabRecord[] {
       }
     }
   } catch {
-    /* ignore storage errors */
+    /* ignore */
   }
 
-  // 2) Latest on-device parsed CBC PDF report (de-identified: no patient/lab name sent).
   const cbc = getLatestCbcReport();
   if (cbc && cbc.markerCount > 0) {
     const cbcDate = cbc.reportDate || dayKey(new Date(cbc.parsedAt));
@@ -328,7 +457,6 @@ function collectLabRecords(): SyncLabRecord[] {
     }
   }
 
-  // 3) User-verified lab findings from uploaded medical documents.
   for (const doc of documents()) {
     if (!doc.findings?.length) continue;
     const d = doc.date || dayKey(new Date(doc.addedAt));
@@ -389,6 +517,7 @@ function collectBodyScans(): SyncBodyScan[] {
 function collectProfileContext(): SyncProfileContext {
   const kcal = calorieGoal();
   const macros = macroTargets(kcal);
+  const realNotes = activeNotes().filter((n) => !isFootnoteCondition(n.title, n.notes));
   return {
     goals: {
       calorieGoal: kcal,
@@ -406,7 +535,7 @@ function collectProfileContext(): SyncProfileContext {
       times: m.times,
       ...(m.notes ? { notes: cleanText(m.notes) } : {}),
     })),
-    notes: activeNotes().slice(0, 40).map((n) => ({
+    notes: realNotes.slice(0, 40).map((n) => ({
       kind: n.kind,
       region: n.region,
       title: cleanText(n.title) || n.title,
@@ -484,10 +613,16 @@ export function buildSyncPayload(data: AppData | null, days = 30): SyncPayload {
   for (const night of data?.sleep ?? []) {
     const key = dayKey(night.end);
     const row = ensure(key);
-    row.sleepMinutes = Math.round(night.asleepMinutes || night.totalMinutes || 0);
+    const asleep = Math.round(night.asleepMinutes || night.totalMinutes || 0);
+    row.sleepMinutes = asleep;
     row.sleepDeepMinutes = Math.round(night.stages?.deep ?? 0);
     row.sleepRemMinutes = Math.round(night.stages?.rem ?? 0);
     row.sleepLightMinutes = Math.round(night.stages?.light ?? 0);
+    row.sleepAwakeMinutes = night.stages?.awake != null ? Math.round(night.stages.awake) : null;
+    row.sleepStartAt = night.start;
+    row.sleepEndAt = night.end;
+    row.sleepEfficiencyPct =
+      night.totalMinutes > 0 ? Math.round((asleep / night.totalMinutes) * 1000) / 10 : null;
   }
 
   if (data?.stress?.days) {
@@ -501,13 +636,7 @@ export function buildSyncPayload(data: AppData | null, days = 30): SyncPayload {
     }
   }
 
-  // Reverse lookup so meals originally pulled from Claude/ChatGPT keep their original meal_key in D1.
-  const importedMap = loadImportedMealMap();
-  const mealKeyByLocalId = new Map<string, string>();
-  for (const [mealKey, localId] of Object.entries(importedMap)) {
-    mealKeyByLocalId.set(localId, mealKey);
-  }
-
+  const mealKeyByLocalId = invertMap(loadKeyMap(IMPORTED_MEALS_KEY));
   const mealEntries = Food.inRange(cutoffMs, Date.now());
   const meals = mealEntries.slice(0, 250).map((e) => {
     const remoteKey = mealKeyByLocalId.get(e.id);
@@ -520,6 +649,9 @@ export function buildSyncPayload(data: AppData | null, days = 30): SyncPayload {
       proteinG: Math.round(e.protein * 10) / 10,
       carbsG: Math.round(e.carbs * 10) / 10,
       fatG: Math.round(e.fat * 10) / 10,
+      fiberG: e.fiber ?? null,
+      addedSugarG: e.addedSugar ?? null,
+      ultraProcessed: e.ultraProcessed ?? null,
       source: remoteKey ? 'claude_mcp' : e.source,
     };
   });
@@ -541,6 +673,71 @@ export function buildSyncPayload(data: AppData | null, days = 30): SyncPayload {
     row.fatG = Math.round(t.f * 10) / 10;
   }
 
+  const waterKeyByLocalId = invertMap(loadKeyMap(IMPORTED_WATER_KEY));
+  const waterEvents = waterEventsSince(cutoffMs).slice(-250).map((e) => {
+    const remoteKey = waterKeyByLocalId.get(e.id);
+    return {
+      eventKey: remoteKey ?? e.id,
+      date: e.day,
+      loggedAt: new Date(e.at).toISOString(),
+      ml: Math.round(e.ml),
+      source: remoteKey ? 'claude_mcp' : 'phone',
+    };
+  });
+
+  const medKeyByLocalId = invertMap(loadKeyMap(IMPORTED_MEDS_KEY));
+  const medList = medications().slice(0, 80).map((m) => {
+    const remoteKey = medKeyByLocalId.get(m.id);
+    return {
+      medKey: remoteKey ?? `seed:${m.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
+      name: cleanText(m.name) || m.name,
+      kind: m.kind,
+      dose: m.dose,
+      times: m.times,
+      notes: m.notes ? cleanText(m.notes) : null,
+      addedAtMs: m.addedAt,
+      endedAtMs: m.endedAt ?? null,
+      source: remoteKey ? 'claude_mcp' : 'phone',
+    };
+  });
+
+  const medNameById = new Map(medications().map((m) => [m.id, m.name]));
+  const intakes = intakeLog()
+    .filter((i) => i.loggedAt >= cutoffMs)
+    .slice(-150)
+    .map((i) => {
+      const mKey = medKeyByLocalId.get(i.medId) ?? `seed:${(medNameById.get(i.medId) ?? i.medId).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
+      return {
+        intakeKey: `phone:intake:${mKey}:${i.at}`,
+        medKey: mKey,
+        medName: medNameById.get(i.medId) ?? null,
+        date: dayKey(new Date(i.at)),
+        scheduledAtMs: i.at,
+        loggedAtMs: i.loggedAt,
+        status: i.status,
+        source: 'phone',
+      };
+    });
+
+  const condKeyByLocalId = invertMap(loadKeyMap(IMPORTED_CONDS_KEY));
+  const condList = healthNotes()
+    .filter((n) => !isFootnoteCondition(n.title, n.notes))
+    .slice(0, 80)
+    .map((n) => {
+      const remoteKey = condKeyByLocalId.get(n.id);
+      return {
+        condKey: remoteKey ?? `seed:${n.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`,
+        kind: n.kind,
+        region: n.region,
+        title: cleanText(n.title) || n.title,
+        date: dayKey(new Date(n.date)),
+        untilDate: n.until ? dayKey(new Date(n.until)) : null,
+        status: n.status,
+        notes: n.notes ? cleanText(n.notes) : null,
+        source: remoteKey ? 'claude_mcp' : 'phone',
+      };
+    });
+
   const workouts = (data?.workouts ?? []).slice(0, 100).map((w) => {
     const detail = data?.insights?.workouts.get(w.startDate);
     return {
@@ -557,11 +754,18 @@ export function buildSyncPayload(data: AppData | null, days = 30): SyncPayload {
   });
 
   const records = [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 90);
-  const labs = collectLabRecords();
-  const scans = collectBodyScans();
-  const profileContext = collectProfileContext();
-
-  return { records, workouts, meals, labs, bodyScans: scans, profileContext };
+  return {
+    records,
+    workouts,
+    meals,
+    waterEvents,
+    medications: medList,
+    medicationIntakes: intakes,
+    conditions: condList,
+    labs: collectLabRecords(),
+    bodyScans: collectBodyScans(),
+    profileContext: collectProfileContext(),
+  };
 }
 
 interface PullResponse {
@@ -576,7 +780,47 @@ interface PullResponse {
     protein_g: number;
     carbs_g: number;
     fat_g: number;
-    source: string;
+    fiber_g?: number | null;
+    added_sugar_g?: number | null;
+    ultra_processed?: number | null;
+    deleted?: number;
+  }[];
+  waterEvents?: {
+    event_key: string;
+    date: string;
+    logged_at: string;
+    ml: number;
+    deleted?: number;
+  }[];
+  medications?: {
+    med_key: string;
+    name: string;
+    kind: string;
+    dose: string;
+    times_json: string;
+    notes: string | null;
+    added_at_ms: number | null;
+    ended_at_ms: number | null;
+    deleted?: number;
+  }[];
+  medicationIntakes?: {
+    intake_key: string;
+    med_key: string;
+    med_name: string | null;
+    date: string;
+    scheduled_at_ms: number;
+    status: string;
+  }[];
+  conditions?: {
+    cond_key: string;
+    kind: string;
+    region: string | null;
+    title: string;
+    date: string | null;
+    until_date: string | null;
+    status: string;
+    notes: string | null;
+    deleted?: number;
   }[];
   daily?: {
     date: string;
@@ -584,6 +828,11 @@ interface PullResponse {
     weight_kg: number | null;
     notes: string | null;
   }[];
+  goals?: {
+    calorieGoal?: number;
+    stepGoal?: number;
+    weightGoalKg?: number | null;
+  } | null;
 }
 
 function parseLocalDate(dateKey: string): Date | null {
@@ -597,7 +846,13 @@ async function pullAndApplyMcpUpdates(
   webClientId: string,
   since: string | null | undefined,
   idToken?: string,
-): Promise<{ pulledMeals: number; updatedDays: number; pulledAt: string | null }> {
+) {
+  let pulledMeals = 0;
+  let pulledWater = 0;
+  let pulledMeds = 0;
+  let pulledConds = 0;
+  let updatedDays = 0;
+
   try {
     const res = await NativeHealthSync.pullNow({
       workerUrl,
@@ -606,59 +861,226 @@ async function pullAndApplyMcpUpdates(
       idToken: idToken || undefined,
     });
     const parsed = JSON.parse(res.raw) as PullResponse;
-    const importedMap = loadImportedMealMap();
-    let pulledMeals = 0;
 
+    // 1) Meals (add / update / delete)
+    const mealMap = loadKeyMap(IMPORTED_MEALS_KEY);
+    let mealMapDirty = false;
     for (const m of parsed.meals ?? []) {
-      if (!m?.meal_key || importedMap[m.meal_key]) continue;
+      if (!m?.meal_key) continue;
+      const localId = mealMap[m.meal_key];
+      if (m.deleted) {
+        if (localId) {
+          Food.removeFood(localId);
+          delete mealMap[m.meal_key];
+          mealMapDirty = true;
+        }
+        continue;
+      }
       const atMs = Date.parse(m.logged_at) || parseLocalDate(m.date)?.getTime() || Date.now();
-      const localId = Food.addFood({
+      const patch = {
         at: atMs,
         name: m.name,
         kcal: Math.round(m.kcal ?? 0),
         protein: Math.round((m.protein_g ?? 0) * 10) / 10,
         carbs: Math.round((m.carbs_g ?? 0) * 10) / 10,
         fat: Math.round((m.fat_g ?? 0) * 10) / 10,
-        source: 'chat',
-        confidence: 'mcp',
-      });
-      importedMap[m.meal_key] = localId;
-      pulledMeals++;
+        ...(m.fiber_g != null ? { fiber: m.fiber_g } : {}),
+        ...(m.added_sugar_g != null ? { addedSugar: m.added_sugar_g } : {}),
+        ...(m.ultra_processed != null ? { ultraProcessed: Boolean(m.ultra_processed) } : {}),
+      };
+      if (localId && Food.foodEntries().some((e) => e.id === localId)) {
+        Food.updateFood(localId, patch);
+      } else {
+        const newId = Food.addFood({ ...patch, source: 'chat', confidence: 'mcp' });
+        mealMap[m.meal_key] = newId;
+        mealMapDirty = true;
+        pulledMeals++;
+      }
     }
-    if (pulledMeals > 0) saveImportedMealMap(importedMap);
+    if (mealMapDirty) saveKeyMap(IMPORTED_MEALS_KEY, mealMap);
 
-    let updatedDays = 0;
+    // 2) Timestamped water events (add / delete)
+    const waterMap = loadKeyMap(IMPORTED_WATER_KEY);
+    let waterMapDirty = false;
+    for (const w of parsed.waterEvents ?? []) {
+      if (!w?.event_key) continue;
+      const localId = waterMap[w.event_key];
+      if (w.deleted) {
+        if (localId) {
+          removeWaterEvent(localId);
+          delete waterMap[w.event_key];
+          waterMapDirty = true;
+        }
+        continue;
+      }
+      if (!localId) {
+        const d = parseLocalDate(w.date);
+        if (!d) continue;
+        const id = w.event_key;
+        addWater(d, Math.round(w.ml ?? 0), {
+          id,
+          at: Date.parse(w.logged_at) || Date.now(),
+          source: 'mcp',
+          silent: true,
+        });
+        waterMap[w.event_key] = id;
+        waterMapDirty = true;
+        pulledWater++;
+      }
+    }
+    if (waterMapDirty) saveKeyMap(IMPORTED_WATER_KEY, waterMap);
+
+    // 3) Medications / prescriptions (add / update / end / delete)
+    const medMap = loadKeyMap(IMPORTED_MEDS_KEY);
+    let medMapDirty = false;
+    for (const m of parsed.medications ?? []) {
+      if (!m?.med_key) continue;
+      const localId = medMap[m.med_key];
+      if (m.deleted) {
+        if (localId) {
+          removeMedication(localId);
+          delete medMap[m.med_key];
+          medMapDirty = true;
+        }
+        continue;
+      }
+      let times: string[] = [];
+      try {
+        const t = JSON.parse(m.times_json || '[]');
+        if (Array.isArray(t)) times = t.filter((x) => typeof x === 'string');
+      } catch {
+        times = [];
+      }
+      const existing =
+        (localId ? medications().find((x) => x.id === localId) : undefined) ??
+        medications().find((x) => x.name.toLowerCase() === m.name.toLowerCase());
+      if (existing) {
+        updateMedication(existing.id, {
+          name: m.name,
+          kind: m.kind === 'supplement' ? 'supplement' : 'medicine',
+          dose: m.dose ?? '',
+          times,
+          notes: m.notes ?? undefined,
+          endedAt: m.ended_at_ms ?? undefined,
+        });
+        if (!medMap[m.med_key]) {
+          medMap[m.med_key] = existing.id;
+          medMapDirty = true;
+        }
+      } else {
+        const created = addMedication({
+          name: m.name,
+          kind: m.kind === 'supplement' ? 'supplement' : 'medicine',
+          dose: m.dose ?? '',
+          times,
+          notes: m.notes ?? undefined,
+          source: 'chat',
+          addedAt: m.added_at_ms ?? Date.now(),
+          endedAt: m.ended_at_ms ?? undefined,
+        });
+        medMap[m.med_key] = created.id;
+        medMapDirty = true;
+        pulledMeds++;
+      }
+    }
+    if (medMapDirty) saveKeyMap(IMPORTED_MEDS_KEY, medMap);
+
+    // 4) Medication intakes
+    for (const i of parsed.medicationIntakes ?? []) {
+      const localId =
+        medMap[i.med_key] ??
+        (i.med_name ? medications().find((m) => m.name.toLowerCase() === i.med_name!.toLowerCase())?.id : undefined);
+      if (localId && (i.status === 'taken' || i.status === 'skipped')) {
+        logIntake(localId, i.scheduled_at_ms, i.status);
+      }
+    }
+
+    // 5) Conditions (add / update / resolve / delete)
+    const condMap = loadKeyMap(IMPORTED_CONDS_KEY);
+    let condMapDirty = false;
+    for (const c of parsed.conditions ?? []) {
+      if (!c?.cond_key) continue;
+      const localId = condMap[c.cond_key];
+      if (c.deleted) {
+        if (localId) {
+          removeNote(localId);
+          delete condMap[c.cond_key];
+          condMapDirty = true;
+        }
+        continue;
+      }
+      const existing =
+        (localId ? healthNotes().find((x) => x.id === localId) : undefined) ??
+        healthNotes().find((x) => x.title.toLowerCase() === c.title.toLowerCase());
+      const dateMs = c.date ? parseLocalDate(c.date)?.getTime() ?? Date.now() : Date.now();
+      const untilMs = c.until_date ? parseLocalDate(c.until_date)?.getTime() : undefined;
+      if (existing) {
+        updateNote(existing.id, {
+          title: c.title,
+          kind: c.kind === 'injury' || c.kind === 'hospital' ? c.kind : 'condition',
+          region: (c.region as RegionId | null) ?? null,
+          status: c.status === 'resolved' ? 'resolved' : 'active',
+          until: untilMs,
+          notes: c.notes ?? undefined,
+        });
+        if (!condMap[c.cond_key]) {
+          condMap[c.cond_key] = existing.id;
+          condMapDirty = true;
+        }
+      } else {
+        const created = addNote({
+          title: c.title,
+          kind: c.kind === 'injury' || c.kind === 'hospital' ? c.kind : 'condition',
+          region: (c.region as RegionId | null) ?? null,
+          date: dateMs,
+          until: untilMs,
+          status: c.status === 'resolved' ? 'resolved' : 'active',
+          notes: c.notes ?? undefined,
+          source: 'chat',
+        });
+        condMap[c.cond_key] = created.id;
+        condMapDirty = true;
+        pulledConds++;
+      }
+    }
+    if (condMapDirty) saveKeyMap(IMPORTED_CONDS_KEY, condMap);
+
+    // 6) Daily weight fallback
     const existingWeights = new Map(weightEntries().map((w) => [w.day, w.kg]));
     for (const row of parsed.daily ?? []) {
       if (!row?.date) continue;
-      const d = parseLocalDate(row.date);
-      if (!d) continue;
-      let touched = false;
-      if (typeof row.water_ml === 'number' && row.water_ml > 0) {
-        const cur = waterOn(d);
-        if (row.water_ml !== cur) {
-          addWater(d, row.water_ml - cur);
-          touched = true;
-        }
-      }
       if (typeof row.weight_kg === 'number' && validKg(row.weight_kg)) {
         const rounded = Math.round(row.weight_kg * 10) / 10;
         if (existingWeights.get(row.date) !== rounded) {
           logWeight(row.date, rounded);
-          touched = true;
+          updatedDays++;
         }
       }
-      if (touched) updatedDays++;
+    }
+
+    // 7) Goals updated via Claude
+    if (parsed.goals) {
+      if (typeof parsed.goals.calorieGoal === 'number' && parsed.goals.calorieGoal >= 800 && parsed.goals.calorieGoal <= 6000) {
+        setCalorieGoal(parsed.goals.calorieGoal);
+      }
+      if (typeof parsed.goals.stepGoal === 'number' && parsed.goals.stepGoal >= 1000 && parsed.goals.stepGoal <= 50000) {
+        setStepGoal(parsed.goals.stepGoal);
+      }
+      if (typeof parsed.goals.weightGoalKg === 'number' && validKg(parsed.goals.weightGoalKg)) {
+        setWeightGoal(parsed.goals.weightGoalKg);
+      }
     }
 
     return {
       pulledMeals,
+      pulledWater,
+      pulledMeds,
+      pulledConds,
       updatedDays,
       pulledAt: typeof parsed.pulledAt === 'string' ? parsed.pulledAt : null,
     };
   } catch {
-    // Do not block push sync if Worker is still on v1 (no /api/pull yet) or offline blip occurs.
-    return { pulledMeals: 0, updatedDays: 0, pulledAt: null };
+    return { pulledMeals: 0, pulledWater: 0, pulledMeds: 0, pulledConds: 0, updatedDays: 0, pulledAt: null };
   }
 }
 
@@ -667,18 +1089,14 @@ export async function signInAndSyncMcp(data: AppData | null, workerUrl: string, 
   const cleanClient = webClientId.trim();
   if (!cleanUrl) throw new Error('Enter your Cloudflare Worker URL first.');
   if (!cleanClient) throw new Error('Enter your Google Web Client ID first.');
-
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Google Sign-In sync runs in the Android app (Credential Manager). You can still save your Worker URL and copy your MCP link here.');
   }
 
   const prev = loadMcpSyncSettings();
-  const auth = await NativeHealthSync.signIn({ webClientId: cleanClient });
-
-  // 1) Pull any meals / water / weight written by Claude or ChatGPT first.
+  const auth = await NativeHealthSync.signIn({ webClientId: cleanClient, workerUrl: cleanUrl });
   const pulled = await pullAndApplyMcpUpdates(cleanUrl, cleanClient, prev.lastPullAt, auth.idToken);
 
-  // 2) Push full health snapshot (daily vitals, workouts, meals, labs, body scans, goals/meds/notes).
   const payloadObj = buildSyncPayload(data);
   const res = await NativeHealthSync.syncNow({
     workerUrl: cleanUrl,
@@ -700,24 +1118,24 @@ export async function signInAndSyncMcp(data: AppData | null, workerUrl: string, 
   return {
     settings: next,
     pulledMeals: pulled.pulledMeals,
+    pulledWater: pulled.pulledWater,
+    pulledMeds: pulled.pulledMeds,
+    pulledConds: pulled.pulledConds,
     updatedDays: pulled.updatedDays,
     labsSynced: res.labs ?? payloadObj.labs.length,
     bodyScansSynced: res.bodyScans ?? payloadObj.bodyScans.length,
   };
 }
 
+let inFlight = false;
+
 export async function syncMcpNow(data: AppData | null, settings: McpSyncSettings): Promise<McpSyncSummary> {
   const cleanUrl = normalizeWorkerUrl(settings.workerUrl);
   const cleanClient = settings.webClientId.trim();
   if (!cleanUrl || !cleanClient) throw new Error('Save your Worker URL and Google Web Client ID first.');
-  if (!Capacitor.isNativePlatform()) {
-    throw new Error('Background sync runs on the Android app.');
-  }
+  if (!Capacitor.isNativePlatform()) throw new Error('Background sync runs on the Android app.');
 
-  // 1) Pull Claude/ChatGPT MCP writes down into local stores first.
   const pulled = await pullAndApplyMcpUpdates(cleanUrl, cleanClient, settings.lastPullAt);
-
-  // 2) Push full snapshot up to Cloudflare D1.
   const payloadObj = buildSyncPayload(data);
   const res = await NativeHealthSync.syncNow({
     workerUrl: cleanUrl,
@@ -736,10 +1154,34 @@ export async function syncMcpNow(data: AppData | null, settings: McpSyncSettings
   return {
     settings: next,
     pulledMeals: pulled.pulledMeals,
+    pulledWater: pulled.pulledWater,
+    pulledMeds: pulled.pulledMeds,
+    pulledConds: pulled.pulledConds,
     updatedDays: pulled.updatedDays,
     labsSynced: res.labs ?? payloadObj.labs.length,
     bodyScansSynced: res.bodyScans ?? payloadObj.bodyScans.length,
   };
+}
+
+/**
+ * Silent two-way auto-sync triggered on app open/resume (throttled) and after logging food/water/meds/notes.
+ * Never throws or shows intrusive errors.
+ */
+export async function autoSyncMcp(data: AppData | null, opts?: { minGapMs?: number }): Promise<void> {
+  if (!Capacitor.isNativePlatform() || inFlight) return;
+  const settings = loadMcpSyncSettings();
+  if (!settings.enabled || !settings.workerUrl || !settings.webClientId) return;
+  const minGap = opts?.minGapMs ?? 10 * 60_000;
+  if (settings.lastSyncAt && Date.now() - settings.lastSyncAt < minGap) return;
+
+  inFlight = true;
+  try {
+    await syncMcpNow(data, settings);
+  } catch {
+    // Silent retry next open/change or 6h WorkManager fallback.
+  } finally {
+    inFlight = false;
+  }
 }
 
 export async function disconnectMcpSync(settings: McpSyncSettings): Promise<McpSyncSettings> {

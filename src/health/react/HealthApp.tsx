@@ -29,6 +29,9 @@ import { sounds } from '../core/sounds'
 import { DEMO, NATIVE, errText } from '../core/util'
 import { toast } from '../core/notify'
 import { FOOD_CHANGED } from '../data/food'
+import { autoSyncMcp } from '../data/mcpSync'
+import { RECORDS_CHANGED } from '../data/records'
+import { WATER_CHANGED } from '../data/water'
 import { BreakReminders, type MealChange } from '../../native/breakReminders'
 import { isAndroidApp } from '../../widget/native'
 // import { TodayButton } from '../../ui/TodaySheet' // switched off for now
@@ -104,6 +107,36 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
     window.addEventListener(FOOD_CHANGED, changed)
     return () => window.removeEventListener(FOOD_CHANGED, changed)
   }, [])
+  // Auto-sync (pull Claude writes + push fresh data) on ready, app resume (10 min throttle), and after food/water/med/condition changes (15s debounce).
+  const latestHealthData = useRef(health.data)
+  latestHealthData.current = health.data
+  useEffect(() => {
+    if (!NATIVE || DEMO || !ready) return
+    void autoSyncMcp(latestHealthData.current, { minGapMs: 5 * 60_000 })
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const schedule = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        void autoSyncMcp(latestHealthData.current, { minGapMs: 20_000 })
+      }, 15_000)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void autoSyncMcp(latestHealthData.current, { minGapMs: 10 * 60_000 })
+      }
+    }
+    window.addEventListener(FOOD_CHANGED, schedule)
+    window.addEventListener(WATER_CHANGED, schedule)
+    window.addEventListener(RECORDS_CHANGED, schedule)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      if (timer) clearTimeout(timer)
+      window.removeEventListener(FOOD_CHANGED, schedule)
+      window.removeEventListener(WATER_CHANGED, schedule)
+      window.removeEventListener(RECORDS_CHANGED, schedule)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [ready])
   const profileLinks = useMemo(() => ({ open: () => setTab('profile'), close: () => setTab('today') }), [setTab])
   // The phone's back button closes a sheet, then goes to Home, then leaves the app.
   useEffect(() => handleNativeBack(), [])

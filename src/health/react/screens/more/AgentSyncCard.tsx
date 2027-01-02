@@ -53,7 +53,7 @@ export function AgentSyncCard() {
       if (res.labsSynced > 0) extras.push(`${res.labsSynced} labs`);
       if (res.bodyScansSynced > 0) extras.push(`${res.bodyScansSynced} scans`);
       if (res.pulledMeals > 0) extras.push(`${res.pulledMeals} meals imported`);
-      toast(extras.length ? `Synced (${extras.join(', ')}) · 6h schedule on` : 'Synced with Cloudflare & scheduled every 6h');
+      toast(extras.length ? `Synced (${extras.join(', ')}) · auto-sync on` : 'Connected (one-time Google Sign-In) · auto-sync on');
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -70,6 +70,9 @@ export function AgentSyncCard() {
       if (res.labsSynced > 0) extras.push(`${res.labsSynced} labs`);
       if (res.bodyScansSynced > 0) extras.push(`${res.bodyScansSynced} scans`);
       if (res.pulledMeals > 0) extras.push(`${res.pulledMeals} meals imported`);
+      if (res.pulledWater > 0) extras.push(`${res.pulledWater} water logs`);
+      if (res.pulledMeds > 0) extras.push(`${res.pulledMeds} meds`);
+      if (res.pulledConds > 0) extras.push(`${res.pulledConds} conditions`);
       if (res.updatedDays > 0) extras.push(`${res.updatedDays} days updated`);
       toast(extras.length ? `Synced: ${extras.join(', ')}` : 'Health data synced');
     } catch (e) {
@@ -118,8 +121,8 @@ export function AgentSyncCard() {
       <div className="mt-1">
         <Small>
           {settings.enabled
-            ? `Two-way sync every 6h: vitals, sleep, labs, body scans/BMI, meds, goals, plus meals logged by Claude/ChatGPT. Last sync: ${lastSyncText}.`
-            : 'Optional: link your Cloudflare health-mcp Worker with Google Sign-In (no Clerk) so Claude and ChatGPT can read vitals, labs & body scans and log meals back to your phone.'}
+            ? `One-time Google Sign-In active. Auto-syncs silently on open, after logs & hourly (even locked): vitals, sleep, meals, water timing, labs, body scans, prescriptions & conditions. Last sync: ${lastSyncText}.`
+            : 'Optional: sign in with Google once (no Clerk) to link your Cloudflare health-mcp Worker for popup-free auto-sync and full Claude/ChatGPT read & edit access.'}
         </Small>
       </div>
 

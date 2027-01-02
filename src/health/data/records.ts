@@ -149,6 +149,10 @@ function save(key: string, v: unknown) {
 }
 
 const K = { meds: 'h2ai.meds.v1', intakes: 'h2ai.intakes.v1', notes: 'h2ai.notes.v1', docs: 'h2ai.docs.v1' };
+export const RECORDS_CHANGED = 'health-records-changed';
+const emitRecordsChanged = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(RECORDS_CHANGED));
+};
 let meds = load<Medication>(K.meds);
 let intakes = load<Intake>(K.intakes);
 let notes = load<Note>(K.notes);
@@ -161,43 +165,50 @@ export const healthNotes = () => notes;
 export const activeNotes = () => notes.filter((n) => n.status === 'active');
 export const documents = () => docs;
 
-export function addMedication(m: Omit<Medication, 'id' | 'addedAt'>): Medication {
-  const med = { ...m, id: uid(), addedAt: Date.now() };
-  meds = [...meds, med];
+export function addMedication(m: Omit<Medication, 'id' | 'addedAt'> & { id?: string; addedAt?: number }): Medication {
+  const med: Medication = { ...m, id: m.id ?? uid(), addedAt: m.addedAt ?? Date.now() };
+  meds = [...meds.filter((x) => x.id !== med.id), med];
   save(K.meds, meds);
+  emitRecordsChanged();
   return med;
 }
 export function updateMedication(id: string, patch: Partial<Medication>) {
   meds = meds.map((m) => (m.id === id ? { ...m, ...patch } : m));
   save(K.meds, meds);
+  emitRecordsChanged();
 }
 export function removeMedication(id: string) {
   meds = meds.filter((m) => m.id !== id);
   intakes = intakes.filter((i) => i.medId !== id);
   save(K.meds, meds);
   save(K.intakes, intakes);
+  emitRecordsChanged();
 }
 
 /** Record a dose as taken or skipped. Recording the same scheduled dose again replaces the earlier answer. */
 export function logIntake(medId: string, at: number, status: Intake['status']) {
   intakes = [...intakes.filter((i) => !(i.medId === medId && i.at === at)), { id: uid(), medId, at, status, loggedAt: Date.now() }];
   save(K.intakes, intakes);
+  emitRecordsChanged();
 }
 export const intakeFor = (medId: string, at: number) => intakes.find((i) => i.medId === medId && i.at === at);
 
-export function addNote(n: Omit<Note, 'id'>): Note {
-  const note = { ...n, id: uid() };
-  notes = [...notes, note];
+export function addNote(n: Omit<Note, 'id'> & { id?: string }): Note {
+  const note: Note = { ...n, id: n.id ?? uid() };
+  notes = [...notes.filter((x) => x.id !== note.id), note];
   save(K.notes, notes);
+  emitRecordsChanged();
   return note;
 }
 export function updateNote(id: string, patch: Partial<Note>) {
   notes = notes.map((n) => (n.id === id ? { ...n, ...patch } : n));
   save(K.notes, notes);
+  emitRecordsChanged();
 }
 export function removeNote(id: string) {
   notes = notes.filter((n) => n.id !== id);
   save(K.notes, notes);
+  emitRecordsChanged();
 }
 
 // ---------- documents (files in IndexedDB, details in localStorage) ----------
