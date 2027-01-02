@@ -277,9 +277,14 @@ class ChatGptAuthPlugin : Plugin() {
                             "redirect_uri" to redirectUri,
                             "client_id" to finalClientId,
                             "code_verifier" to verifier,
+                            "resource" to RESOURCE,
                         ),
                     )
                 } catch (tokenErr: Exception) {
+                    // If a previously saved client_id was stale/revoked, reset it so the next attempt re-registers cleanly.
+                    if (tokenErr.message?.contains("invalid_grant") == true) {
+                        prefs().edit().remove(KEY_CLIENT_ID).apply()
+                    }
                     val msg = tokenErr.message ?: "Token exchange failed"
                     callbackSocket?.let { s ->
                         runCatching {
@@ -349,6 +354,7 @@ class ChatGptAuthPlugin : Plugin() {
                         "grant_type" to "refresh_token",
                         "refresh_token" to refresh,
                         "client_id" to clientId,
+                        "resource" to RESOURCE,
                     ),
                 )
                 call.resolve(saveTokenPayload(tokenJson, clientId))
