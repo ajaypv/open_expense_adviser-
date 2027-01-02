@@ -4,7 +4,7 @@
  * can edit, and nothing is saved until Save is tapped. Choosing an attachment only previews it; Send starts processing it.
  * On the page (layout "page") it shows the page's own content while there are no messages, and takes over the page once the first one is sent.
  */
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from '@/components/ai-elements/conversation'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import type { SavedChat } from '../../../data/chatLog'
 import { coachContext } from '../../../data/coach'
 import type { Action, Turn } from '../../../data/assistant'
 import { localCoachOn } from '../../../data/overnight'
+import { chatgptCoachOn, getChatGptSnapshot, signInWithChatGpt, subscribeChatGpt } from '../../../data/chatgptAuth'
 import { GeminiError, chatKey, demoEstimate, estimateFromPhoto, photoToJpeg } from '../../../data/gemini'
 import type { FoodEstimate, Packed } from '../../../data/gemini'
 import * as R from '../../../data/records'
@@ -354,7 +355,9 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     }
   }
   useEffect(() => () => { recRef.current?.stop() }, [])
-  const [hasKey, setHasKey] = useState(() => !!chatKey() || localCoachOn())
+  const gpt = useSyncExternalStore(subscribeChatGpt, getChatGptSnapshot)
+  const [hasKey, setHasKey] = useState(() => !!chatKey() || localCoachOn() || chatgptCoachOn())
+  const canUseCoach = hasKey || chatgptCoachOn() || (gpt.native && gpt.connected && gpt.enabled)
   const nextId = useRef(1)
   const history = useRef<Turn[]>([])
   /** Which saved conversation this is (made when the first message is sent), and how many turns of it are already saved. */
@@ -455,8 +458,8 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   async function ask(said: string, again = false) {
     if (busy.current || !said.trim()) return
     const key = chatKey()
-    if (!key && !DEMO && !localCoachOn()) {
-      toast('Add your AI Gateway or Gemini key first.')
+    if (!key && !DEMO && !localCoachOn() && !chatgptCoachOn()) {
+      toast('Sign in with ChatGPT, or add your AI Gateway or Gemini key first.')
       return
     }
     busy.current = true
@@ -623,9 +626,20 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
       ? 'sticky bottom-0 z-20 mt-auto grid w-full shrink-0 grid-cols-[minmax(0,1fr)] gap-2.5 bg-gradient-to-t from-background-secondary-default from-75% to-transparent pt-2'
       : 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2 pt-2'
 
-  const setup = !DEMO && !hasKey ? (
-    <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-4">
-      <KeyBox chat lead={page ? 'Add a Gemini or AI Gateway key to chat. Your key stays on this phone.' : 'Add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone.'} onSaved={() => setHasKey(true)} />
+  const setup = !DEMO && !canUseCoach ? (
+    <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-4">
+      <Button
+        type="button"
+        onClick={() => {
+          void signInWithChatGpt()
+            .then(() => { setHasKey(true); toast('Connected to ChatGPT') })
+            .catch((e) => toast(errText(e)))
+        }}
+        className="min-h-12 w-full rounded-full bg-btn font-semibold text-btn-ink"
+      >
+        Continue with ChatGPT
+      </Button>
+      <KeyBox chat lead={page ? 'Or add a Gemini or AI Gateway key to chat. Your key stays on this phone.' : 'Or add your Vercel AI Gateway key (or a Gemini key) to use the chat. It is saved only on this phone.'} onSaved={() => setHasKey(true)} />
     </div>
   ) : null
 

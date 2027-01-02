@@ -2,7 +2,7 @@ import type { RemixiconComponentType } from '@remixicon/react'
 import {
   RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBodyScanLine, RiBatteryChargeLine, RiDropLine, RiFireLine, RiFocus2Line, RiFootprintLine, RiHeartPulseLine, RiMoonLine, RiPulseLine, RiRestaurantLine, RiRunLine, RiSparklingLine, RiSunLine,
 } from '@remixicon/react'
-import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
+import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type ReactNode } from 'react'
 import { Button } from '@/components/motion/button/base'
 import { cx } from '@/utils/cx'
 import { useBackClose } from '@/ui/backStack'
@@ -19,6 +19,18 @@ import { haptics } from '../../../core/haptics'
 import { BodyReadings } from './BodyReadings'
 import { coachSnapshot, type SnapshotTile } from '../../../data/coachSnapshot'
 import type { AppData } from '../../../data/health'
+import {
+  fetchChatGptModels,
+  getChatGptSnapshot,
+  setChatGptEnabled,
+  setChatGptModel,
+  signInWithChatGpt,
+  signOutChatGpt,
+  subscribeChatGpt,
+  syncChatGptStatus,
+} from '../../../data/chatgptAuth'
+import { toast } from '../../../core/notify'
+import { errText } from '../../../core/util'
 
 /** The colour and picture of each figure, from the Health palette, so a tile reads as sleep, heart or food before its words are read. */
 const LOOK: Record<string, { Icon: RemixiconComponentType; tone: string }> = {
@@ -132,6 +144,7 @@ const panels = {
   morning: { title: 'Morning note', Icon: RiSunLine, sub: '' },
   day: { title: 'Active plan & daily context', Icon: RiPulseLine, sub: 'Connected: Recovery, Strain, Steps, Food & Water' },
   body: { title: 'Coach memory & body context', Icon: RiBodyScanLine, sub: 'Connected: Body comp, Labs & Profile goals' },
+  chatgpt: { title: 'Continue with ChatGPT', Icon: RiSparklingLine, sub: 'Use your own ChatGPT plan directly in Coach' },
 }
 type Panel = keyof typeof panels
 const transitions = { 'coach-forward': 'coach-forward', 'coach-back': 'coach-back', default: 'none' }
@@ -146,6 +159,8 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
   const lastPanel = useRef<Panel | null>(null)
   const container = useRef<HTMLDivElement>(null)
   useEffect(() => { void collectOvernight().then(setMorning) }, [])
+  useEffect(() => { void syncChatGptStatus() }, [])
+  const gpt = useSyncExternalStore(subscribeChatGpt, getChatGptSnapshot)
   const navigate = (next: Panel | null) => {
     startTransition(() => {
       addTransitionType(next ? 'coach-forward' : 'coach-back')
@@ -169,9 +184,15 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
         {!panel ? <>
           {children}
           <div className="coach-links flex flex-col">
-            {(['morning', 'day', 'body'] as const).map((key, idx) => {
+            {(['morning', 'day', 'body', 'chatgpt'] as const).map((key, idx) => {
               if (key === 'morning' && !morning) return null
               const { title, Icon, sub } = panels[key]
+              const displayTitle = key === 'chatgpt' && gpt.connected ? 'ChatGPT connected' : title
+              const displaySub = key === 'morning' && morning
+                ? morning.feed.headline
+                : key === 'chatgpt' && gpt.connected
+                  ? `${gpt.enabled ? 'Active' : 'Paused'} · ${gpt.model}${gpt.email ? ` · ${gpt.email}` : ''}`
+                  : sub
               const showDivider = idx > 0 && !(key === 'day' && !morning)
               return (
                 <div key={key} className="relative">
@@ -185,11 +206,9 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
                     className="h-auto min-h-13 w-full justify-start gap-3 whitespace-normal rounded-none px-2 py-2.5 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                     <Icon aria-hidden="true" className="size-5 shrink-0 text-text-secondary" />
                     <span>
-                      {title}
-                      {key === 'morning' && morning ? (
-                        <span className="block text-caption-1-regular text-text-secondary">{morning.feed.headline}</span>
-                      ) : sub ? (
-                        <span className="block text-caption-2-regular text-text-secondary">{sub}</span>
+                      {displayTitle}
+                      {displaySub ? (
+                        <span className="block text-caption-2-regular text-text-secondary">{displaySub}</span>
                       ) : null}
                     </span>
                     <RiArrowRightSLine aria-hidden="true" className="ms-auto size-5 shrink-0 text-text-secondary rtl:rotate-180" />
@@ -219,10 +238,123 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
           {panel === 'day' && <DailyReadings data={data} onAsk={canChat ? onAsk : () => navigate(null)} logMeal={logMeal} canChat={canChat} />}
           {panel === 'body' && <BodyReadings data={data} onAsk={onAsk} onMetric={setMetric} />}
           {panel === 'morning' && morning && <MorningNote morning={morning} />}
+          {panel === 'chatgpt' && <ChatGptPanel />}
         </>}
         {metric && <BodyMetricSheet k={metric} onClose={() => setMetric(null)} onAsk={onAsk} />}
       </div>
     </ViewTransition>
+  )
+}
+
+function ChatGptPanel() {
+  const gpt = useSyncExternalStore(subscribeChatGpt, getChatGptSnapshot)
+  const [busy, setBusy] = useState(false)
+  const [models, setModels] = useState<string[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+
+  async function onSignIn() {
+    setBusy(true)
+    try {
+      await signInWithChatGpt()
+      toast('Connected to ChatGPT')
+    } catch (e) {
+      toast(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onLoadModels() {
+    setLoadingModels(true)
+    try {
+      const list = await fetchChatGptModels()
+      setModels(list)
+      if (!list.length) toast('No models returned for this plan')
+    } catch (e) {
+      toast(errText(e))
+    } finally {
+      setLoadingModels(false)
+    }
+  }
+
+  async function onDisconnect() {
+    setBusy(true)
+    try {
+      await signOutChatGpt()
+      setModels([])
+      toast('Disconnected ChatGPT')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label="Continue with ChatGPT" className="flex flex-col gap-3 rounded-3xl border border-border-button-default p-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-body-semibold text-text-primary">
+          {gpt.connected ? `Connected${gpt.email ? ` as ${gpt.email}` : ''}` : 'Use your own ChatGPT plan'}
+        </h2>
+        <p className="text-body-2-regular text-text-secondary">
+          Signs in directly via Chrome Custom Tabs using OpenAI&rsquo;s open-source loopback flow (no backend server or client secret). Your Cloudflare MCP sync stays separate under More → AI.
+        </p>
+      </div>
+
+      {!gpt.connected ? (
+        <Button onClick={() => void onSignIn()} disabled={busy} className="min-h-12 w-full rounded-full bg-btn text-btn-ink font-semibold">
+          {busy ? 'Opening ChatGPT…' : gpt.native ? 'Continue with ChatGPT' : 'Continue with ChatGPT (Android app)'}
+        </Button>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-background-secondary-default px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-body-2-medium text-text-primary">Use ChatGPT in Coach</p>
+              <p className="text-caption-2-regular text-text-secondary">Routes Coach messages through your ChatGPT plan</p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setChatGptEnabled(!gpt.enabled)}
+              className="min-h-9 shrink-0 rounded-full px-3 text-caption-1-medium"
+            >
+              {gpt.enabled ? 'On' : 'Off'}
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-caption-1-medium text-text-secondary">Model: {gpt.model}</span>
+              <Button variant="ghost" size="sm" onClick={() => void onLoadModels()} disabled={loadingModels} className="h-8 rounded-full px-2.5 text-caption-1-medium">
+                {loadingModels ? 'Loading…' : 'Load plan models'}
+              </Button>
+            </div>
+            {models.length > 0 && (
+              <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                {models.map((m) => (
+                  <Button
+                    key={m}
+                    variant={m === gpt.model ? 'primary' : 'secondary'}
+                    size="sm"
+                    onClick={() => { setChatGptModel(m); toast(`Selected ${m}`) }}
+                    className="h-8 rounded-full px-3 text-caption-2-medium"
+                  >
+                    {m}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => void onSignIn()} disabled={busy} className="min-h-11 flex-1 rounded-full">
+              Re-link
+            </Button>
+            <Button variant="secondary" onClick={() => void onDisconnect()} disabled={busy} className="min-h-11 flex-1 rounded-full">
+              Disconnect
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
   )
 }
 

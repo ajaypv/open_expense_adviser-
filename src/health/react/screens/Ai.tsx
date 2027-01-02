@@ -8,6 +8,7 @@ import { COACH_ASKS, coachSignals } from '../../data/coachDigest'
 import { hasGoal, memoryOn, onMemory } from '../../data/coachMemory'
 import { chatKey, gatewayKey } from '../../data/gemini'
 import { localCoachOn } from '../../data/overnight'
+import { chatgptCoachOn, getChatGptSnapshot, subscribeChatGpt } from '../../data/chatgptAuth'
 import { refreshScreenTimeContext, screenTimeCtxOn } from '../../data/screenTimeContext'
 import { useHealth } from '../HealthProvider'
 import { useHealthUi } from '../HealthUi'
@@ -22,6 +23,7 @@ export default function AiScreen() {
   const { data } = useHealth()
   const { setTab } = useHealthUi()
   const offerGoal = useSyncExternalStore(onMemory, needsGoal)
+  const gpt = useSyncExternalStore(subscribeChatGpt, getChatGptSnapshot)
   const signal = useMemo(() => data && coachSignals(data)[0], [data])
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function AiScreen() {
     <DirectionProvider locale="en-US">
       <div className="health-overview ai-scope" dir="ltr">
         <CoachChat layout="page" empty={(ask, { actions, logMeal, setup }) => {
-          const provider = DEMO && !chatKey() ? 'Sample data' : localCoachOn() ? 'On device' : gatewayKey.get() ? 'AI Gateway' : 'Gemini'
+          const provider = DEMO && !chatKey() ? 'Sample data' : localCoachOn() ? 'On device' : chatgptCoachOn() || (gpt.native && gpt.connected && gpt.enabled) ? 'ChatGPT' : gatewayKey.get() ? 'AI Gateway' : 'Gemini'
           const recoveryPct = data?.insights?.recovery?.score
           const first = signal?.ask ?? COACH_ASKS[0]
           const smartMore = [

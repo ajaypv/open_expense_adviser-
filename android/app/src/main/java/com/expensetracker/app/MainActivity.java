@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OvernightPlugin.class);
         registerPlugin(PlayUpdatePlugin.class);
         registerPlugin(HealthSyncPlugin.class);
+        registerPlugin(ChatGptAuthPlugin.class);
         super.onCreate(savedInstanceState);
         // Opened by touching a payment pop-up: the payment is to be shown on the add form.
         PaymentNotifier.handleLaunch(this, getIntent());

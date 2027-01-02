@@ -6,6 +6,7 @@
  * It does not give medical advice, and it never tells anyone to start, stop or change a medicine.
  */
 import { askLocal, askLocalDocument, localCoachOn } from './overnight';
+import { askChatGptStream, chatgptCoachOn } from './chatgptAuth';
 import { findingStatus } from './findingFlags';
 import { DEMO } from '../core/util';
 import { askParsed, askStream, GeminiError } from './gemini';
@@ -266,6 +267,11 @@ export async function chat(key: string, history: Turn[], text: string, dayData =
   if (localCoachOn()) {
     const v = parseStreamed(await askLocal(build(9000), (soFar) => onText?.(liveReply(soFar))));
     return { ...(tooLow(v.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : v), model: 'MedGemma 2 on this phone', tried: [] };
+  }
+  if (chatgptCoachOn()) {
+    const res = await askChatGptStream(build(16000), (soFar) => onText?.(liveReply(soFar)));
+    const v = parseStreamed(res.text);
+    return { ...(tooLow(v.reply) ? { reply: lowCalorieReply(calorieGoal()), actions: [] } : v), model: `ChatGPT · ${res.model}`, tried: [] };
   }
   const a = await askStream(key, parts, true, (soFar) => onText?.(liveReply(soFar)), parseStreamed);
   // Whatever the model says, it does not get to suggest eating far below a safe amount.
