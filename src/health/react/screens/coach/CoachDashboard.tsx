@@ -168,24 +168,33 @@ export function CoachDashboard({ data, onAsk, children, logMeal, canChat }: {
       <div ref={container} className={cx('flex flex-col', panel ? 'gap-2' : 'gap-3')}>
         {!panel ? <>
           {children}
-          <div className="coach-links flex flex-col divide-y divide-separator-border">
-            {(['morning', 'day', 'body'] as const).map((key) => {
+          <div className="coach-links flex flex-col">
+            {(['morning', 'day', 'body'] as const).map((key, idx) => {
               if (key === 'morning' && !morning) return null
               const { title, Icon, sub } = panels[key]
+              const showDivider = idx > 0 && !(key === 'day' && !morning)
               return (
-                <Button key={key} data-panel={key} variant="ghost" onClick={() => navigate(key)}
-                  className="h-auto min-h-13 justify-start gap-3 whitespace-normal rounded-none px-2 py-2.5 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-                  <Icon aria-hidden="true" className="size-5 shrink-0 text-text-secondary" />
-                  <span>
-                    {title}
-                    {key === 'morning' && morning ? (
-                      <span className="block text-caption-1-regular text-text-secondary">{morning.feed.headline}</span>
-                    ) : sub ? (
-                      <span className="block text-caption-2-regular text-text-secondary">{sub}</span>
-                    ) : null}
-                  </span>
-                  <RiArrowRightSLine aria-hidden="true" className="ms-auto size-5 shrink-0 text-text-secondary rtl:rotate-180" />
-                </Button>
+                <div key={key} className="relative">
+                  {showDivider && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-10 right-2 h-px bg-separator-border"
+                    />
+                  )}
+                  <Button data-panel={key} variant="ghost" onClick={() => navigate(key)}
+                    className="h-auto min-h-13 w-full justify-start gap-3 whitespace-normal rounded-none px-2 py-2.5 text-start text-body-2-medium text-text-primary outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                    <Icon aria-hidden="true" className="size-5 shrink-0 text-text-secondary" />
+                    <span>
+                      {title}
+                      {key === 'morning' && morning ? (
+                        <span className="block text-caption-1-regular text-text-secondary">{morning.feed.headline}</span>
+                      ) : sub ? (
+                        <span className="block text-caption-2-regular text-text-secondary">{sub}</span>
+                      ) : null}
+                    </span>
+                    <RiArrowRightSLine aria-hidden="true" className="ms-auto size-5 shrink-0 text-text-secondary rtl:rotate-180" />
+                  </Button>
+                </div>
               )
             })}
           </div>

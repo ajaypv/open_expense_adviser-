@@ -1,40 +1,128 @@
 import { useMemo } from 'react'
 import type { useLedger } from '../data/useLedger'
-import { formatMoney, localDateString } from '../db/money'
-import { planAhead } from '../insights/ahead'
-import { forecast, totalsOf, upcomingPayments } from '../insights/upcoming'
-import { Icon } from './Icon'
-import { HORIZON_DAYS, PaymentCard, SetAsideCard } from './planAheadCards'
-import { ScrollStrip } from './ScrollStrip'
-import { shortfallPhrase } from './upcomingText'
+import { formatMoney, localDateString, parseLocalDate } from '../db/money'
+import type { RecurringTag } from '../db/schema'
+import { monthLabel, shiftMonth } from '../insights/aggregates'
+import { tagOf, upcomingPayments, type UpcomingPayment } from '../insights/upcoming'
+import { BrandMark, brandOf } from './brands'
+import { categoryIcon } from './categoryIcon'
+import { Icon, type IconName } from './Icon'
+import { HORIZON_DAYS } from './planAheadCards'
+import { paymentName, signedAmount } from './upcomingText'
 
 type Ledger = ReturnType<typeof useLedger>
-
-/** How many payments the row shows before "more": enough to see what is coming, few enough to swipe through. */
-const SHOWN = 6
 
 interface Props {
   ledger: Ledger
   today: Date
-  /** Opens the whole plan on a page of its own, from View and from the last card. */
+  /** Opens the whole plan on a page of its own. */
   onOpen?: () => void
   /** With nothing set up, a quiet line that leads to adding the first regular payment; without it there is nothing to show. */
   onSetUp?: () => void
 }
 
+const WEEKDAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
+const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: 'long' })
+
+/** Formats a YYYY-MM-DD key as "Wednesday, 1 July" to stay readable across locales. */
+function fullDayLabel(dateKey: string): string {
+  const d = parseLocalDate(dateKey)
+  return `${WEEKDAY_FMT.format(d)}, ${d.getDate()} ${MONTH_FMT.format(d)}`
+}
+
+interface VisualSpec {
+  icon: IconName
+  bg: string
+}
+
+const MATCHERS: { test: RegExp; visual: VisualSpec }[] = [
+  { test: /\b(rent|house|housing|home|lease|mortgage|maintenance|society)\b/i, visual: { icon: 'home', bg: 'linear-gradient(145deg, #5ccfc4, #289e9a)' } },
+  { test: /\b(phone|mobile|recharge|sim|postpaid|prepaid|dth|telecom)\b/i, visual: { icon: 'recharge', bg: 'linear-gradient(145deg, #7f8ea3, #4a5568)' } },
+  { test: /\b(electric|electricity|power|eb|bescom|water|gas|utility|utilities|wifi|internet|broadband|fiber)\b/i, visual: { icon: 'bolt', bg: 'linear-gradient(145deg, #f8c65a, #e29524)' } },
+  { test: /\b(gym|fitness|yoga|workout|health|club|pilates|crossfit|medic|doctor|pharmacy|hospital)\b/i, visual: { icon: 'heart', bg: 'linear-gradient(145deg, #f28477, #d94d4d)' } },
+  { test: /\b(emi|loan|instal|credit|card)\b/i, visual: { icon: 'emi', bg: 'linear-gradient(145deg, #9b8cf5, #6752dc)' } },
+  { test: /\b(car|bike|fuel|petrol|diesel|transport|metro|commute|parking|toll|insurance)\b/i, visual: { icon: 'car', bg: 'linear-gradient(145deg, #6bb6f5, #2f7fd9)' } },
+  { test: /\b(food|dining|meal|tiffin|coffee|restaurant)\b/i, visual: { icon: 'utensils', bg: 'linear-gradient(145deg, #f7a26a, #e06a2b)' } },
+  { test: /\b(grocer|milk|water can|supermarket|mart)\b/i, visual: { icon: 'cart', bg: 'linear-gradient(145deg, #67cf95, #269c5f)' } },
+  { test: /\b(salary|income|payroll|dividend|stipend)\b/i, visual: { icon: 'arrowDown', bg: 'linear-gradient(145deg, #52c98d, #1f8e59)' } },
+]
+
+function visualForPayment(tag: RecurringTag, name: string, categoryName?: string): VisualSpec {
+  const hay = `${name} ${categoryName ?? ''}`
+  for (const m of MATCHERS) {
+    if (m.test.test(hay)) return m.visual
+  }
+  switch (tag) {
+    case 'loan':
+      return { icon: 'emi', bg: 'linear-gradient(145deg, #9b8cf5, #6752dc)' }
+    case 'autopay':
+      return { icon: 'autopay', bg: 'linear-gradient(145deg, #6bb6f5, #2f7fd9)' }
+    case 'subscription':
+      return { icon: 'repeat', bg: 'linear-gradient(145deg, #8b8df0, #595cd6)' }
+    case 'income':
+      return { icon: 'arrowDown', bg: 'linear-gradient(145deg, #52c98d, #1f8e59)' }
+    case 'bill':
+      return { icon: 'receipt', bg: 'linear-gradient(145deg, #7f8ea3, #4a5568)' }
+    default:
+      return { icon: categoryIcon(categoryName), bg: 'linear-gradient(145deg, #7f8ea3, #4a5568)' }
+  }
+}
+
+function UpcomingIcon({ payment, name, categoryName }: { payment: UpcomingPayment; name: string; categoryName?: string }) {
+  const tag = tagOf(payment.rule)
+  const brand = brandOf(name, tag)
+  if (brand) {
+    return (
+      <span
+        aria-hidden="true"
+        data-brand={brand.id}
+        className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-sm"
+        style={{ background: brand.bg, boxShadow: brand.light ? 'inset 0 0 0 1px var(--ring)' : undefined }}
+      >
+        <BrandMark brand={brand} size={22} />
+      </span>
+    )
+  }
+  const visual = visualForPayment(tag, name, categoryName)
+  return (
+    <span
+      aria-hidden="true"
+      data-icon={visual.icon}
+      className="flex size-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+      style={{ background: payment.overdue ? 'linear-gradient(145deg, #f27474, #cf3636)' : visual.bg }}
+    >
+      <Icon name={visual.icon} size={20} weight={1.9} />
+    </span>
+  )
+}
+
 /**
- * On Home, right under the summary, everything regular in one place: one sentence for what the next 30 days hold (what goes
- * out, what comes in), one line for whether the balance covers it, then the payments themselves as a row of cards that scrolls
- * sideways, soonest first, with a late one first of all. The ones worth pointing out say so on the card (the next EMI, the
- * biggest payment, money coming in), and what to keep aside is a card too, in red and first when the balance will not stretch.
- * "View" and the last card open the whole plan on its own page. Only for payments that are set up, and only for the month in
- * progress. The row runs edge to edge inside the page's 20px gutter, and the scroll padding keeps the first card clear of the edge.
+ * Simple monthly list of upcoming recurring bills on Home:
+ * "Coming up in <Month>", tinted circular icon rows with full readable dates and amounts,
+ * and a single "Paid in <PrevMonth>" footer row that opens the full Plan ahead page.
  */
 export function PlanAhead({ ledger, today, onOpen, onSetUp }: Props) {
   const todayKey = localDateString(today)
-  const { recurring, currency, rates, balanceSet, estimatedBalanceMinor, categoryById } = ledger
-  const items = useMemo(() => upcomingPayments(recurring, todayKey, HORIZON_DAYS, { currency, rates }), [recurring, todayKey, currency, rates])
-  const plan = useMemo(() => planAhead(items, { set: balanceSet, minor: estimatedBalanceMinor }, todayKey, HORIZON_DAYS), [items, balanceSet, estimatedBalanceMinor, todayKey])
+  const monthKey = todayKey.slice(0, 7)
+  const prevMonthKey = shiftMonth(monthKey, -1)
+  const currentMonthName = monthLabel(monthKey).split(' ')[0]
+  const prevMonthName = monthLabel(prevMonthKey).split(' ')[0]
+
+  const { recurring, currency, rates, categoryById, expenses } = ledger
+  const allItems = useMemo(() => upcomingPayments(recurring, todayKey, HORIZON_DAYS, { currency, rates }), [recurring, todayKey, currency, rates])
+
+  const { rows, inCurrentMonth } = useMemo(() => {
+    const outOnly = allItems.filter((p) => p.kind === 'expense')
+    const pool = outOnly.length > 0 ? outOnly : allItems
+    const thisMonth = pool.filter((p) => p.overdue || p.date.slice(0, 7) === monthKey)
+    if (thisMonth.length > 0) return { rows: thisMonth, inCurrentMonth: true }
+    return { rows: pool, inCurrentMonth: false }
+  }, [allItems, monthKey])
+
+  const paidPrevMinor = useMemo(
+    () => expenses.reduce((sum, e) => (e.source === 'recurring' && e.date.slice(0, 7) === prevMonthKey ? sum + e.amountMinor : sum), 0),
+    [expenses, prevMonthKey],
+  )
 
   if (!recurring.some((r) => r.active)) {
     return onSetUp ? (
@@ -54,109 +142,73 @@ export function PlanAhead({ ledger, today, onOpen, onSetUp }: Props) {
     ) : null
   }
 
+  const heading = inCurrentMonth ? `Coming up in ${currentMonthName}` : 'Coming up next'
   const money = (minor: number) => formatMoney(minor, currency)
-  const totals = totalsOf(items)
-  const f = forecast(estimatedBalanceMinor, items, todayKey)
-  // With no balance set the estimate starts from zero, so every payment would look like a shortfall: say nothing then.
-  const short = balanceSet ? shortfallPhrase(f, currency, today) : null
-
-  // The ones the plan points out are always in the row; the rest fill it from the soonest.
-  const highlights = new Map((plan?.rows ?? []).map((r) => [r.payment.key, r]))
-  const chosen = new Set(highlights.keys())
-  for (const p of items) {
-    if (chosen.size >= SHOWN) break
-    chosen.add(p.key)
-  }
-  const shown = items.filter((p) => chosen.has(p.key))
-  const more = items.length - shown.length
-  const setAside = plan?.setAside ?? null
-  const first = setAside?.tone === 'short'
-  const aside = setAside && <SetAsideCard key="aside" setAside={setAside} today={today} currency={currency} index={first ? 0 : shown.length} />
 
   return (
-    <section aria-label="Plan ahead" className="mt-8">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="type-title px-1">Plan ahead</h2>
-        {onOpen && (
-          <button type="button" onClick={onOpen} aria-label="View plan ahead" className="-mr-2 min-h-11 rounded-full px-3 font-medium underline underline-offset-2">
-            View
-          </button>
-        )}
-      </div>
+    <section aria-label="Plan ahead" className="mt-8 rounded-3xl bg-surface px-4 pt-4 pb-1 shadow-[0_0_0_1px_var(--ring)]">
+      <h2 className="text-[1.0625rem] font-bold tracking-[-0.015em] text-ink">{heading}</h2>
 
-      {items.length === 0 ? (
-        <p className="mt-0.5 px-1 text-[0.9375rem] text-ink-2">{`Nothing due in the next ${HORIZON_DAYS} days.`}</p>
+      {rows.length === 0 ? (
+        <p className="py-4 text-[0.9375rem] text-ink-2">{`Nothing coming up in ${currentMonthName}.`}</p>
       ) : (
-        <>
-          {/* One line: the span, then what leaves and what arrives as two pills. The arrows say which; a screen reader is told in words. */}
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1 text-base text-ink-2">
-            <span>
-              {'Next '}
-              <b className="font-bold text-ink">{HORIZON_DAYS}</b>
-              {' days'}
-            </span>
-            <b className="mark-out text-ink">
-              <span aria-hidden="true" className="mr-0.5 inline-block align-[-0.12em]">
-                <Icon name="arrowUp" size={14} weight={2.25} />
-              </span>
-              {money(totals.outMinor)}
-            </b>
-            <span className="sr-only">goes out</span>
-            {totals.inMinor > 0 && (
+        <ul className="mt-2">
+          {rows.map((p) => {
+            const catName = categoryById.get(p.rule.categoryId)?.name
+            const name = paymentName(p, catName)
+            const dateText = fullDayLabel(p.date)
+            const subtitle = p.overdue ? `Overdue · ${dateText}` : dateText
+            const content = (
               <>
-                <b className="mark-in text-good">
-                  <span aria-hidden="true" className="mr-0.5 inline-block align-[-0.12em]">
-                    <Icon name="arrowDown" size={14} weight={2.25} />
-                  </span>
-                  {money(totals.inMinor)}
-                </b>
-                <span className="sr-only">comes in</span>
-              </>
-            )}
-          </p>
-          <p className={`mb-3 mt-1.5 flex items-center gap-1.5 px-1 text-base font-medium ${short ? 'text-critical' : balanceSet ? '' : 'text-ink-2'}`}>
-            {short ? (
-              <>
-                <Icon name="warn" size={16} />
-                Balance falls short
-              </>
-            ) : balanceSet ? (
-              <>
-                <span className="text-good">
-                  <Icon name="check" size={16} />
+                <UpcomingIcon payment={p} name={name} categoryName={catName} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[0.9375rem] font-semibold leading-snug text-ink">{name}</span>
+                  <span className={`block truncate text-[0.8125rem] leading-snug ${p.overdue ? 'font-medium text-critical' : 'text-ink-2'}`}>{subtitle}</span>
                 </span>
-                Balance covers it
+                <span className={`shrink-0 text-[0.9375rem] font-semibold tabular-nums ${p.kind === 'income' ? 'text-good' : 'text-ink'}`}>
+                  {signedAmount(p, currency)}
+                </span>
               </>
-            ) : (
-              'Set your balance to check'
-            )}
-          </p>
-          <ScrollStrip label="Payments coming up, scroll sideways">
-            {first && aside}
-            {shown.map((p, i) => (
-              <PaymentCard key={p.key} payment={p} highlight={highlights.get(p.key)} today={today} currency={currency} categoryName={categoryById.get(p.rule.categoryId)?.name} categoryColour={categoryById.get(p.rule.categoryId)?.color} index={i + (first ? 1 : 0)} />
-            ))}
-            {!first && aside}
-            {more > 0 && onOpen && (
-              <li className="row-in shrink-0 snap-start">
-                <button
-                  type="button"
-                  onClick={onOpen}
-                  aria-label={`See all ${items.length} payments`}
-                  className="flex h-full min-h-[7.5rem] w-[7.5rem] flex-col items-start justify-between rounded-[1.375rem] bg-surface-2 p-3 text-left transition-transform active:scale-[0.97] motion-reduce:transition-none"
-                >
-                  <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-surface">
-                    <Icon name="chevRight" size={18} />
-                  </span>
-                  <span>
-                    <span className="type-figure block text-2xl">{`+${more}`}</span>
-                    <span className="block text-[0.9375rem] font-medium leading-snug text-ink-2">{`more in the next ${HORIZON_DAYS} days`}</span>
-                  </span>
-                </button>
+            )
+            return (
+              <li key={p.key}>
+                {onOpen ? (
+                  <button
+                    type="button"
+                    onClick={onOpen}
+                    className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-2xl px-2 py-2.5 text-left transition-colors active:bg-surface-2"
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3.5 py-2.5">{content}</div>
+                )}
               </li>
-            )}
-          </ScrollStrip>
-        </>
+            )
+          })}
+        </ul>
+      )}
+
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Paid in ${prevMonthName}: ${money(paidPrevMinor)}. View plan ahead`}
+          className="mt-1 flex min-h-12 w-full items-center justify-between gap-3 border-t border-line py-3 text-left transition-opacity active:opacity-70"
+        >
+          <span className="text-[0.9375rem] font-medium text-ink-2">{`Paid in ${prevMonthName}`}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-[0.9375rem] font-semibold tabular-nums text-ink">{money(paidPrevMinor)}</span>
+            <span aria-hidden="true" className="text-ink-2">
+              <Icon name="chevRight" size={16} />
+            </span>
+          </span>
+        </button>
+      ) : (
+        <div className="mt-1 flex min-h-12 w-full items-center justify-between gap-3 border-t border-line py-3">
+          <span className="text-[0.9375rem] font-medium text-ink-2">{`Paid in ${prevMonthName}`}</span>
+          <span className="text-[0.9375rem] font-semibold tabular-nums text-ink">{money(paidPrevMinor)}</span>
+        </div>
       )}
     </section>
   )

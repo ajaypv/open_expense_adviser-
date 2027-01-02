@@ -17,7 +17,7 @@ import { PortalRoot } from '@/lib/portal'
 import { ScrollFade, useScrollFade } from '@/components/foundations/scroll-fade/scroll-fade'
 import { cx } from '@/utils/cx'
 import { useBackClose } from '@/ui/backStack'
-import { CameraIcon, FileTextIcon, HistoryIcon, InfoIcon, ImageIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
+import { AudioLinesIcon, CameraIcon, FileTextIcon, HistoryIcon, InfoIcon, ImageIcon, MicIcon, RotateCcwIcon, SquarePenIcon } from 'lucide-react'
 import { haptics } from '../../../core/haptics'
 import { toast } from '../../../core/notify'
 import { DEMO, errText } from '../../../core/util'
@@ -66,7 +66,7 @@ interface DocState {
   saved?: Promise<string>
 }
 
-const PILL = '[&_[data-slot=input-group]]:!flex-row [&_[data-slot=input-group]]:!items-center [&_[data-slot=input-group]]:!rounded-full'
+const PILL = '[&_[data-slot=input-group]]:!flex-row [&_[data-slot=input-group]]:!items-center [&_[data-slot=input-group]]:!rounded-full [&_[data-slot=input-group]]:!min-h-[52px] [&_[data-slot=input-group]]:!gap-1'
 const HEADER_BUTTON = 'size-11 rounded-full bg-surface text-ink shadow-[0_0_0_1px_var(--ring)]'
 const MEAL_STEPS = ['Looking at the photo…', 'Separating ingredients…', 'Breaking down macros…', 'Adding it up…']
 const HINTS: [string, string][] = [
@@ -101,10 +101,92 @@ function AddedFiles({ onCount }: { onCount?: (n: number) => void }) {
   )
 }
 
-/** Send is on once there is a message or a file, and off while an answer is on its way. */
-function SendButton({ thinking, text, round }: { thinking: boolean; text: string; round?: boolean }) {
+/** Minimal safe wrapper for Web Speech API dictation (works in Chrome & Android WebView when available). */
+interface SpeechRecognitionLike {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: ((ev: { results: ArrayLike<{ 0?: { transcript?: string } }> }) => void) | null
+  onerror: (() => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+
+function getSpeechCtor(): (new () => SpeechRecognitionLike) | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as Record<string, unknown>
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null
+}
+
+/**
+ * Right-side action controls matching the minimal pill composer:
+ * circular Mic button + crisp white circular Voice/Send button.
+ */
+function RightActions({
+  thinking,
+  text,
+  round,
+  listening,
+  onToggleVoice,
+}: {
+  thinking: boolean
+  text: string
+  round?: boolean
+  listening?: boolean
+  onToggleVoice?: () => void
+}) {
   const added = usePromptInputAttachments()
-  return <PromptInputSubmit className={round ? 'me-2 size-11 shrink-0 rounded-full' : undefined} aria-label="Send" status={thinking ? 'submitted' : undefined} disabled={thinking || (!text.trim() && added.files.length === 0)} />
+  const hasPayload = text.trim().length > 0 || added.files.length > 0
+  if (!round) {
+    return (
+      <PromptInputSubmit
+        aria-label="Send"
+        status={thinking ? 'submitted' : undefined}
+        disabled={thinking || !hasPayload}
+      />
+    )
+  }
+  return (
+    <div className="me-2 flex shrink-0 items-center gap-2">
+      {onToggleVoice && !hasPayload && !thinking && (
+        <button
+          type="button"
+          onClick={onToggleVoice}
+          aria-label={listening ? 'Stop voice input' : 'Voice input'}
+          aria-pressed={listening}
+          className={cx(
+            'grid size-9 shrink-0 place-items-center rounded-full transition-all duration-150 active:scale-95',
+            listening
+              ? 'animate-pulse bg-[#F43F5E]/20 text-[#FB7185]'
+              : 'bg-[#26262C] text-[#D4D4D8] hover:bg-[#32323A]',
+          )}
+        >
+          <MicIcon aria-hidden="true" className="size-[17px]" strokeWidth={1.75} />
+        </button>
+      )}
+      {hasPayload || thinking ? (
+        <PromptInputSubmit
+          className="size-9 shrink-0 rounded-full !bg-[#FAFAFA] !text-[#09090B] shadow-none hover:!bg-[#E4E4E7]"
+          aria-label="Send"
+          status={thinking ? 'submitted' : undefined}
+          disabled={thinking || !hasPayload}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={onToggleVoice}
+          aria-label={listening ? 'Stop voice chat' : 'Start voice input'}
+          className={cx(
+            'grid size-9 shrink-0 place-items-center rounded-full transition-all duration-150 active:scale-95',
+            listening ? 'animate-pulse bg-[#FB7185] text-white' : 'bg-[#FAFAFA] text-[#09090B] hover:bg-[#E4E4E7]',
+          )}
+        >
+          <AudioLinesIcon aria-hidden="true" className="size-[18px]" strokeWidth={2} />
+        </button>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -112,7 +194,28 @@ function SendButton({ thinking, text, round }: { thinking: boolean; text: string
  */
 type Picker = RefObject<HTMLInputElement | null>
 
-function PhotoMenu({ cam, gal, pdf, report, open, onFile }: { cam: Picker; gal: Picker; pdf: Picker; report: Picker; open: (input: Picker) => void; onFile: (file: File) => void }) {
+function PhotoMenu({
+  cam,
+  gal,
+  pdf,
+  report,
+  open,
+  onFile,
+  onOpenChange,
+}: {
+  cam: Picker
+  gal: Picker
+  pdf: Picker
+  report: Picker
+  open: (input: Picker) => void
+  onFile: (file: File) => void
+  onOpenChange?: (isOpen: boolean) => void
+}) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const setOpen = (next: boolean) => {
+    setMenuOpen(next)
+    onOpenChange?.(next)
+  }
   const added = usePromptInputAttachments()
   const take = (input: HTMLInputElement) => {
     const f = input.files?.[0]
@@ -124,19 +227,37 @@ function PhotoMenu({ cam, gal, pdf, report, open, onFile }: { cam: Picker; gal: 
   }
   return (
     <>
-      <PromptInputActionMenu>
-        <PromptInputActionMenuTrigger aria-label="Add a photo" className="size-11 rounded-full bg-background-secondary-default text-text-primary hover:bg-background-secondary-default" />
-        <PromptInputActionMenuContent side="top" align="start" sideOffset={10} avoidCollisions={false} className="z-[120]">
-          <PromptInputActionMenuItem onSelect={() => open(cam)}>
-            <CameraIcon aria-hidden="true" className="size-4" />
+      <PromptInputActionMenu open={menuOpen} onOpenChange={setOpen}>
+        <PromptInputActionMenuTrigger
+          aria-label="Add a photo"
+          className="size-9 rounded-full bg-[#26262C] text-[#D4D4D8] transition-transform duration-150 hover:bg-[#32323A] data-[state=open]:rotate-45 data-[state=open]:bg-[#32323A]"
+        />
+        <PromptInputActionMenuContent
+          side="top"
+          align="start"
+          sideOffset={10}
+          avoidCollisions={false}
+          className="z-[120] w-48 overflow-hidden rounded-2xl border border-white/[0.11] bg-[#18181C] p-1.5 text-[#FAFAFA] shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+        >
+          <PromptInputActionMenuItem
+            onSelect={() => open(cam)}
+            className="h-10 cursor-pointer gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#FAFAFA] focus:bg-white/[0.08] focus:text-[#FAFAFA]"
+          >
+            <CameraIcon aria-hidden="true" className="size-4 shrink-0 text-[#A1A1AA]" />
             Take a photo
           </PromptInputActionMenuItem>
-          <PromptInputActionMenuItem onSelect={() => open(gal)}>
-            <ImageIcon aria-hidden="true" className="size-4" />
+          <PromptInputActionMenuItem
+            onSelect={() => open(gal)}
+            className="h-10 cursor-pointer gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#FAFAFA] focus:bg-white/[0.08] focus:text-[#FAFAFA]"
+          >
+            <ImageIcon aria-hidden="true" className="size-4 shrink-0 text-[#A1A1AA]" />
             Choose a photo
           </PromptInputActionMenuItem>
-          <PromptInputActionMenuItem onSelect={() => open(pdf)}>
-            <FileTextIcon aria-hidden="true" className="size-4" />
+          <PromptInputActionMenuItem
+            onSelect={() => open(pdf)}
+            className="h-10 cursor-pointer gap-2.5 rounded-xl px-3 text-[13.5px] font-medium text-[#FAFAFA] focus:bg-white/[0.08] focus:text-[#FAFAFA]"
+          >
+            <FileTextIcon aria-hidden="true" className="size-4 shrink-0 text-[#A1A1AA]" />
             Choose a PDF
           </PromptInputActionMenuItem>
         </PromptInputActionMenuContent>
@@ -181,6 +302,8 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   const [about, setAbout] = useState(false)
   // On the page the box is one line until it is used: a pill with the + and Send. Touching it, typing, or adding a photo opens it into the card with the model choice.
   const [focused, setFocused] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
+  const modelOpenRef = useRef(false)
   const [files, setFiles] = useState(0)
   const { data } = useHealth()
   const { openSheet } = useHealthUi()
@@ -192,6 +315,45 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   const [text, setText] = useState('')
   const [thinking, setThinking] = useState(false)
   const [hints, setHints] = useState(!page)
+  const [listening, setListening] = useState(false)
+  const recRef = useRef<SpeechRecognitionLike | null>(null)
+  const toggleVoice = () => {
+    if (listening) {
+      recRef.current?.stop()
+      setListening(false)
+      return
+    }
+    const Ctor = getSpeechCtor()
+    if (!Ctor) {
+      toast('Voice input is not supported in this browser.')
+      return
+    }
+    haptics.select()
+    const baseText = text.trim()
+    const rec = new Ctor()
+    rec.lang = navigator.language || 'en-US'
+    rec.interimResults = true
+    rec.continuous = false
+    rec.onresult = (ev) => {
+      const parts: string[] = []
+      for (let i = 0; i < ev.results.length; i++) {
+        const piece = ev.results[i]?.[0]?.transcript
+        if (piece) parts.push(piece)
+      }
+      const heard = parts.join(' ').trim()
+      if (heard) setText(baseText ? `${baseText} ${heard}` : heard)
+    }
+    rec.onerror = () => setListening(false)
+    rec.onend = () => setListening(false)
+    recRef.current = rec
+    try {
+      rec.start()
+      setListening(true)
+    } catch {
+      setListening(false)
+    }
+  }
+  useEffect(() => () => { recRef.current?.stop() }, [])
   const [hasKey, setHasKey] = useState(() => !!chatKey() || localCoachOn())
   const nextId = useRef(1)
   const history = useRef<Turn[]>([])
@@ -442,7 +604,7 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
   }
 
   const idle = items.length === 0 && view === 'chat'
-  const open = !page || focused || text.trim() !== '' || files > 0 || about
+  const open = !page || focused || modelOpen || text.trim() !== '' || files > 0 || about
   const pill = page && !open
   const typing = useKeyboardOpen()
   // In a conversation the input shares the available height with messages, even with an attachment or the keyboard open.
@@ -451,15 +613,15 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
     : idle
       ? cx('flex flex-col gap-2', typing
         ? 'min-h-[calc(100dvh-5rem-env(safe-area-inset-top))]'
-        : 'min-h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
+        : 'min-h-[calc(100dvh-8rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
       : cx('flex min-h-64 flex-col', typing
         ? 'h-[calc(100dvh-5rem-env(safe-area-inset-top))]'
-        : 'h-[calc(100dvh-10rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
+        : 'h-[calc(100dvh-8rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]')
   const composerOuter = !page
     ? 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-4 pt-4'
     : idle
-      ? 'sticky bottom-0 z-20 mt-auto grid w-full shrink-0 grid-cols-[minmax(0,1fr)] bg-gradient-to-t from-background-secondary-default from-70% to-transparent pt-1'
-      : 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] pt-2'
+      ? 'sticky bottom-0 z-20 mt-auto grid w-full shrink-0 grid-cols-[minmax(0,1fr)] gap-2.5 bg-gradient-to-t from-background-secondary-default from-75% to-transparent pt-2'
+      : 'grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2 pt-2'
 
   const setup = !DEMO && !hasKey ? (
     <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-4">
@@ -654,6 +816,27 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
         )}
 
         <div className={composerOuter}>
+        {page && idle && !open && (
+          <div role="group" aria-label="Quick prompts" className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {[
+              ['✦ Dinner protein goal', 'Suggest a high-protein dinner for my remaining calories and protein target today.'],
+              ['✦ Explain lab flags', 'Explain my flagged lab markers in simple terms and what to focus on next.'],
+              ['✦ Recovery workout plan', 'Adjust my workout today based on my recovery and sleep score.'],
+            ].map(([label, prompt]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  haptics.select()
+                  void ask(prompt)
+                }}
+                className="inline-flex h-8 shrink-0 items-center rounded-full border border-white/[0.08] bg-[#18181C] px-3.5 text-[11.5px] font-medium text-[#D4D4D8] transition active:scale-95 hover:border-white/[0.16] hover:text-white"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {hints && (
           <Suggestions role="group" aria-label="Things to try" className="px-4">
             {HINTS.map(([label, fill]) => (
@@ -678,7 +861,12 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           className={pill ? PILL : undefined}
           onFocus={() => setFocused(true)}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
+            if (modelOpenRef.current) return
+            const related = e.relatedTarget as HTMLElement | null
+            if (related?.closest?.('[role="dialog"], [role="menu"], [data-slot="dialog-content"], [data-radix-popper-content-wrapper]')) {
+              return
+            }
+            if (!e.currentTarget.contains(related)) setFocused(false)
           }}
           accept="image/*,application/pdf"
           maxFiles={1}
@@ -690,29 +878,44 @@ export function CoachChat({ layout, start = 'type', question = '', empty, setAct
           <PromptInputBody>
             <PromptInputTextarea
               ref={box}
-              className={pill ? '!max-h-12 !min-h-12 overflow-hidden !py-3 ps-1' : page ? '!max-h-28' : undefined}
+              className={pill ? '!max-h-12 !min-h-11 overflow-hidden !py-3 ps-2 text-[15px] placeholder:text-[#8E8E93]' : page ? '!max-h-28 text-[15px]' : undefined}
               maxLength={500}
               autoComplete="off"
               enterKeyHint="send"
               aria-label="Message"
-              placeholder={page ? 'Ask Coach…' : 'I had two eggs and toast…'}
+              placeholder={listening ? 'Listening…' : page ? 'Ask Coach' : 'I had two eggs and toast…'}
               value={text}
               onChange={(e) => setText(e.currentTarget.value)}
             />
           </PromptInputBody>
           <PromptInputFooter className={pill ? 'contents' : undefined}>
             <PromptInputTools className={pill ? 'order-first ps-2' : undefined}>
-              <PhotoMenu cam={cam} gal={gal} pdf={pdf} report={report} open={pickFile} onFile={(file) => { photo.current = file }} />
+              <PhotoMenu
+                cam={cam}
+                gal={gal}
+                pdf={pdf}
+                report={report}
+                open={pickFile}
+                onFile={(file) => { photo.current = file }}
+                onOpenChange={(isOpen) => {
+                  modelOpenRef.current = isOpen
+                  setModelOpen(isOpen)
+                }}
+              />
               {open && (
                 <>
-                  <ModelPick />
+                  <ModelPick onOpenChange={(isOpen) => {
+                    modelOpenRef.current = isOpen
+                    setModelOpen(isOpen)
+                    if (isOpen) setFocused(true)
+                  }} />
                   <PromptInputButton aria-label="What is sent, and where" aria-expanded={about} onClick={() => setAbout((v) => !v)} className="size-10 rounded-full">
                     <InfoIcon aria-hidden="true" className="size-4" />
                   </PromptInputButton>
                 </>
               )}
             </PromptInputTools>
-            <SendButton thinking={thinking} text={text} round={page} />
+            <RightActions thinking={thinking} text={text} round={page} listening={listening} onToggleVoice={toggleVoice} />
           </PromptInputFooter>
         </PromptInput>
         {about && <p role="note" className="mt-3 text-xs text-muted-foreground">{aiNotice()}</p>}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.wrangler/
+.wrangler-cfg/
+.dev.vars

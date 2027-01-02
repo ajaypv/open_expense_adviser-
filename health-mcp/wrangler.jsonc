@@ -1,0 +1,28 @@
+{
+  "name": "health-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2027-01-02",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "GOOGLE_WEB_CLIENT_ID": "899269278702-h7fo3atllq63amfe0b1b2p8ne23ofae7.apps.googleusercontent.com"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "fb49dddf8e3f4402896a2fffa76d89b4"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "health_db",
+      "database_id": "b6c51beb-79e5-40fc-86e8-9f70762933b3"
+    }
+  ]
+}

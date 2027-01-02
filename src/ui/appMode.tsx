@@ -1,5 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEMO } from '../health/core/util'
+import { FINANCE_DEMO } from '../data/financeDemo'
 
 /**
  * The app does five jobs: Money (the expense tracker), Health (Health Connect, sleep, heart, food), Connect (finding people nearby to walk,
@@ -55,6 +56,8 @@ export function useEnabledModes(): AppMode[] {
 }
 
 function saved(): AppMode {
+  // `?financedemo` (development only) opens Finance with sample data.
+  if (FINANCE_DEMO) return 'money'
   // `?demo` (development only) is for previewing Health with its made-up data, so it opens there.
   if (DEMO) return 'health'
   try {

@@ -11,7 +11,13 @@ hideNativeSplash()
 
 const Root = import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === 'whoop'
   ? lazy(() => import('./health/react/screens/whoop/WhoopPreview'))
-  : lazy(() => import('./App.tsx'))
+  : lazy(async () => {
+      if (import.meta.env.DEV && new URLSearchParams(location.search).has('financedemo')) {
+        const { seedFinanceDemo } = await import('./data/financeDemo')
+        await seedFinanceDemo()
+      }
+      return import('./App.tsx')
+    })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

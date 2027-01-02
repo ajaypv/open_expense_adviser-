@@ -30,6 +30,7 @@ import { ConnectionCheck } from './ai/ConnectionCheck'
 import { WeightPlanCard } from './ai/WeightPlanCard'
 import { JournalWalkSettings } from './home/JournalWalkRecorder'
 import { GatewaySettings } from './more/GatewaySettings'
+import { AgentSyncCard } from './more/AgentSyncCard'
 import { VoiceSettings } from './more/VoiceSettings'
 import { GeminiSettings } from './more/GeminiSettings'
 import { DoseMonth } from './more/DoseMonth'
@@ -121,6 +122,7 @@ export default function MoreScreen({ embedded = false }: { /** Shown inside Heal
       </HSection>
 
       <HSection title="AI">
+        <AgentSyncCard />
         <GatewaySettings />
         <VoiceSettings />
         <GeminiSettings />

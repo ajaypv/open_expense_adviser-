@@ -126,7 +126,13 @@ function HealthShell({ onReady, windDown, onWindDownOpened }: Props) {
       <main
         ref={main}
         className={cx('relative isolate flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-[env(safe-area-inset-top)] ps-[max(1.25rem,env(safe-area-inset-left))] pe-[max(1.25rem,env(safe-area-inset-right))]',
-          tab === 'ai' && typing ? 'pb-2' : home || tab === 'ai' ? 'pb-[calc(6.75rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]')}
+          tab === 'ai' && typing
+            ? 'pb-2'
+            : tab === 'ai'
+              ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+              : home
+                ? 'pb-[calc(6.75rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(7rem+env(safe-area-inset-bottom))]')}
       >
         <HealthSky />
         <header className="pt-3">
