@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -95,27 +94,33 @@ class ChatGptAuthPlugin : Plugin() {
         }
     }
 
-    private fun postFormToken(params: Map<String, String>): JSONObject {
-        val encoded = params.entries.joinToString("&") { (k, v) ->
+    private data class TokenResponse(val json: JSONObject, val requestId: String?)
+
+    private fun postFormToken(params: Map<String, String>): TokenResponse {
+        val bodyBytes = params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
-        }
+        }.toByteArray(Charsets.UTF_8)
         val conn = (URL(TOKEN_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
             readTimeout = 20_000
             doOutput = true
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            useCaches = false
+            setFixedLengthStreamingMode(bodyBytes.size)
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Alifebook-Android")
         }
         return try {
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(encoded) }
+            conn.outputStream.use { it.write(bodyBytes); it.flush() }
             val code = conn.responseCode
+            val reqId = conn.getHeaderField("x-request-id") ?: conn.getHeaderField("cf-ray")
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let { s -> BufferedReader(InputStreamReader(s, Charsets.UTF_8)).use { it.readText() } }.orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException("Token exchange failed (HTTP $code): $text")
+                throw IllegalStateException("Token exchange failed (HTTP $code${if (reqId != null) ", req $reqId" : ""}): $text")
             }
-            JSONObject(text)
+            TokenResponse(JSONObject(text), reqId)
         } finally {
             conn.disconnect()
         }
@@ -195,10 +200,12 @@ class ChatGptAuthPlugin : Plugin() {
                 val challenge = pkceChallenge(verifier)
                 val state = randomUrlSafe(24)
                 val nonce = randomUrlSafe(16)
-                val savedClient = prefs().getString(KEY_CLIENT_ID, null)?.takeIf { it.isNotBlank() }
+                val savedClient = prefs().getString(KEY_CLIENT_ID, null)?.takeIf { it.isNotBlank() && it != DYNAMIC_CLIENT_ID }
+                val isNewRegistration = savedClient == null
                 val initialClientId = savedClient ?: DYNAMIC_CLIENT_ID
+                val startedAtMs = System.currentTimeMillis()
 
-                val authUri = Uri.parse(AUTHORIZE_URL).buildUpon()
+                val authBuilder = Uri.parse(AUTHORIZE_URL).buildUpon()
                     .appendQueryParameter("response_type", "code")
                     .appendQueryParameter("client_id", initialClientId)
                     .appendQueryParameter("redirect_uri", redirectUri)
@@ -209,8 +216,11 @@ class ChatGptAuthPlugin : Plugin() {
                     .appendQueryParameter("state", state)
                     .appendQueryParameter("nonce", nonce)
                     .appendQueryParameter("ext_agent_host_id", hostId())
-                    .appendQueryParameter("agent_name_hint", AGENT_NAME_HINT)
-                    .build()
+                // Per OpenAI SIWC docs, include agent_name_hint ONLY on initial dynamic registration.
+                if (isNewRegistration) {
+                    authBuilder.appendQueryParameter("agent_name_hint", AGENT_NAME_HINT)
+                }
+                val authUri = authBuilder.build()
 
                 launch(Dispatchers.Main) {
                     val customTabs = CustomTabsIntent.Builder().build()
@@ -227,6 +237,11 @@ class ChatGptAuthPlugin : Plugin() {
                     val client = server.accept()
                     val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
                     val requestLine = reader.readLine().orEmpty()
+                    // Drain HTTP request headers cleanly so Chrome does not reset or retry the socket.
+                    while (true) {
+                        val headerLine = reader.readLine() ?: break
+                        if (headerLine.isEmpty()) break
+                    }
                     val parts = requestLine.split(" ")
                     val rawTarget = parts.getOrNull(1).orEmpty()
                     val targetUri = Uri.parse("http://127.0.0.1:$port$rawTarget")
@@ -246,11 +261,25 @@ class ChatGptAuthPlugin : Plugin() {
                         writeHtmlResponse(client, "Security check failed", "Please return to Alifebook and try signing in again.")
                         client.close()
                     } else {
-                        code = q["code"]
-                        issuedClientId = q["client_id"]?.takeIf { it.isNotBlank() } ?: initialClientId
-                        // Keep the socket open until token exchange succeeds or fails
-                        // so we never show "Connected" before tokens are actually saved!
-                        callbackSocket = client
+                        val returnedClient = q["client_id"]?.takeIf { it.isNotBlank() && it != DYNAMIC_CLIENT_ID }
+                        if (isNewRegistration && returnedClient == null) {
+                            errorDesc = "Registration incomplete: missing issued client_id"
+                            writeHtmlResponse(client, "Registration incomplete", errorDesc)
+                            client.close()
+                        } else if (!isNewRegistration && returnedClient != null && returnedClient != initialClientId) {
+                            errorDesc = "Client ID mismatch on reauthorization"
+                            writeHtmlResponse(client, "Security check failed", errorDesc)
+                            client.close()
+                        } else {
+                            code = q["code"]
+                            issuedClientId = returnedClient ?: initialClientId
+                            // Retain issued client_id per OpenAI SIWC docs BEFORE exchanging the code.
+                            if (issuedClientId != DYNAMIC_CLIENT_ID) {
+                                prefs().edit().putString(KEY_CLIENT_ID, issuedClientId).apply()
+                            }
+                            // Keep the socket open until token exchange succeeds or fails.
+                            callbackSocket = client
+                        }
                     }
                     break
                 }
@@ -269,7 +298,8 @@ class ChatGptAuthPlugin : Plugin() {
                 }
 
                 val finalClientId = issuedClientId ?: initialClientId
-                val tokenJson = try {
+                val elapsedSec = (System.currentTimeMillis() - startedAtMs) / 1000L
+                val tokenResp = try {
                     postFormToken(
                         mapOf(
                             "grant_type" to "authorization_code",
@@ -281,14 +311,11 @@ class ChatGptAuthPlugin : Plugin() {
                         ),
                     )
                 } catch (tokenErr: Exception) {
-                    // If a previously saved client_id was stale/revoked, reset it so the next attempt re-registers cleanly.
-                    if (tokenErr.message?.contains("invalid_grant") == true) {
-                        prefs().edit().remove(KEY_CLIENT_ID).apply()
-                    }
-                    val msg = tokenErr.message ?: "Token exchange failed"
+                    val diag = "init=$initialClientId final=$finalClientId port=$port dt=${elapsedSec}s vLen=${verifier.length} cLen=${challenge.length} new=$isNewRegistration"
+                    val msg = "${tokenErr.message ?: "Token exchange failed"} [$diag]"
                     callbackSocket?.let { s ->
                         runCatching {
-                            writeHtmlResponse(s, "Could not finish linking", msg.take(260))
+                            writeHtmlResponse(s, "Could not finish linking", msg.take(400))
                         }
                         runCatching { s.close() }
                     }
@@ -296,7 +323,7 @@ class ChatGptAuthPlugin : Plugin() {
                     return@launch
                 }
 
-                val payload = saveTokenPayload(tokenJson, finalClientId)
+                val payload = saveTokenPayload(tokenResp.json, finalClientId)
                 notifyListeners("statusChanged", payload)
 
                 callbackSocket?.let { s ->
@@ -349,7 +376,7 @@ class ChatGptAuthPlugin : Plugin() {
 
         scope.launch {
             try {
-                val tokenJson = postFormToken(
+                val tokenResp = postFormToken(
                     mapOf(
                         "grant_type" to "refresh_token",
                         "refresh_token" to refresh,
@@ -357,7 +384,7 @@ class ChatGptAuthPlugin : Plugin() {
                         "resource" to RESOURCE,
                     ),
                 )
-                call.resolve(saveTokenPayload(tokenJson, clientId))
+                call.resolve(saveTokenPayload(tokenResp.json, clientId))
             } catch (e: Exception) {
                 call.reject(e.message ?: "Could not refresh ChatGPT token")
             }
