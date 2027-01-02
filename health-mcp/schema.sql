@@ -57,6 +57,65 @@ CREATE TABLE IF NOT EXISTS meals (
   PRIMARY KEY (user_id, meal_key)
 );
 
+CREATE TABLE IF NOT EXISTS lab_records (
+  user_id TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  panel_code TEXT,
+  panel_name TEXT,
+  date TEXT,
+  marker_name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  unit TEXT,
+  ref_lo REAL,
+  ref_hi REAL,
+  ref_range TEXT,
+  status TEXT,
+  source TEXT,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, record_key)
+);
+
+CREATE TABLE IF NOT EXISTS body_scans (
+  user_id TEXT NOT NULL,
+  scan_key TEXT NOT NULL,
+  date TEXT NOT NULL,
+  at_ms INTEGER,
+  weight_kg REAL,
+  bmi REAL,
+  body_fat_pct REAL,
+  muscle_rate_pct REAL,
+  body_water_pct REAL,
+  bone_mass_kg REAL,
+  bmr_kcal REAL,
+  metabolic_age REAL,
+  visceral_fat REAL,
+  subcutaneous_fat_pct REAL,
+  protein_mass_kg REAL,
+  muscle_mass_kg REAL,
+  fat_free_weight_kg REAL,
+  skeletal_muscle_mass_kg REAL,
+  ideal_weight_kg REAL,
+  water_weight_kg REAL,
+  fat_mass_kg REAL,
+  body_score REAL,
+  obesity_level TEXT,
+  obesity_grade TEXT,
+  labels_json TEXT,
+  about_json TEXT,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, scan_key)
+);
+
+CREATE TABLE IF NOT EXISTS user_profile_context (
+  user_id TEXT PRIMARY KEY,
+  goals_json TEXT,
+  medications_json TEXT,
+  notes_json TEXT,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_daily_health_user_date ON daily_health (user_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts (user_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_meals_user_date ON meals (user_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_lab_records_user ON lab_records (user_id, status);
+CREATE INDEX IF NOT EXISTS idx_body_scans_user_date ON body_scans (user_id, date DESC);

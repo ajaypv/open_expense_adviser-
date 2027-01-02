@@ -65,6 +65,55 @@ interface MealInput {
   source?: string | null;
 }
 
+interface LabRecordInput {
+  recordKey: string;
+  panelCode?: string | null;
+  panelName?: string | null;
+  date?: string | null;
+  markerName: string;
+  value: string;
+  unit?: string | null;
+  refLo?: number | null;
+  refHi?: number | null;
+  refRange?: string | null;
+  status?: string | null;
+  source?: string | null;
+}
+
+interface BodyScanInput {
+  scanKey: string;
+  date: string;
+  atMs?: number | null;
+  weightKg?: number | null;
+  bmi?: number | null;
+  bodyFatPct?: number | null;
+  muscleRatePct?: number | null;
+  bodyWaterPct?: number | null;
+  boneMassKg?: number | null;
+  bmrKcal?: number | null;
+  metabolicAge?: number | null;
+  visceralFat?: number | null;
+  subcutaneousFatPct?: number | null;
+  proteinMassKg?: number | null;
+  muscleMassKg?: number | null;
+  fatFreeWeightKg?: number | null;
+  skeletalMuscleMassKg?: number | null;
+  idealWeightKg?: number | null;
+  waterWeightKg?: number | null;
+  fatMassKg?: number | null;
+  bodyScore?: number | null;
+  obesityLevel?: string | null;
+  obesityGrade?: string | null;
+  labelsJson?: string | null;
+  aboutJson?: string | null;
+}
+
+interface ProfileContextInput {
+  goals?: Record<string, unknown>;
+  medications?: unknown[];
+  notes?: unknown[];
+}
+
 const VALID_ISSUERS = new Set(["https://accounts.google.com", "accounts.google.com"]);
 
 const CORS_HEADERS = {
@@ -86,7 +135,10 @@ function isValidDateKey(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
-/** Verify a Google ID token (from Android Credential Manager or Web GSI button). */
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 async function verifyGoogleIdToken(
   idToken: string,
   expectedClientId: string,
@@ -117,20 +169,125 @@ function requireUserId(): string {
   return userId;
 }
 
+async function recalcDailyFoodTotals(db: D1Database, userId: string, date: string) {
+  const agg = await db
+    .prepare(
+      `SELECT COALESCE(SUM(kcal), 0) AS kcal,
+              COALESCE(SUM(protein_g), 0) AS protein,
+              COALESCE(SUM(carbs_g), 0) AS carbs,
+              COALESCE(SUM(fat_g), 0) AS fat
+       FROM meals
+       WHERE user_id = ? AND date = ?`,
+    )
+    .bind(userId, date)
+    .first<{ kcal: number; protein: number; carbs: number; fat: number }>();
+
+  await db
+    .prepare(
+      `INSERT INTO daily_health (user_id, date, food_kcal, protein_g, carbs_g, fat_g, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id, date) DO UPDATE SET
+         food_kcal = excluded.food_kcal,
+         protein_g = excluded.protein_g,
+         carbs_g = excluded.carbs_g,
+         fat_g = excluded.fat_g,
+         updated_at = CURRENT_TIMESTAMP`,
+    )
+    .bind(
+      userId,
+      date,
+      Math.round(agg?.kcal ?? 0),
+      Math.round((agg?.protein ?? 0) * 10) / 10,
+      Math.round((agg?.carbs ?? 0) * 10) / 10,
+      Math.round((agg?.fat ?? 0) * 10) / 10,
+    )
+    .run();
+}
+
 function createHealthMcpServer(env: Env): McpServer {
   const server = new McpServer({
     name: "Alifebook Health",
-    version: "1.0.0",
+    version: "2.0.0",
   });
+
+  server.registerTool(
+    "get_full_health_snapshot",
+    {
+      title: "Get Full Health Snapshot",
+      description:
+        "One-call overview of everything synced from Alifebook: recent daily metrics, today's meals, latest body composition / BMI scan, flagged lab markers, medications, conditions, and daily goals.",
+      inputSchema: {
+        days: z.number().int().min(1).max(30).default(7).describe("Recent days of daily metrics to include"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async ({ days }) => {
+      const userId = requireUserId();
+      const cutoff = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      const [dailyRes, scansRes, flaggedLabsRes, mealsRes, profileRow] = await Promise.all([
+        env.DB.prepare(
+          `SELECT * FROM daily_health WHERE user_id = ? ORDER BY date DESC LIMIT ?`,
+        )
+          .bind(userId, days)
+          .all(),
+        env.DB.prepare(
+          `SELECT * FROM body_scans WHERE user_id = ? ORDER BY date DESC, at_ms DESC LIMIT 2`,
+        )
+          .bind(userId)
+          .all(),
+        env.DB.prepare(
+          `SELECT panel_code, panel_name, date, marker_name, value, unit, ref_range, status, source
+           FROM lab_records
+           WHERE user_id = ? AND status IS NOT NULL AND lower(status) NOT IN ('optimal', 'normal', '')
+           ORDER BY date DESC LIMIT 40`,
+        )
+          .bind(userId)
+          .all(),
+        env.DB.prepare(
+          `SELECT date, logged_at, name, kcal, protein_g, carbs_g, fat_g, source
+           FROM meals WHERE user_id = ? AND date >= ? ORDER BY logged_at DESC LIMIT 60`,
+        )
+          .bind(userId, cutoff)
+          .all(),
+        env.DB.prepare(
+          `SELECT goals_json, medications_json, notes_json, updated_at FROM user_profile_context WHERE user_id = ?`,
+        )
+          .bind(userId)
+          .first<{ goals_json: string | null; medications_json: string | null; notes_json: string | null; updated_at: string | null }>(),
+      ]);
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(
+              {
+                dailyMetrics: dailyRes.results ?? [],
+                recentMeals: mealsRes.results ?? [],
+                latestBodyScans: scansRes.results ?? [],
+                flaggedLabMarkers: flaggedLabsRes.results ?? [],
+                goals: profileRow?.goals_json ? JSON.parse(profileRow.goals_json) : null,
+                medications: profileRow?.medications_json ? JSON.parse(profileRow.medications_json) : [],
+                conditionsAndInjuries: profileRow?.notes_json ? JSON.parse(profileRow.notes_json) : [],
+                profileUpdatedAt: profileRow?.updated_at ?? null,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
 
   server.registerTool(
     "get_health_metrics",
     {
       title: "Get Daily Health Metrics",
       description:
-        "Fetch synced daily health summaries including steps, sleep duration and stages, recovery, strain, RHR, HRV, SpO2, stress, nutrition, water, and weight.",
+        "Fetch synced daily health summaries including steps, sleep duration and stages, recovery, strain, RHR, HRV, SpO2, stress, calories burned, food macros, water, weight, and notes.",
       inputSchema: {
-        days: z.number().int().min(1).max(90).default(7).describe("Number of recent days to return"),
+        days: z.number().int().min(1).max(90).default(14).describe("Number of recent days to return"),
       },
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
@@ -149,7 +306,110 @@ function createHealthMcpServer(env: Env): McpServer {
         .bind(userId, days)
         .all();
       return {
-        content: [{ type: "text", text: JSON.stringify(results ?? [], null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(results ?? [], null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_lab_records",
+    {
+      title: "Get Lab Records & Blood Tests",
+      description:
+        "Fetch all synced blood test panels, CBC report markers, and medical document lab findings with values, units, reference ranges, and status flags.",
+      inputSchema: {
+        panel_code: z.string().optional().describe("Optional panel filter, e.g. CBC, LIPID, VITAMIN"),
+        flagged_only: z.boolean().default(false).describe("Return only borderline/high/low/flagged markers"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async ({ panel_code, flagged_only }) => {
+      const userId = requireUserId();
+      const clauses = ["user_id = ?"];
+      const binds: (string | number)[] = [userId];
+      if (panel_code?.trim()) {
+        clauses.push("lower(panel_code) = lower(?)");
+        binds.push(panel_code.trim());
+      }
+      if (flagged_only) {
+        clauses.push("status IS NOT NULL AND lower(status) NOT IN ('optimal', 'normal', '')");
+      }
+      const { results } = await env.DB.prepare(
+        `SELECT panel_code, panel_name, date, marker_name, value, unit, ref_lo, ref_hi, ref_range, status, source, updated_at
+         FROM lab_records
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY date DESC, panel_code ASC, marker_name ASC
+         LIMIT 250`,
+      )
+        .bind(...binds)
+        .all();
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(results ?? [], null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_body_composition",
+    {
+      title: "Get Body Composition & BMI Scans",
+      description:
+        "Fetch smart-scale body composition scans including weight, BMI, body fat %, muscle rate/mass, skeletal muscle mass, body water %, bone mass, BMR, metabolic age, visceral fat, subcutaneous fat, fat-free weight, protein mass, ideal weight, body score, and changes since previous scan.",
+      inputSchema: {
+        limit: z.number().int().min(1).max(30).default(10).describe("Number of recent scans to return"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async ({ limit }) => {
+      const userId = requireUserId();
+      const { results } = await env.DB.prepare(
+        `SELECT * FROM body_scans WHERE user_id = ? ORDER BY date DESC, at_ms DESC LIMIT ?`,
+      )
+        .bind(userId, limit)
+        .all<Record<string, unknown>>();
+      const scans = (results ?? []).map((r) => ({
+        ...r,
+        labels: typeof r.labels_json === "string" ? JSON.parse(r.labels_json) : null,
+        about: typeof r.about_json === "string" ? JSON.parse(r.about_json) : null,
+      }));
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(scans, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_medications_and_goals",
+    {
+      title: "Get Medications, Conditions & Goals",
+      description:
+        "Fetch the user's daily health goals (calories, macros, steps, water, weight), active medications/supplements, and recorded injuries/conditions.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => {
+      const userId = requireUserId();
+      const row = await env.DB.prepare(
+        `SELECT goals_json, medications_json, notes_json, updated_at FROM user_profile_context WHERE user_id = ?`,
+      )
+        .bind(userId)
+        .first<{ goals_json: string | null; medications_json: string | null; notes_json: string | null; updated_at: string | null }>();
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(
+              {
+                goals: row?.goals_json ? JSON.parse(row.goals_json) : null,
+                medications: row?.medications_json ? JSON.parse(row.medications_json) : [],
+                conditionsAndInjuries: row?.notes_json ? JSON.parse(row.notes_json) : [],
+                updatedAt: row?.updated_at ?? null,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
       };
     },
   );
@@ -200,7 +460,7 @@ function createHealthMcpServer(env: Env): McpServer {
       return {
         content: [
           {
-            type: "text",
+            type: "text" as const,
             text: JSON.stringify(
               { nightsCount: nights.length, avgSleepMinutes, avgDeepMinutes, avgRemMinutes, nights },
               null,
@@ -236,7 +496,7 @@ function createHealthMcpServer(env: Env): McpServer {
         .bind(userId, cutoff, limit)
         .all();
       return {
-        content: [{ type: "text", text: JSON.stringify(results ?? [], null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(results ?? [], null, 2) }],
       };
     },
   );
@@ -245,7 +505,7 @@ function createHealthMcpServer(env: Env): McpServer {
     "get_nutrition_log",
     {
       title: "Get Nutrition Log",
-      description: "Fetch logged meals and daily macro totals (calories, protein, carbs, fat).",
+      description: "Fetch logged meals and daily macro totals (calories, protein, carbs, fat, water).",
       inputSchema: {
         days: z.number().int().min(1).max(30).default(7).describe("Number of recent days"),
       },
@@ -256,11 +516,11 @@ function createHealthMcpServer(env: Env): McpServer {
       const cutoff = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
       const [mealsRes, daysRes] = await Promise.all([
         env.DB.prepare(
-          `SELECT date, logged_at, name, kcal, protein_g, carbs_g, fat_g, source
+          `SELECT meal_key, date, logged_at, name, kcal, protein_g, carbs_g, fat_g, source
            FROM meals
            WHERE user_id = ? AND date >= ?
            ORDER BY logged_at DESC
-           LIMIT 100`,
+           LIMIT 150`,
         )
           .bind(userId, cutoff)
           .all(),
@@ -276,7 +536,7 @@ function createHealthMcpServer(env: Env): McpServer {
       return {
         content: [
           {
-            type: "text",
+            type: "text" as const,
             text: JSON.stringify(
               { dailyTotals: daysRes.results ?? [], meals: mealsRes.results ?? [] },
               null,
@@ -337,6 +597,163 @@ function createHealthMcpServer(env: Env): McpServer {
     },
   );
 
+  // ---------- WRITE TOOLS (Claude / ChatGPT -> D1 -> synced back to Android phone) ----------
+  server.registerTool(
+    "log_meal",
+    {
+      title: "Log Meal & Estimated Calories",
+      description:
+        "Save a meal (for example after estimating calories & macros from a food photo or text description) to Alifebook D1 so it syncs back to the user's phone Food log.",
+      inputSchema: {
+        name: z.string().min(1).max(160).describe("Short descriptive name of the meal"),
+        kcal: z.number().min(0).max(6000).describe("Estimated calories (kcal)"),
+        protein_g: z.number().min(0).max(500).default(0).describe("Protein in grams"),
+        carbs_g: z.number().min(0).max(800).default(0).describe("Carbohydrates in grams"),
+        fat_g: z.number().min(0).max(400).default(0).describe("Fat in grams"),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD (defaults to today)"),
+        logged_at: z.string().optional().describe("ISO timestamp (defaults to now)"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ name, kcal, protein_g, carbs_g, fat_g, date, logged_at }) => {
+      const userId = requireUserId();
+      const d = date ?? todayIsoDate();
+      const at = logged_at ?? new Date().toISOString();
+      const mealKey = `mcp:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`;
+
+      await env.DB.prepare(
+        `INSERT INTO meals (user_id, meal_key, date, logged_at, name, kcal, protein_g, carbs_g, fat_g, source, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'claude_mcp', CURRENT_TIMESTAMP)`,
+      )
+        .bind(
+          userId,
+          mealKey,
+          d,
+          at,
+          name.trim(),
+          Math.round(kcal),
+          Math.round(protein_g * 10) / 10,
+          Math.round(carbs_g * 10) / 10,
+          Math.round(fat_g * 10) / 10,
+        )
+        .run();
+
+      await recalcDailyFoodTotals(env.DB, userId, d);
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify({
+              ok: true,
+              mealKey,
+              date: d,
+              name: name.trim(),
+              kcal: Math.round(kcal),
+              protein_g: Math.round(protein_g * 10) / 10,
+              carbs_g: Math.round(carbs_g * 10) / 10,
+              fat_g: Math.round(fat_g * 10) / 10,
+              note: "Saved to Alifebook cloud. It will appear in the phone's Food log on the next sync.",
+            }),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "log_water",
+    {
+      title: "Log Water Intake",
+      description: "Add or set daily water intake (ml) in Alifebook D1 to sync back to the phone.",
+      inputSchema: {
+        ml: z.number().int().min(0).max(15000).describe("Water amount in millilitres"),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD (defaults to today)"),
+        mode: z.enum(["add", "set"]).default("add").describe("Add to today's total or replace it"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ ml, date, mode }) => {
+      const userId = requireUserId();
+      const d = date ?? todayIsoDate();
+      const existing = await env.DB.prepare(
+        `SELECT water_ml FROM daily_health WHERE user_id = ? AND date = ?`,
+      )
+        .bind(userId, d)
+        .first<{ water_ml: number | null }>();
+      const next = mode === "add" ? (existing?.water_ml ?? 0) + ml : ml;
+
+      await env.DB.prepare(
+        `INSERT INTO daily_health (user_id, date, water_ml, updated_at)
+         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id, date) DO UPDATE SET water_ml = excluded.water_ml, updated_at = CURRENT_TIMESTAMP`,
+      )
+        .bind(userId, d, next)
+        .run();
+
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ ok: true, date: d, water_ml: next }) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "log_weight",
+    {
+      title: "Log Weight",
+      description: "Save a weight reading (kg) for a date in Alifebook D1 to sync back to the phone.",
+      inputSchema: {
+        weight_kg: z.number().min(20).max(400).describe("Weight in kilograms"),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD (defaults to today)"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ weight_kg, date }) => {
+      const userId = requireUserId();
+      const d = date ?? todayIsoDate();
+      const kg = Math.round(weight_kg * 10) / 10;
+
+      await env.DB.prepare(
+        `INSERT INTO daily_health (user_id, date, weight_kg, updated_at)
+         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id, date) DO UPDATE SET weight_kg = excluded.weight_kg, updated_at = CURRENT_TIMESTAMP`,
+      )
+        .bind(userId, d, kg)
+        .run();
+
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ ok: true, date: d, weight_kg: kg }) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "update_daily_note",
+    {
+      title: "Update Daily Health Note",
+      description: "Save a short daily health note (symptoms, energy, workout reflection) in Alifebook D1.",
+      inputSchema: {
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD (defaults to today)"),
+        notes: z.string().min(1).max(1000).describe("Note text to save for the date"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ date, notes }) => {
+      const userId = requireUserId();
+      const d = date ?? todayIsoDate();
+      await env.DB.prepare(
+        `INSERT INTO daily_health (user_id, date, notes, updated_at)
+         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id, date) DO UPDATE SET notes = excluded.notes, updated_at = CURRENT_TIMESTAMP`,
+      )
+        .bind(userId, d, notes.trim())
+        .run();
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ ok: true, date: d, notes: notes.trim() }) }],
+      };
+    },
+  );
+
   return server;
 }
 
@@ -348,12 +765,56 @@ const defaultHandler = {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    // A) Health check / quick status
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return Response.json({ ok: true, service: "alifebook-health-mcp" }, { headers: CORS_HEADERS });
+      return Response.json({ ok: true, service: "alifebook-health-mcp", version: "2.0.0" }, { headers: CORS_HEADERS });
     }
 
-    // B) Android sync endpoint: POST /api/sync
+    // A) Pull endpoint: GET /api/pull?since=<ISO_OR_SQL_TIMESTAMP>
+    // Returns meals logged via Claude/ChatGPT MCP + recent daily water/weight/notes updates for the Android app.
+    if (url.pathname === "/api/pull" && request.method === "GET") {
+      const authHeader = request.headers.get("Authorization") ?? "";
+      const idToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+      const user = await verifyGoogleIdToken(idToken, env.GOOGLE_WEB_CLIENT_ID);
+      if (!user) {
+        return Response.json({ error: "Invalid Google token" }, { status: 401, headers: CORS_HEADERS });
+      }
+
+      const sinceParam = url.searchParams.get("since") ?? "1970-01-01 00:00:00";
+      const normalizedSince = sinceParam.replace("T", " ").replace("Z", "").slice(0, 19);
+
+      const [mealsRes, dailyRes] = await Promise.all([
+        env.DB.prepare(
+          `SELECT meal_key, date, logged_at, name, kcal, protein_g, carbs_g, fat_g, source, updated_at
+           FROM meals
+           WHERE user_id = ? AND source = 'claude_mcp' AND updated_at > ?
+           ORDER BY logged_at ASC
+           LIMIT 200`,
+        )
+          .bind(user.userId, normalizedSince)
+          .all(),
+        env.DB.prepare(
+          `SELECT date, water_ml, weight_kg, notes, updated_at
+           FROM daily_health
+           WHERE user_id = ? AND updated_at > ?
+           ORDER BY date DESC
+           LIMIT 60`,
+        )
+          .bind(user.userId, normalizedSince)
+          .all(),
+      ]);
+
+      return Response.json(
+        {
+          ok: true,
+          pulledAt: new Date().toISOString().replace("T", " ").slice(0, 19),
+          meals: mealsRes.results ?? [],
+          daily: dailyRes.results ?? [],
+        },
+        { headers: CORS_HEADERS },
+      );
+    }
+
+    // B) Android full push sync endpoint: POST /api/sync
     if (url.pathname === "/api/sync" && request.method === "POST") {
       const authHeader = request.headers.get("Authorization") ?? "";
       const idToken = authHeader.replace(/^Bearer\s+/i, "").trim();
@@ -366,21 +827,28 @@ const defaultHandler = {
         records?: DailyRecordInput[];
         workouts?: WorkoutInput[];
         meals?: MealInput[];
+        labs?: LabRecordInput[];
+        bodyScans?: BodyScanInput[];
+        profileContext?: ProfileContextInput;
       } | null;
 
       if (!body) {
         return Response.json({ error: "Invalid JSON body" }, { status: 400, headers: CORS_HEADERS });
       }
 
-      const records = (Array.isArray(body.records) ? body.records : [])
-        .filter((r) => isValidDateKey(r?.date))
-        .slice(0, 90);
+      const records = (Array.isArray(body.records) ? body.records : []).filter((r) => isValidDateKey(r?.date)).slice(0, 90);
       const workouts = (Array.isArray(body.workouts) ? body.workouts : [])
         .filter((w) => isValidDateKey(w?.date) && typeof w?.startAt === "string" && typeof w?.type === "string")
         .slice(0, 200);
       const meals = (Array.isArray(body.meals) ? body.meals : [])
         .filter((m) => isValidDateKey(m?.date) && typeof m?.loggedAt === "string" && typeof m?.name === "string")
-        .slice(0, 200);
+        .slice(0, 250);
+      const labs = (Array.isArray(body.labs) ? body.labs : [])
+        .filter((l) => typeof l?.recordKey === "string" && typeof l?.markerName === "string" && l?.value !== undefined)
+        .slice(0, 300);
+      const bodyScans = (Array.isArray(body.bodyScans) ? body.bodyScans : [])
+        .filter((s) => typeof s?.scanKey === "string" && isValidDateKey(s?.date))
+        .slice(0, 50);
 
       const statements: D1PreparedStatement[] = [];
 
@@ -398,23 +866,23 @@ const defaultHandler = {
             sleep_deep_minutes = excluded.sleep_deep_minutes,
             sleep_rem_minutes = excluded.sleep_rem_minutes,
             sleep_light_minutes = excluded.sleep_light_minutes,
-            sleep_score = excluded.sleep_score,
-            recovery_score = excluded.recovery_score,
-            strain_score = excluded.strain_score,
-            rhr_bpm = excluded.rhr_bpm,
-            hrv_ms = excluded.hrv_ms,
-            avg_heart_rate = excluded.avg_heart_rate,
-            resp_rate_rpm = excluded.resp_rate_rpm,
-            spo2_avg = excluded.spo2_avg,
-            stress_score = excluded.stress_score,
+            sleep_score = COALESCE(excluded.sleep_score, daily_health.sleep_score),
+            recovery_score = COALESCE(excluded.recovery_score, daily_health.recovery_score),
+            strain_score = COALESCE(excluded.strain_score, daily_health.strain_score),
+            rhr_bpm = COALESCE(excluded.rhr_bpm, daily_health.rhr_bpm),
+            hrv_ms = COALESCE(excluded.hrv_ms, daily_health.hrv_ms),
+            avg_heart_rate = COALESCE(excluded.avg_heart_rate, daily_health.avg_heart_rate),
+            resp_rate_rpm = COALESCE(excluded.resp_rate_rpm, daily_health.resp_rate_rpm),
+            spo2_avg = COALESCE(excluded.spo2_avg, daily_health.spo2_avg),
+            stress_score = COALESCE(excluded.stress_score, daily_health.stress_score),
             calories_burned = excluded.calories_burned,
-            food_kcal = excluded.food_kcal,
-            protein_g = excluded.protein_g,
-            carbs_g = excluded.carbs_g,
-            fat_g = excluded.fat_g,
-            water_ml = excluded.water_ml,
-            weight_kg = excluded.weight_kg,
-            notes = excluded.notes,
+            food_kcal = COALESCE(excluded.food_kcal, daily_health.food_kcal),
+            protein_g = COALESCE(excluded.protein_g, daily_health.protein_g),
+            carbs_g = COALESCE(excluded.carbs_g, daily_health.carbs_g),
+            fat_g = COALESCE(excluded.fat_g, daily_health.fat_g),
+            water_ml = COALESCE(excluded.water_ml, daily_health.water_ml),
+            weight_kg = COALESCE(excluded.weight_kg, daily_health.weight_kg),
+            notes = COALESCE(excluded.notes, daily_health.notes),
             updated_at = CURRENT_TIMESTAMP`,
         );
         for (const r of records) {
@@ -463,11 +931,10 @@ const defaultHandler = {
             updated_at = CURRENT_TIMESTAMP`,
         );
         for (const w of workouts) {
-          const key = w.workoutKey ?? `${w.startAt}|${w.type}`;
           statements.push(
             wStmt.bind(
               user.userId,
-              key,
+              w.workoutKey ?? `${w.startAt}|${w.type}`,
               w.date,
               w.startAt,
               w.type,
@@ -496,11 +963,10 @@ const defaultHandler = {
             updated_at = CURRENT_TIMESTAMP`,
         );
         for (const m of meals) {
-          const key = m.mealKey ?? `${m.loggedAt}|${m.name.slice(0, 32)}`;
           statements.push(
             mStmt.bind(
               user.userId,
-              key,
+              m.mealKey ?? `${m.loggedAt}|${m.name.slice(0, 32)}`,
               m.date,
               m.loggedAt,
               m.name,
@@ -514,17 +980,147 @@ const defaultHandler = {
         }
       }
 
-      if (statements.length > 0) {
-        await env.DB.batch(statements);
+      if (labs.length > 0) {
+        const lStmt = env.DB.prepare(
+          `INSERT INTO lab_records (
+            user_id, record_key, panel_code, panel_name, date, marker_name, value, unit, ref_lo, ref_hi, ref_range, status, source, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(user_id, record_key) DO UPDATE SET
+            panel_code = excluded.panel_code,
+            panel_name = excluded.panel_name,
+            date = excluded.date,
+            marker_name = excluded.marker_name,
+            value = excluded.value,
+            unit = excluded.unit,
+            ref_lo = excluded.ref_lo,
+            ref_hi = excluded.ref_hi,
+            ref_range = excluded.ref_range,
+            status = excluded.status,
+            source = excluded.source,
+            updated_at = CURRENT_TIMESTAMP`,
+        );
+        for (const l of labs) {
+          statements.push(
+            lStmt.bind(
+              user.userId,
+              l.recordKey,
+              l.panelCode ?? null,
+              l.panelName ?? null,
+              l.date ?? null,
+              l.markerName,
+              String(l.value),
+              l.unit ?? null,
+              l.refLo ?? null,
+              l.refHi ?? null,
+              l.refRange ?? null,
+              l.status ?? null,
+              l.source ?? null,
+            ),
+          );
+        }
+      }
+
+      if (bodyScans.length > 0) {
+        const sStmt = env.DB.prepare(
+          `INSERT INTO body_scans (
+            user_id, scan_key, date, at_ms, weight_kg, bmi, body_fat_pct, muscle_rate_pct, body_water_pct,
+            bone_mass_kg, bmr_kcal, metabolic_age, visceral_fat, subcutaneous_fat_pct, protein_mass_kg,
+            muscle_mass_kg, fat_free_weight_kg, skeletal_muscle_mass_kg, ideal_weight_kg, water_weight_kg,
+            fat_mass_kg, body_score, obesity_level, obesity_grade, labels_json, about_json, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(user_id, scan_key) DO UPDATE SET
+            weight_kg = excluded.weight_kg,
+            bmi = excluded.bmi,
+            body_fat_pct = excluded.body_fat_pct,
+            muscle_rate_pct = excluded.muscle_rate_pct,
+            body_water_pct = excluded.body_water_pct,
+            bone_mass_kg = excluded.bone_mass_kg,
+            bmr_kcal = excluded.bmr_kcal,
+            metabolic_age = excluded.metabolic_age,
+            visceral_fat = excluded.visceral_fat,
+            subcutaneous_fat_pct = excluded.subcutaneous_fat_pct,
+            protein_mass_kg = excluded.protein_mass_kg,
+            muscle_mass_kg = excluded.muscle_mass_kg,
+            fat_free_weight_kg = excluded.fat_free_weight_kg,
+            skeletal_muscle_mass_kg = excluded.skeletal_muscle_mass_kg,
+            ideal_weight_kg = excluded.ideal_weight_kg,
+            water_weight_kg = excluded.water_weight_kg,
+            fat_mass_kg = excluded.fat_mass_kg,
+            body_score = excluded.body_score,
+            obesity_level = excluded.obesity_level,
+            obesity_grade = excluded.obesity_grade,
+            labels_json = excluded.labels_json,
+            about_json = excluded.about_json,
+            updated_at = CURRENT_TIMESTAMP`,
+        );
+        for (const s of bodyScans) {
+          statements.push(
+            sStmt.bind(
+              user.userId,
+              s.scanKey,
+              s.date,
+              s.atMs ?? null,
+              s.weightKg ?? null,
+              s.bmi ?? null,
+              s.bodyFatPct ?? null,
+              s.muscleRatePct ?? null,
+              s.bodyWaterPct ?? null,
+              s.boneMassKg ?? null,
+              s.bmrKcal ?? null,
+              s.metabolicAge ?? null,
+              s.visceralFat ?? null,
+              s.subcutaneousFatPct ?? null,
+              s.proteinMassKg ?? null,
+              s.muscleMassKg ?? null,
+              s.fatFreeWeightKg ?? null,
+              s.skeletalMuscleMassKg ?? null,
+              s.idealWeightKg ?? null,
+              s.waterWeightKg ?? null,
+              s.fatMassKg ?? null,
+              s.bodyScore ?? null,
+              s.obesityLevel ?? null,
+              s.obesityGrade ?? null,
+              s.labelsJson ?? null,
+              s.aboutJson ?? null,
+            ),
+          );
+        }
+      }
+
+      if (body.profileContext) {
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO user_profile_context (user_id, goals_json, medications_json, notes_json, updated_at)
+             VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(user_id) DO UPDATE SET
+               goals_json = COALESCE(excluded.goals_json, user_profile_context.goals_json),
+               medications_json = COALESCE(excluded.medications_json, user_profile_context.medications_json),
+               notes_json = COALESCE(excluded.notes_json, user_profile_context.notes_json),
+               updated_at = CURRENT_TIMESTAMP`,
+          ).bind(
+            user.userId,
+            body.profileContext.goals ? JSON.stringify(body.profileContext.goals) : null,
+            body.profileContext.medications ? JSON.stringify(body.profileContext.medications) : null,
+            body.profileContext.notes ? JSON.stringify(body.profileContext.notes) : null,
+          ),
+        );
+      }
+
+      // D1 batch limit safety: run in chunks of 80 statements.
+      for (let i = 0; i < statements.length; i += 80) {
+        await env.DB.batch(statements.slice(i, i + 80));
       }
 
       console.log(
         JSON.stringify({
-          event: "health_sync",
+          event: "health_sync_v2",
           userId: user.userId,
           records: records.length,
           workouts: workouts.length,
           meals: meals.length,
+          labs: labs.length,
+          bodyScans: bodyScans.length,
+          hasProfile: !!body.profileContext,
         }),
       );
 
@@ -534,6 +1130,8 @@ const defaultHandler = {
           synced: records.length,
           workouts: workouts.length,
           meals: meals.length,
+          labs: labs.length,
+          bodyScans: bodyScans.length,
           email: user.email,
         },
         { headers: CORS_HEADERS },
@@ -541,8 +1139,6 @@ const defaultHandler = {
     }
 
     // C) OAuth consent screen (GET /authorize)
-    // Uses redirect mode (data-ux_mode="redirect" + cookie) instead of popup mode
-    // so it works cleanly inside Android Chrome Custom Tabs without getting stuck on /gsi/transform.
     if (url.pathname === "/authorize" && request.method === "GET") {
       const oauthReq = await env.OAUTH_PROVIDER.parseAuthRequest(request);
       const stateKey = crypto.randomUUID();
@@ -568,7 +1164,7 @@ const defaultHandler = {
 <body>
   <main class="card">
     <h1>Share Health Data with AI</h1>
-    <p>Sign in with the <strong>same Google account</strong> you use in Alifebook Android to grant read-only access to your synced health summaries.</p>
+    <p>Sign in with the <strong>same Google account</strong> you use in Alifebook Android to grant access to your synced vitals, labs, body composition, and meal logging.</p>
     <div id="g_id_onload"
          data-client_id="${clientId}"
          data-ux_mode="redirect"
@@ -577,7 +1173,7 @@ const defaultHandler = {
     <div class="btn-wrap">
       <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-shape="pill"></div>
     </div>
-    <p class="note">Read-only scope: health:read. You can revoke access anytime.</p>
+    <p class="note">Scopes: health:read, health:write. You can revoke access anytime.</p>
   </main>
 </body>
 </html>`;
@@ -589,7 +1185,7 @@ const defaultHandler = {
       });
     }
 
-    // D) Complete OAuth approval (POST /authorize or POST /authorize/callback from Google redirect mode)
+    // D) Complete OAuth approval (POST /authorize or POST /authorize/callback)
     if ((url.pathname === "/authorize" || url.pathname === "/authorize/callback") && request.method === "POST") {
       const form = await request.formData();
       const credential = String(form.get("credential") ?? "");
@@ -654,7 +1250,7 @@ export default {
       authorizeEndpoint: "/authorize",
       tokenEndpoint: "/oauth/token",
       clientRegistrationEndpoint: "/oauth/register",
-      scopesSupported: ["health:read"],
+      scopesSupported: ["health:read", "health:write"],
       resourceMetadata: {
         resource: `${origin}/mcp`,
         authorization_servers: [origin],

@@ -107,9 +107,8 @@ class ChatGptAuthPlugin : Plugin() {
             doOutput = true
             useCaches = false
             setFixedLengthStreamingMode(bodyBytes.size)
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Alifebook-Android")
         }
         return try {
             conn.outputStream.use { it.write(bodyBytes); it.flush() }
@@ -244,10 +243,12 @@ class ChatGptAuthPlugin : Plugin() {
                         if (headerLine.isEmpty()) break
                     }
                     val parts = requestLine.split(" ")
+                    val method = parts.getOrNull(0).orEmpty()
                     val rawTarget = parts.getOrNull(1).orEmpty()
                     val targetUri = Uri.parse("http://127.0.0.1:$port$rawTarget")
 
-                    if (targetUri.path != "/auth/callback") {
+                    // Match OpenAI's official devkit: ignore non-GET (e.g. HEAD/OPTIONS) and non-callback paths.
+                    if (method != "GET" || targetUri.path != "/auth/callback") {
                         client.close()
                         continue
                     }
@@ -302,17 +303,17 @@ class ChatGptAuthPlugin : Plugin() {
                 val elapsedSec = (System.currentTimeMillis() - startedAtMs) / 1000L
                 val tokenResp = try {
                     postFormToken(
-                        mapOf(
+                        linkedMapOf(
                             "grant_type" to "authorization_code",
-                            "code" to code,
-                            "redirect_uri" to redirectUri,
                             "client_id" to finalClientId,
+                            "code" to code,
                             "code_verifier" to verifier,
+                            "redirect_uri" to redirectUri,
                             "resource" to RESOURCE,
                         ),
                     )
                 } catch (tokenErr: Exception) {
-                    val diag = "init=$initialClientId final=$finalClientId port=$port dt=${elapsedSec}s vLen=${verifier.length} cLen=${challenge.length} new=$isNewRegistration"
+                    val diag = "init=$initialClientId final=$finalClientId port=$port dt=${elapsedSec}s vLen=${verifier.length} cLen=${challenge.length} codeLen=${code.length} new=$isNewRegistration"
                     val msg = "${tokenErr.message ?: "Token exchange failed"} [$diag]"
                     callbackSocket?.let { s ->
                         runCatching {

@@ -47,9 +47,13 @@ export function AgentSyncCard() {
   async function onConnect() {
     setBusy(true);
     try {
-      const next = await signInAndSyncMcp(data, settings.workerUrl, settings.webClientId);
-      setSettings(next);
-      toast('Synced with Cloudflare & scheduled every 6h');
+      const res = await signInAndSyncMcp(data, settings.workerUrl, settings.webClientId);
+      setSettings(res.settings);
+      const extras: string[] = [];
+      if (res.labsSynced > 0) extras.push(`${res.labsSynced} labs`);
+      if (res.bodyScansSynced > 0) extras.push(`${res.bodyScansSynced} scans`);
+      if (res.pulledMeals > 0) extras.push(`${res.pulledMeals} meals imported`);
+      toast(extras.length ? `Synced (${extras.join(', ')}) · 6h schedule on` : 'Synced with Cloudflare & scheduled every 6h');
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -60,9 +64,14 @@ export function AgentSyncCard() {
   async function onSyncNow() {
     setBusy(true);
     try {
-      const next = await syncMcpNow(data, settings);
-      setSettings(next);
-      toast('Health data synced');
+      const res = await syncMcpNow(data, settings);
+      setSettings(res.settings);
+      const extras: string[] = [];
+      if (res.labsSynced > 0) extras.push(`${res.labsSynced} labs`);
+      if (res.bodyScansSynced > 0) extras.push(`${res.bodyScansSynced} scans`);
+      if (res.pulledMeals > 0) extras.push(`${res.pulledMeals} meals imported`);
+      if (res.updatedDays > 0) extras.push(`${res.updatedDays} days updated`);
+      toast(extras.length ? `Synced: ${extras.join(', ')}` : 'Health data synced');
     } catch (e) {
       toast(errText(e));
     } finally {
@@ -109,8 +118,8 @@ export function AgentSyncCard() {
       <div className="mt-1">
         <Small>
           {settings.enabled
-            ? `Syncs daily summaries every 6 hours to your Cloudflare D1 database via Google Sign-In. Last sync: ${lastSyncText}.`
-            : 'Optional: link your own Cloudflare health-mcp Worker using Google Sign-In (no Clerk) so Claude and ChatGPT can read your synced summaries.'}
+            ? `Two-way sync every 6h: vitals, sleep, labs, body scans/BMI, meds, goals, plus meals logged by Claude/ChatGPT. Last sync: ${lastSyncText}.`
+            : 'Optional: link your Cloudflare health-mcp Worker with Google Sign-In (no Clerk) so Claude and ChatGPT can read vitals, labs & body scans and log meals back to your phone.'}
         </Small>
       </div>
 

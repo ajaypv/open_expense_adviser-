@@ -28,6 +28,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -183,11 +184,74 @@ class HealthSyncPlugin : Plugin() {
                         .put("synced", parsed?.optInt("synced", 0) ?: 0)
                         .put("workouts", parsed?.optInt("workouts", 0) ?: 0)
                         .put("meals", parsed?.optInt("meals", 0) ?: 0)
+                        .put("labs", parsed?.optInt("labs", 0) ?: 0)
+                        .put("bodyScans", parsed?.optInt("bodyScans", 0) ?: 0)
                         .put("email", parsed?.optString("email", "") ?: "")
                         .put("syncedAt", now),
                 )
             } catch (e: Exception) {
                 call.reject(e.message ?: "Sync failed")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun pullNow(call: PluginCall) {
+        val workerUrl = call.getString("workerUrl")?.trim()?.trimEnd('/').orEmpty()
+        val webClientId = call.getString("webClientId")?.trim().orEmpty()
+        val since = call.getString("since")?.trim().orEmpty()
+        var idToken = call.getString("idToken")?.trim().orEmpty()
+
+        if (workerUrl.isEmpty() || webClientId.isEmpty()) {
+            call.reject("Missing workerUrl or webClientId")
+            return
+        }
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (idToken.isEmpty()) {
+                    val credentialManager = CredentialManager.create(context)
+                    val option = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(true)
+                        .setAutoSelectEnabled(true)
+                        .setServerClientId(webClientId)
+                        .build()
+                    val request = GetCredentialRequest.Builder()
+                        .addCredentialOption(option)
+                        .build()
+                    val result = credentialManager.getCredential(context, request)
+                    idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
+                }
+
+                val query = if (since.isNotEmpty()) {
+                    "?since=${URLEncoder.encode(since, "UTF-8")}"
+                } else {
+                    ""
+                }
+                val conn = (URL("$workerUrl/api/pull$query").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                }
+                val code: Int
+                val body: String
+                try {
+                    code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    body = stream?.let { s -> BufferedReader(InputStreamReader(s, Charsets.UTF_8)).use { it.readText() } }.orEmpty()
+                } finally {
+                    conn.disconnect()
+                }
+
+                if (code !in 200..299) {
+                    call.reject("Pull failed (HTTP $code): $body")
+                    return@launch
+                }
+
+                call.resolve(JSObject().put("ok", true).put("raw", body))
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Pull failed")
             }
         }
     }
