@@ -118,7 +118,8 @@ class ChatGptAuthPlugin : Plugin() {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let { s -> BufferedReader(InputStreamReader(s, Charsets.UTF_8)).use { it.readText() } }.orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException("Token exchange failed (HTTP $code${if (reqId != null) ", req $reqId" : ""}): $text")
+                val reqPart = if (reqId != null) ", req $reqId" else ""
+                throw IllegalStateException("Token exchange failed (HTTP $code$reqPart): $text")
             }
             TokenResponse(JSONObject(text), reqId)
         } finally {
